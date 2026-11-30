@@ -36,8 +36,46 @@ def credentials():
     return {"mode": "sdk", "key": cred["api_key"]}
 
 
+RETRIES = 5          # rate limited / overloaded: try again this many times
+MAX_WAIT = 120       # seconds; a longer retry-after (a usage cap, not a per-minute limit) stops instead
+
+
+class _Busy(Exception):
+    """Rate limited or overloaded: worth waiting and trying again. `wait` is the server's retry-after (or None)."""
+    def __init__(self, kind, wait, detail):
+        super().__init__(detail)
+        self.kind, self.wait, self.detail = kind, wait, detail
+
+
+def _retry_after(headers):
+    try:
+        return float((headers or {}).get("retry-after"))
+    except (TypeError, ValueError):
+        return None
+
+
 def call(system, user, effort="high", max_tokens=64000, model=None):
-    """One Claude call; returns the response text. `model` overrides the task default (e.g. the faster chat model)."""
+    """One Claude call; returns the response text. `model` overrides the task default (e.g. the faster chat model).
+    A rate limit or overload is waited out (the server's retry-after, else 15 s, 30 s, 60 s…) up to RETRIES
+    times; a retry-after longer than MAX_WAIT is a usage cap, so it stops with the API's own reason."""
+    import time
+    for attempt in range(1, RETRIES + 2):
+        try:
+            return _call_once(system, user, effort, max_tokens, model)
+        except _Busy as b:
+            what = "rate limit" if b.kind == "rate" else "busy (overloaded)"
+            if b.wait and b.wait > MAX_WAIT:
+                raise SystemExit(f"Claude {what}: the limit resets in about {round(b.wait / 60)} min, too long to wait "
+                                 f"here. Try again then. ({b.detail[:300]})")
+            if attempt > RETRIES:
+                raise SystemExit(f"Claude {what} after {RETRIES} retries. Wait a few minutes and try again. "
+                                 f"({b.detail[:300]})")
+            wait = b.wait if b.wait else min(15 * 2 ** (attempt - 1), MAX_WAIT)
+            print(f"  Claude {what} — waiting {int(wait)} s, then trying again ({attempt} of {RETRIES})…", flush=True)
+            time.sleep(wait)
+
+
+def _call_once(system, user, effort, max_tokens, model):
     import sys
     if ROOT not in sys.path:
         sys.path.insert(0, ROOT)
@@ -54,6 +92,8 @@ def call(system, user, effort="high", max_tokens=64000, model=None):
                                 "thinking": {"type": "adaptive"}, "output_config": {"effort": effort},
                                 "system": system, "messages": [{"role": "user", "content": user}]},
                           verify=cred["ca_bundle"], timeout=900)
+        if r.status_code in (429, 503, 529):
+            raise _Busy("rate" if r.status_code == 429 else "overloaded", _retry_after(r.headers), r.text[:500])
         if r.status_code != 200:
             raise SystemExit(f"Claude call failed ({r.status_code}): {r.text[:500]}")
         body = r.json()
@@ -65,7 +105,9 @@ def call(system, user, effort="high", max_tokens=64000, model=None):
 
     import anthropic
     key = cred["key"]
-    client = anthropic.Anthropic(auth_token=key) if key.startswith("sk-ant-oat") else anthropic.Anthropic(api_key=key)
+    # max_retries=0: call() does the waiting, with progress lines and the retry-after the server asks for
+    client = (anthropic.Anthropic(auth_token=key, max_retries=0) if key.startswith("sk-ant-oat")
+              else anthropic.Anthropic(api_key=key, max_retries=0))
     try:
         # server-side refusal fallback: a declined request is retried on a fallback model inside the same call
         with client.beta.messages.stream(model=model, max_tokens=max_tokens, thinking={"type": "adaptive"},
@@ -75,9 +117,11 @@ def call(system, user, effort="high", max_tokens=64000, model=None):
             msg = stream.get_final_message()
     except anthropic.AuthenticationError:
         raise SystemExit("Claude rejected the credentials — check the Anthropic key in Setup.")
-    except anthropic.RateLimitError:
-        raise SystemExit("Claude rate limit — wait a minute and try again.")
+    except anthropic.RateLimitError as e:
+        raise _Busy("rate", _retry_after(getattr(e.response, "headers", None)), str(e.message))
     except anthropic.APIStatusError as e:
+        if e.status_code in (503, 529):
+            raise _Busy("overloaded", _retry_after(getattr(e.response, "headers", None)), str(e.message))
         raise SystemExit(f"Claude API error {e.status_code}: {e.message}")
     except anthropic.APIConnectionError:
         raise SystemExit("Couldn't reach the Claude API — check the network.")

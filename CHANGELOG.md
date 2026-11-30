@@ -4,6 +4,15 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-11-30 — Claude rate limits are waited out (v2.26.1)
+
+### Fixed
+- **A Claude rate limit no longer stops a data app build.** On the first rate limit, the build used to end with "Claude rate limit — wait a minute and try again". Now AIO waits for the time Claude asks for, or 15 s, 30 s, 1 min, 2 min, and tries again, up to 5 times. Each wait is shown in the progress log.
+  - If Claude says the limit resets in more than 2 minutes (a usage cap), the build stops right away and says when it resets, with Claude's reason.
+  - Applies to data apps (Next, Cloud, Describe it, chat changes) and Rev Intel drafting and research.
+
+---
+
 ## 2026-11-30 — Pictures in demo walkthroughs, files for data apps (v2.26.0)
 
 ### Added
