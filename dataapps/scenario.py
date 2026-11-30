@@ -167,7 +167,7 @@ def design(company, description, slug):
     """Claude designs the scenario; AIO checks it and asks once for a fix."""
     user = f"Customer: {company}\n\nWhat the SE wants the data app to show:\n{description}"
     raw = os.path.join(C.app_dir(slug), "data_app_scenario_claude.txt")
-    sc = C.ask_claude(DESIGN_SYSTEM, user, raw)
+    sc = C.ask_claude(DESIGN_SYSTEM, C.with_context(slug, user), raw)   # + the SE's attached files
     for attempt in range(MAX_DESIGN_TRIES):
         problems = design_problems(sc)
         if not problems:
@@ -179,9 +179,9 @@ def design(company, description, slug):
             print(f"   - {x}", flush=True)
         if attempt == MAX_DESIGN_TRIES - 1:
             break
-        sc = C.ask_claude(DESIGN_SYSTEM, user + "\n\nYour design:\n```json\n" + json.dumps(sc) +
+        sc = C.ask_claude(DESIGN_SYSTEM, C.with_context(slug, user + "\n\nYour design:\n```json\n" + json.dumps(sc) +
                           "\n```\nFix every one of these problems and return the whole corrected JSON:\n- " +
-                          "\n- ".join(problems), raw)
+                          "\n- ".join(problems)), raw)
     raise SystemExit("Claude's data model still has problems (listed above). Rephrase the description and try again.")
 
 

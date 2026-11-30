@@ -213,8 +213,8 @@ def author(site, prof, slug, title, story, ask, current=None, feedback=None):
     problems = None
     for attempt in range(1, MAX_AUTHOR_TRIES + 1):
         C.step("author", f"Claude is writing the app (try {attempt} of {MAX_AUTHOR_TRIES})")
-        out = C.ask_claude(system, author_prompt(prof, probe_text, story, ask, title, current, feedback, problems,
-                                                 prof.get("entity_noun", "")),
+        out = C.ask_claude(system, C.with_context(slug, author_prompt(prof, probe_text, story, ask, title, current, feedback,
+                                                                     problems, prof.get("entity_noun", ""))),
                            os.path.join(C.app_dir(slug), "data_app_cloud_claude.txt"))
         C.step("check", "running every query against the datasource")
         problems = check_app(site, prof, out.get("queries"), out.get("app_js") or "")

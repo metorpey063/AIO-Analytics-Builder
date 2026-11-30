@@ -7,6 +7,9 @@ and runs pip only when something is missing or too old, so it's quick when nothi
     python deps.py                      # install anything missing, print what happened
     python deps.py --check              # report only; exit 1 if something is missing
     python deps.py --requirements FILE  # use another requirements file (e.g. the incoming version's)
+
+It also makes sure Playwright's Chromium is downloaded (pip installs only the library): screenshots for
+walkthroughs and data apps drive a real browser.
 """
 
 import importlib.metadata as md
@@ -46,6 +49,31 @@ def missing(path=REQUIREMENTS):
     return out
 
 
+BROWSER_CHECK = ("from playwright.sync_api import sync_playwright\n"
+                 "p = sync_playwright().start()\nprint(p.chromium.executable_path)\np.stop()")
+
+
+def ensure_browser(python=None, log=print):
+    """Download Playwright's Chromium if it isn't there. Quick when it is; never raises.
+    Returns {"ok", "output"}."""
+    python = python or sys.executable
+    try:
+        r = subprocess.run([python, "-c", BROWSER_CHECK], capture_output=True, text=True, timeout=60)
+        if r.returncode != 0:
+            return {"ok": False, "output": "Playwright isn't installed yet (it comes with the requirements)"}
+        if os.path.exists(r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""):
+            return {"ok": True, "output": "Screenshot browser ready"}
+        log("Downloading the screenshot browser (Chromium, one time, a few minutes)…")
+        r = subprocess.run([python, "-m", "playwright", "install", "chromium"],
+                           capture_output=True, text=True, timeout=1800)
+        if r.returncode != 0:
+            return {"ok": False, "output": "Couldn't download the screenshot browser: "
+                                           + (r.stderr or r.stdout).strip()[-600:]}
+        return {"ok": True, "output": "Screenshot browser installed"}
+    except Exception as e:
+        return {"ok": False, "output": f"Couldn't check the screenshot browser: {e}"}
+
+
 def sync(python=None, log=print, path=REQUIREMENTS):
     """Install missing requirements from `path` with the given interpreter (default: this one).
     Returns {"ok", "installed": [...], "output"}; never raises."""
@@ -55,7 +83,9 @@ def sync(python=None, log=print, path=REQUIREMENTS):
     except OSError as e:
         return {"ok": False, "installed": [], "output": f"Couldn't read requirements.txt: {e}"}
     if not need:
-        return {"ok": True, "installed": [], "output": "Dependencies up to date"}
+        br = ensure_browser(python, log)
+        return {"ok": True, "installed": [], "output": "Dependencies up to date"
+                + ("" if br["ok"] and br["output"] == "Screenshot browser ready" else f"; {br['output']}")}
     log(f"Installing new dependencies: {', '.join(need)}")
     try:
         r = subprocess.run([python, "-m", "pip", "install", "-q", "-r", path],
@@ -64,7 +94,9 @@ def sync(python=None, log=print, path=REQUIREMENTS):
         return {"ok": False, "installed": [], "output": f"pip failed to run: {e}"}
     if r.returncode != 0:
         return {"ok": False, "installed": [], "output": (r.stderr or r.stdout).strip()[-1500:]}
-    return {"ok": True, "installed": need, "output": f"Installed: {', '.join(need)}"}
+    br = ensure_browser(python, log)
+    return {"ok": True, "installed": need, "output": f"Installed: {', '.join(need)}"
+            + ("" if br["output"] == "Screenshot browser ready" else f"; {br['output']}")}
 
 
 if __name__ == "__main__":

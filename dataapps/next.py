@@ -416,7 +416,8 @@ def author(org, prof, slug, app_name, label, story, ask, current=None, feedback=
     problems = None
     for attempt in range(1, MAX_AUTHOR_TRIES + 1):
         C.step("author", f"Claude is writing the app (try {attempt} of {MAX_AUTHOR_TRIES})")
-        out = C.ask_claude(system, author_prompt(prof, probe_text, story, ask, app_name, label, current, feedback, problems),
+        out = C.ask_claude(system, C.with_context(slug, author_prompt(prof, probe_text, story, ask, app_name, label, current,
+                                                                     feedback, problems)),
                            os.path.join(C.app_dir(slug), "data_app_next_claude.txt"))
         spec, page = out.get("spec"), out.get("page") or ""
         C.step("check", "running every query against the semantic model")

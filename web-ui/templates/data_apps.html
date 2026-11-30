@@ -53,6 +53,13 @@
     <div class="form-group"><label>What should the app answer? (optional)</label>
         <textarea id="da-ask" rows="3" placeholder="e.g. Where is first-contact resolution slipping, and which service teams should we staff up first?"></textarea>
         <div class="form-hint">Leave it blank to build around the demo's story (AIO demos) or what the data shows.</div></div>
+    <div class="form-group"><label>Requirements and context files (optional)</label>
+        <input type="file" id="da-files" multiple class="hidden" accept=".pdf,.docx,.pptx,.txt,.md,.csv,.png,.jpg,.jpeg,.gif,.webp" onchange="daAddFiles(this.files); this.value = ''">
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
+            <button class="btn btn-secondary btn-sm" type="button" id="da-add-files" onclick="$('da-files').click()">Add files</button>
+            <span id="da-file-list" style="display:flex; gap:6px; flex-wrap:wrap"></span>
+        </div>
+        <div class="form-hint">Requirements docs, notes, mockups or screenshots of a layout to follow. Claude reads them when it designs or changes the app (PDF, Word, PowerPoint, text, CSV, images). They're kept with the app, so chat changes use them too.</div></div>
     <div class="wizard-actions" style="flex-wrap:wrap; gap:8px">
         <button class="btn btn-primary" id="da-build" onclick="daRun('build')" disabled>Build data app</button>
         <span class="form-hint">3–8 minutes: Claude writes the app, AIO checks every query, then {{ "publishes and deploys it" if platform == "next" else "publishes the workbook and renders it" }}.</span>
@@ -218,9 +225,45 @@ async function daShowExisting() {
             const r = await (await fetch(`/api/data-apps/${PLATFORM}/app?slug=${encodeURIComponent(a.slug)}`)).json();
             slug = a.slug;
             daSetSource(src || {id: a.source, name: a.source_name}, r.app);
+            daLoadFiles();
         }
         $('da-result-card').scrollIntoView({behavior: 'smooth', block: 'start'});
     } finally { $('da-show').disabled = false; }
+}
+
+// Files the SE attaches (requirements, notes, mockups): text extracted by /api/build/upload, saved with the app on build
+let daFiles = [], daFilesFrom = null;   // daFilesFrom: the app slug the list was loaded from (null = the SE added them)
+
+function daRenderFiles() {
+    $('da-file-list').innerHTML = daFiles.map((f, i) => `<span class="tag-chip" style="display:inline-flex; gap:6px; align-items:center; padding:3px 8px; border:1px solid var(--border); border-radius:999px; font-size:12px">${f.type === 'image' ? '🖼' : '📄'} ${esc(f.name)}${f.text && /truncated\)$/.test(f.text) ? ' <span class="form-hint">(trimmed)</span>' : ''}
+        <button type="button" onclick="daRemoveFile(${i})" title="Remove" style="border:0; background:none; color:inherit; cursor:pointer; padding:0">×</button></span>`).join('');
+}
+function daRemoveFile(i) { daFiles.splice(i, 1); daRenderFiles(); }
+
+async function daAddFiles(list) {
+    const files = [...list];
+    if (daFiles.length + files.length > 10) { alert('Up to 10 files per app.'); return; }
+    $('da-add-files').disabled = true;
+    try {
+        for (const f of files) {
+            $('da-add-files').textContent = `Reading ${f.name}…`;
+            const fd = new FormData(); fd.append('file', f); fd.append('max_chars', '60000');
+            const r = await (await fetch('/api/build/upload', {method: 'POST', body: fd})).json();
+            if (!r.ok) { alert(r.error || `Couldn't read ${f.name}`); continue; }
+            daFilesFrom = null;   // the list is the SE's now: keep it whatever they pick
+            daFiles.push(r.type === 'image' ? {name: r.filename, type: 'image', data_url: r.data_url} : {name: r.filename, type: 'text', text: r.text});
+            daRenderFiles();
+        }
+    } finally { $('da-add-files').disabled = false; $('da-add-files').textContent = 'Add files'; }
+}
+
+// The picked app's saved files. Files the SE added before picking stay; another app's loaded files are swapped out.
+async function daLoadFiles() {
+    if (!slug || (daFiles.length && !daFilesFrom) || daFilesFrom === slug) return;
+    const want = slug;
+    const r = await (await fetch(`/api/data-apps/${PLATFORM}/context?slug=${encodeURIComponent(want)}`)).json();
+    if (slug !== want || (daFiles.length && !daFilesFrom)) return;
+    daFiles = r.files || []; daFilesFrom = want; daRenderFiles();
 }
 
 let describing = false;
@@ -247,6 +290,7 @@ async function daPickSource(id) {
     const r = await (await fetch(`/api/data-apps/${PLATFORM}/app?source=${encodeURIComponent(id)}&source_name=${encodeURIComponent(src.name)}`)).json();
     slug = r.slug;
     daSetSource(src, r.app);
+    daLoadFiles();
 }
 
 function daSetSource(s, app) {
@@ -432,7 +476,7 @@ const DESCRIBE_STEPS = [['design', 'Design data'], ['data', 'Mock data'], ['load
 async function daRun(action, revise) {
     if (describing && action === 'build') action = 'describe';
     const body = {action, confirmed: true, slug, profile: $('da-profile').value, source: src && src.id,
-                  source_name: src && src.name, dest: $('da-dest').value, ask: $('da-ask').value};
+                  source_name: src && src.name, dest: $('da-dest').value, ask: $('da-ask').value, context: daFiles};
     if (action === 'plan' || action === 'describe') {
         body.company = $('da-company').value.trim(); body.description = $('da-description').value.trim();
         body.slug = '';

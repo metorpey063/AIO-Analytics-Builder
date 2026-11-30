@@ -341,6 +341,19 @@ def ensure_sf_cli(project_root):
         warn("  npm install -g @salesforce/cli  (or https://developer.salesforce.com/tools/salesforcecli)")
 
 
+def ensure_screenshot_browser(project_root, venv_dir):
+    """Download Playwright's Chromium for walkthrough and data app screenshots. Never fails the install."""
+    import sys as _sys
+    _sys.path.insert(0, str(project_root))
+    try:
+        import deps
+        py = venv_dir / ("Scripts/python.exe" if platform.system() == "Windows" else "bin/python")
+        res = deps.ensure_browser(str(py), log=log)
+        (log if res["ok"] else warn)(res["output"])
+    except Exception as e:
+        warn(f"Screenshot browser not installed ({e}). Screenshots will ask for it later.")
+
+
 def create_config(project_root):
     config_path = project_root / "config.json"
     template_path = project_root / "config.json.template"
@@ -425,6 +438,7 @@ def main():
     venv_dir = create_venv(project_root)
     install_deps(project_root, venv_dir)
     ensure_sf_cli(project_root)
+    ensure_screenshot_browser(project_root, venv_dir)
     create_config(project_root)
     create_launcher(project_root)
     launch_server(project_root, venv_dir)

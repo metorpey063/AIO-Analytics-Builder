@@ -348,6 +348,31 @@ def retry_pulse_insights(slug):
     return jsonify({"ok": res["captured"] > 0, **res})
 
 
+@app.route("/api/demos/<slug>/pictures", methods=["POST"])
+def retake_pictures(slug):
+    """Picture a demo's dashboards/workbook again and update its walkthrough (read-only in the org/site)."""
+    demo_dir = PROJECT_ROOT / "demos" / slug
+    if not (demo_dir / f"{slug}_checkpoint.json").exists():
+        return jsonify({"ok": False, "error": "Demo not found"})
+    from builder import take_walkthrough_pictures
+    lines = []
+    with open(demo_dir / f"{slug}_checkpoint.json") as f:
+        cp = json.load(f)
+    shots = take_walkthrough_pictures(slug, str(demo_dir), cp, _LineSink(lines))
+    return jsonify({"ok": bool(shots), "count": len(shots), "log": lines,
+                    "error": None if shots else (next((l for l in reversed(lines) if "skipped" in l or "No pictures" in l),
+                                                      "Nothing to picture"))})
+
+
+class _LineSink:
+    """A stand-in progress queue that keeps the messages (builder.progress puts dicts)."""
+    def __init__(self, lines):
+        self.lines = lines
+
+    def put(self, m):
+        self.lines.append(m.get("message", ""))
+
+
 @app.route("/api/demos/<slug>/delete", methods=["POST"])
 def delete_demo(slug):
     """Delete a demo folder and optionally clean up remote assets."""
@@ -1759,6 +1784,14 @@ def data_apps_app(platform):
     return jsonify({"ok": True, "slug": slug, "app": cp or None})
 
 
+@app.route("/api/data-apps/<platform>/context")
+def data_apps_context(platform):
+    """The files attached to an app (names and types; text is sent back too so a rebuild keeps them)."""
+    from dataapps import common as DA
+    slug = DA.slugify(request.args.get("slug") or "")
+    return jsonify({"ok": True, "files": DA.load_context(slug) if slug else []})
+
+
 @app.route("/api/data-apps/<platform>/apps")
 def data_apps_list(platform):
     """Data apps already built on a connection, for the page's "Show app" picker."""
@@ -1913,6 +1946,8 @@ def data_apps_run(platform):
         cmd = [sys.executable, "-u", "-m", "dataapps", platform, "remove", "--slug", slug]
     if DA_RUNNING.get((platform, slug)):
         return jsonify({"ok": True, "job_id": DA_RUNNING[(platform, slug)], "slug": slug, "already_running": True})
+    if action in ("build", "plan", "describe") and "context" in data:
+        DA.save_context(slug, data["context"])   # the SE's files: read by every Claude call for this app
     job_id = _da_start(platform, slug, action, cmd)
     return jsonify({"ok": True, "job_id": job_id, "slug": slug})
 

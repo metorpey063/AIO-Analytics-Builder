@@ -1223,6 +1223,52 @@ def _answer_html(answer):
     return out.replace("\n", "<br>")
 
 
+def shot_html(path, alt, caption=""):
+    """A walkthrough picture (walkthrough_shots.py / data apps), inline so the file stays self-contained."""
+    import base64
+    import html as _html
+    if not path or not os.path.exists(path):
+        return ""
+    mime = "image/png" if path.endswith(".png") else "image/jpeg"
+    data = base64.b64encode(open(path, "rb").read()).decode()
+    cap = f"<figcaption class='subtitle'>{_html.escape(caption)}</figcaption>" if caption else ""
+    return (f"<figure style='margin:10px 0 18px'><img src='data:{mime};base64,{data}' alt='{_html.escape(alt, quote=True)}' "
+            f"style='width:100%;border:1px solid #d0d7de;border-radius:6px'>{cap}</figure>")
+
+
+def _shot(checkpoint, key, alt, caption=""):
+    return shot_html((checkpoint.get("walkthrough_shots") or {}).get(key), alt, caption)
+
+
+def data_apps_section_html(slug, demo_dir):
+    """"Data Apps" section: each data app built on this demo, with its picture and link."""
+    import html as _html
+    e = _html.escape
+    apps = []
+    for platform, name in (("next", "Tableau Next"), ("cloud", "Tableau Cloud")):
+        p = os.path.join(demo_dir, f"{slug}_data_app_{platform}.json")
+        try:
+            dcp = json.load(open(p)) if os.path.exists(p) else {}
+        except (OSError, json.JSONDecodeError):
+            dcp = {}
+        if dcp.get("url"):
+            apps.append((name, dcp))
+    if not apps:
+        return []
+    h = ["<h1>Data Apps</h1>",
+         "<p class='subtitle'>Data apps built on this demo's data. Open them from the link; the picture shows the page as published.</p>"]
+    for name, dcp in apps:
+        a = dcp.get("app") or {}
+        h.append(f"<h2>{e(name)}: {e(dcp.get('label') or dcp.get('title') or 'Data app')}</h2>")
+        h.append(f"<p><a href='{e(dcp['url'], quote=True)}'>Open the data app</a> · published {e(dcp.get('published', ''))}</p>")
+        if a.get("summary"):
+            h.append(f"<p>{e(a['summary'])}</p>")
+        if a.get("findings"):
+            h.append("<ul>" + "".join(f"<li>{e(f)}</li>" for f in a["findings"]) + "</ul>")
+        h.append(shot_html(dcp.get("image"), f"{name} data app"))
+    return h
+
+
 def concierge_section_html(checkpoint, metric_config, story_config):
     """Walkthrough "Concierge Prompts" section as a list of HTML strings.
 
@@ -1237,6 +1283,8 @@ def concierge_section_html(checkpoint, metric_config, story_config):
     answered = {cr["title"]: cr for cr in checkpoint.get("concierge_results", [])
                 if cr.get("ok", not cr.get("answer", "").startswith("(Concierge unavailable"))}
     h.append(f"<h1>Tableau Next — Concierge Prompts</h1>")
+    h.append(_shot(checkpoint, "next_dashboard", "The Tableau Next dashboard",
+                   "The dashboard in the workspace, as built. Ask Concierge the questions below from here."))
     if answered:
         h.append("<p class='subtitle'>Each question was asked to Concierge at build time. Responses are live AI-generated answers based on the actual demo data.</p>")
     else:
@@ -1440,6 +1488,37 @@ def recapture_pulse(slug, demo_dir, q=None):
     return {"captured": len(results), "total": total, "error": None}
 
 
+def take_walkthrough_pictures(slug, demo_dir, cp, q=None):
+    """Picture the demo's dashboards/workbook for the walkthrough (walkthrough_shots.py), then rewrite it.
+    Never fails the build: a picture that can't be taken is logged and left out."""
+    try:
+        progress(q, "pictures", "Taking pictures of the dashboards for the walkthrough...", 98)
+        _save_cp(cp, slug, demo_dir)   # capture() reads and updates the checkpoint on disk
+        import walkthrough_shots
+        shots = walkthrough_shots.capture(slug, log=lambda m: progress(q, "pictures", m, 98))
+        with open(os.path.join(demo_dir, f"{slug}_checkpoint.json")) as f:
+            cp.update(json.load(f))
+        regenerate_walkthrough(slug, demo_dir)
+        progress(q, "pictures", f"{len(shots)} picture(s) added to the walkthrough", 99)
+        return shots
+    except Exception as e:
+        progress(q, "warn", f"⚠ No pictures for the walkthrough: {str(e)[:300]}", -1)
+        return {}
+
+
+def regenerate_walkthrough(slug, demo_dir=None):
+    """Rewrite a built demo's walkthrough from its checkpoint (after new pictures, answers, data apps)."""
+    demo_dir = demo_dir or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "demos", slug)
+    with open(os.path.join(demo_dir, f"{slug}_checkpoint.json")) as f:
+        cp = json.load(f)
+    story_config = cp.get("story_config") or cp.get("story", {})
+    metric_config = story_config.get("metric_config", [])
+    built = [t for t in ("pulse", "next", "crma") if (t == "pulse" and cp.get("pulse_done")) or
+             (t == "next" and cp.get("sdm_done")) or (t == "crma" and cp.get("crma_dataset_id"))]
+    return generate_walkthrough(slug, cp.get("company", slug), story_config, metric_config,
+                                built[-1] if built else "pulse", cp, demo_dir)
+
+
 def _template_failed(cp, template_name, errors, q):
     """A picked template couldn't be deployed: say so plainly (build log, final message, walkthrough).
     The build still finishes with the standard dashboard so the demo isn't empty."""
@@ -1542,6 +1621,8 @@ ul{{padding-left:1.5em}}li{{margin:4px 0}}
     if built_pulse:
         h.append(f"<h1>Tableau Pulse — Demo Click Path</h1>")
         h.append("<p class='subtitle'>Each step shows the action to take in Pulse followed by what the audience will see.</p>")
+        h.append(_shot(checkpoint, "pulse_workbook", "The Tableau workbook",
+                       "The workbook published with the metrics (Pulse metric tiles and the supporting charts)."))
         steps = [
             ("Opening — Surface Level",
              f"Open the {company} metric group in Pulse",
@@ -1623,6 +1704,7 @@ ul{{padding-left:1.5em}}li{{margin:4px 0}}
     if built_crma:
         h.append(f"<h1>CRM Analytics — Dashboard Navigation</h1>")
         h.append(f"<p>The CRM Analytics dashboard for {e(company)} provides an interactive overview with KPI tiles, trend charts, bar charts, and filters.</p>")
+        h.append(_shot(checkpoint, "crma_dashboard", "The CRM Analytics dashboard"))
         h.append(f"<h2>KPI Row</h2>")
         kpi_text = ", ".join([mc["label"] for mc in metric_config[:5]])
         h.append(f"<p>The top row shows at-a-glance numbers for: {e(kpi_text)}.</p>")
@@ -1635,6 +1717,7 @@ ul{{padding-left:1.5em}}li{{margin:4px 0}}
             h.append(f"<h2>Filters</h2>")
             h.append(f"<p>Use the filter dropdowns at the top to narrow by: {e(', '.join(dims[:3]))}. Start broad, then filter to the worst segment to reveal the story.</p>")
 
+    h.extend(data_apps_section_html(slug, demo_dir))
     h.append("</body></html>")
 
     path = os.path.join(demo_dir, f"{slug}_demo_walkthrough.html")
@@ -4106,6 +4189,9 @@ def run_build(build_id, build_config, progress_queue):
         if outputs.get("crma"):
             progress(q, "crma", "Starting CRM Analytics build...", 10)
             crma_build(build_id, df, slug, company, crma_config, metric_config, story_config, demo_dir, q, cp)
+
+        if outputs.get("pulse") or outputs.get("next") or outputs.get("crma"):
+            take_walkthrough_pictures(slug, demo_dir, cp, q)
 
         note = f" ⚠ {cp['template_warning']}" if cp.get("template_warning") else ""
         progress(q, "done", f"Build complete! Demo saved to demos/{slug}/{note}", 100)

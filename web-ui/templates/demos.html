@@ -48,6 +48,11 @@
                     Retry Concierge
                 </button>
                 {% endif %}
+                {% if demo.get('build_types') %}
+                <button class="btn btn-ghost btn-sm" title="Picture the dashboards (and Pulse workbook) again and update the walkthrough. Read-only; about a minute per dashboard." onclick="retakePictures('{{ demo.slug }}', this)">
+                    Retake pictures
+                </button>
+                {% endif %}
                 <a href="/api/demos/{{ demo.slug }}/build-log" target="_blank" class="btn btn-ghost btn-sm" title="View build log">
                     Log
                 </a>
@@ -112,6 +117,25 @@ async function retryPulseInsights(slug, btn) {
                    : 'Pulse answers not captured: ' + (j.error || 'unknown error'));
     } catch (e) {
         alert('Retry failed: ' + e.message);
+    }
+    btn.disabled = false;
+    btn.textContent = label;
+}
+
+async function retakePictures(slug, btn) {
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Taking pictures...';
+    try {
+        const r = await fetch('/api/demos/' + slug + '/pictures', {method: 'POST'});
+        if (!(r.headers.get('content-type') || '').includes('json')) {
+            throw new Error(r.status === 404 ? 'the server is running older code. Restart the Web UI and try again.'
+                                             : `the server returned ${r.status}.`);
+        }
+        const j = await r.json();
+        alert(j.ok ? `${j.count} picture(s) added. The walkthrough is updated.` : 'No pictures: ' + (j.error || 'unknown error'));
+    } catch (e) {
+        alert('Pictures failed: ' + e.message);
     }
     btn.disabled = false;
     btn.textContent = label;

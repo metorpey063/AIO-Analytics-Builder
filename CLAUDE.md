@@ -134,6 +134,7 @@ Every demo should let the audience *solve a problem*, not just see a chart. Desi
 - `demos/` — generated demo scripts and exports land here
 - `signal_verifier.py` — reads the generated DataFrame back and checks the story landed: the named culprit is the worst segment, above the measured noise (z >= 2.5), siblings stay quieter, the drill-down cell is >= 1.15x the rest of the culprit, the counter-trend metric improves. `generate_demo_data` (culprit from `signal_plan=` or the multipliers) and the Web UI `generate_data` (from `signal_plan`) call it and redraw a missed draw (3-4 tries, best kept). Tests: `python3 -m unittest tests.test_signal_verifier`
 - `walkthrough_nav.py` — contents table + collapsible sections for HTML walkthroughs (`add_nav`), applied by every walkthrough writer
+- `walkthrough_shots.py` — pictures for a demo's HTML walkthrough (Next/CRMA dashboards in the org through the sf CLI + Playwright; the Pulse workbook through TSC). `python3 walkthrough_shots.py <slug>`; builds call `builder.take_walkthrough_pictures()`. Checkpoint key `walkthrough_shots`
 - `viz_templates.py` — chart template definitions and auto-recommendation logic
 - `viz_builder.py` — builds complete viz API payloads from templates + SDM field map
 - `viz_validator.py` — 17-rule pre-POST validation engine; run before every viz POST
@@ -176,6 +177,13 @@ When `crm_actionable` is enabled for a Tableau Next build, AIO creates real Sale
 ## Walkthrough document format (.docx)
 
 Every demo build generates a `{slug}_demo_walkthrough.docx` file. **All walkthroughs must follow this consistent structure.** The sections included depend on the build type (Pulse vs Next), but the format within each section is identical across all demos. Reference implementation: `demos/mcgough_labor_productivity/mcgough_labor_productivity_demo_walkthrough.docx` (Pulse), `demos/bi_worldwide_sales_incentive/bi_worldwide_sales_incentive_concierge_walkthrough.docx` (Next).
+
+**Pictures in HTML walkthroughs:** `walkthrough_shots.py` captures what a build made, and the walkthrough embeds the pictures inline (base64, so the file stays self-contained):
+- Tableau Next dashboard (`/tableau/dashboard/{name}/view`, captured in the org) at the top of Concierge Prompts
+- CRM Analytics dashboard (captured in the org) under Dashboard Navigation
+- the Pulse demo's workbook dashboard (rendered with the PAT, which shows the Pulse metric tiles) under Demo Click Path
+
+Every Web UI build takes them as its last step. My Demos → **Retake pictures** takes them again. Org captures sign in through the Salesforce CLI and need Playwright's Chromium, which `deps.py`/`install.py` download. Pulse metric pages aren't captured (no browser session from a PAT). A **Data Apps** section (H1, last) lists any data apps built on the demo, with each app's picture and link.
 
 **HTML walkthroughs** get a contents table and collapsible sections from `walkthrough_nav.add_nav()` (a script that builds both in the browser from the page's `<h1>` sections). Keep sections as plain top-level `<h1>` headings: close_loop and Retry Concierge edit the file by finding them, and sections they add join the contents automatically. `python3 walkthrough_nav.py` adds it to existing files. Rev Intel builds write their own walkthrough (`revintel/walkthrough.py`): a Revenue Insights + EAM click path.
 

@@ -150,6 +150,65 @@ def metric_hints(cp):
     return out
 
 
+CONTEXT_MAX_FILES = 10
+CONTEXT_MAX_CHARS = 60000        # per text file (already trimmed by the upload)
+CONTEXT_MAX_IMAGE = 5_000_000    # bytes of data URL per image
+
+
+def context_path(slug):
+    return os.path.join(ROOT, "demos", slug, "data_app_context.json")
+
+
+def load_context(slug):
+    """Files the SE attached for this app: [{name, type: "text", text} | {name, type: "image", data_url}]."""
+    p = context_path(slug)
+    try:
+        return json.load(open(p)) if os.path.exists(p) else []
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def clean_context(files):
+    """The attachments a page sent, checked and trimmed (bad entries dropped)."""
+    out = []
+    for f in (files or [])[:CONTEXT_MAX_FILES]:
+        if not isinstance(f, dict) or not str(f.get("name") or "").strip():
+            continue
+        name = str(f["name"])[:200]
+        if f.get("type") == "image" and str(f.get("data_url", "")).startswith("data:image/") \
+                and len(f["data_url"]) <= CONTEXT_MAX_IMAGE:
+            out.append({"name": name, "type": "image", "data_url": f["data_url"]})
+        elif isinstance(f.get("text"), str) and f["text"].strip():
+            out.append({"name": name, "type": "text", "text": f["text"][:CONTEXT_MAX_CHARS]})
+    return out
+
+
+def save_context(slug, files):
+    app_dir(slug)
+    json.dump(clean_context(files), open(context_path(slug), "w"), indent=1)
+
+
+def with_context(slug, prompt):
+    """The prompt plus the SE's attached files: text inline, images as image blocks. A plain string when
+    there are none (the prompt stays exactly as before)."""
+    files = load_context(slug) if slug else []
+    if not files:
+        return prompt
+    texts = [f for f in files if f["type"] == "text"]
+    images = [f for f in files if f["type"] == "image"]
+    note = ("\n\nFiles the SE provided (requirements, notes, examples). Follow them where they apply to this data; "
+            "where they ask for something the data doesn't have, say so in the summary instead of inventing it.")
+    for f in texts:
+        note += f"\n\n### {f['name']}\n{f['text']}"
+    if images:
+        note += "\n\nImages attached: " + ", ".join(f["name"] for f in images) + " (shown below; e.g. mockups or a layout to follow)."
+    blocks = [{"type": "text", "text": prompt + note}]
+    for f in images:
+        head, data = f["data_url"].split(",", 1)
+        blocks.append({"type": "image", "source": {"type": "base64", "media_type": head[5:].split(";")[0], "data": data}})
+    return blocks if images else prompt + note
+
+
 def ask_claude(system, user, raw_path):
     """Claude writes the app as JSON. Same credentials and model as Rev Intel drafting (the strongest
     model: the page has to build and run on the first publish)."""

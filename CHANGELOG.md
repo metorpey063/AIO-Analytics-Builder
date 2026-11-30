@@ -4,6 +4,19 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-11-30 — Pictures in demo walkthroughs, files for data apps (v2.26.0)
+
+### Added
+- **Pictures in every demo walkthrough.** A build's last step now captures the Tableau Next dashboard, the CRM Analytics dashboard and the Pulse demo's workbook (with its Pulse metric tiles), and embeds each in its walkthrough section. The pictures are inline, so the HTML file stays self-contained. My Demos → **Retake pictures** refreshes them. A failed picture never fails the build. CLI: `python3 walkthrough_shots.py <slug>`.
+- **Data Apps section in the walkthrough.** Each data app built on the demo (Next and Cloud) is listed with its picture, summary, findings and link.
+- **Attach files when building a data app** (Data Apps pages for Next and Cloud, step 3). Add requirements docs, notes, mockups or screenshots (PDF, Word, PowerPoint, text, CSV, images).
+  - Claude reads them when it designs the app, when it changes it through the chat, and in "Describe it".
+  - Images go to Claude as pictures, for example a layout to follow.
+  - The files are kept with the app (`demos/{slug}/data_app_context.json`), so later changes use them too.
+- **Screenshot browser in the install.** `playwright` is now a requirement, and installs and updates download its Chromium once (`deps.ensure_browser`). Walkthrough pictures, Rev Intel screenshots and data app pictures and live views all use it.
+
+---
+
 ## 2026-11-26 — Tableau Next data apps live in AIO, and pictures (v2.25.2)
 
 ### Added
