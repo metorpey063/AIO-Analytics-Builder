@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-11-30 — Clear message when Restart can't reach AIO (v2.27.1)
+
+### Fixed
+- **"Restart failed" when AIO wasn't running.** Pressing the sidebar Restart on a page whose server had already stopped (its Terminal window closed, or AIO relaunched) used to wait about 40 seconds and then report a failed restart. The restart itself had never failed: all 37 restarts in the log brought a new server up. Now the page checks right away and says "AIO isn't running… open AIO Builder" in under a second.
+
+---
+
 ## 2026-11-30 — Brad's theme: "Espresso & Monza" (v2.27.0)
 
 ### Added

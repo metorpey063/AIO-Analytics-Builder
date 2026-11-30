@@ -143,7 +143,18 @@ async function restartServer() {
                                              body: JSON.stringify({force: true})}).then(r => r.json());
         }
         if (!j.ok) { label.textContent = before; btn.disabled = false; return; }
-    } catch (e) { /* server is already restarting */ }
+    } catch (e) {
+        // The request didn't get through. Either the server is already restarting, or it isn't running at
+        // all (its Terminal window was closed, or AIO was relaunched): then there's nothing to restart.
+        const up = await fetch('/api/version', {signal: AbortSignal.timeout(2500)}).then(r => r.ok).catch(() => false);
+        if (!up) {
+            label.textContent = 'AIO not running';
+            btn.disabled = false;
+            alert("AIO isn't running, so there's nothing to restart. Its Terminal window may have been closed. " +
+                  "Open AIO Builder to start it again, then reload this page.");
+            return;
+        }
+    }
     label.textContent = 'Restarting...';
     await waitForServer(label);
 }
