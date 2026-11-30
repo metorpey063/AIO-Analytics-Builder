@@ -4,6 +4,16 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-11-30 — Brad's theme: "Espresso & Monza" (v2.27.0)
+
+### Added
+- **A third Web UI theme, Brad's**: coffee, Italy and F1, built to be gentle on the eyes for anyone dark mode gives migraines.
+  - **Easy on the eyes:** a crema page and latte cards instead of pure white, and espresso text instead of black. Text contrast is softer (12.9:1 against light's 16.9:1) but every colour still passes accessibility contrast checks (all at least 5.8:1). The sidebar is a warm caffè-latte tone, not a dark slab. Nothing loops, pulses or glows, and the cards don't tilt on hover.
+  - **The flavour:** a Rosso Corsa accent, a thin Italian tricolore along the top of the sidebar, condensed motorsport-style headings, a red kerb on the current page in the menu, and racing-line progress bars. A finished build ends on a small sepia chequered flag and "🏁 Chequered flag!".
+- **Theme picker.** The theme button now opens a menu (☀️ Light, 🌙 Dark, ☕ Brad's) with the current theme ticked. The choice is remembered.
+
+---
+
 ## 2026-11-30 — Screenshot browser arrives however AIO was updated (v2.26.2)
 
 ### Fixed

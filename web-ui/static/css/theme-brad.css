@@ -1,0 +1,198 @@
+/* =========================================================================
+   Brad's theme — "Espresso & Monza"
+   Coffee, Italy and F1, built to be gentle on the eyes (no dark mode for Brad: it
+   brings on ocular migraines). Loaded after style.css; every rule is scoped to
+   body.brad-theme, which sits on top of the light theme (it never has dark-theme).
+
+   Migraine-friendly on purpose:
+   - no pure white: crema page, latte cards (less glare)
+   - espresso text instead of black: softer contrast, still WCAG AA on every surface
+   - no dark sidebar slab next to bright content: a warm caffè-latte sidebar
+   - no high-contrast stripes or checks (pattern glare); racing touches stay small and sepia
+   - no glow, pulse or motion: animations off, hover effects are colour only
+   ========================================================================= */
+
+body.brad-theme {
+    --bg:          #F4ECE0;   /* crema */
+    --surface:     #FCF8F1;   /* latte cream */
+    --border:      #E2D4C1;
+    --border-light:#EFE6D9;
+    --text:        #3B2A21;   /* espresso */
+    --text-muted:  #735E4F;
+    --text-light:  #A08B7C;
+
+    --blue:        #B3261E;   /* Rosso Corsa, softened: the accent */
+    --blue-light:  #F6E4DF;
+    --green:       #2F7A4A;   /* Italian green */
+    --green-light: #E5EFE6;
+    --orange:      #A8691A;   /* crema amber */
+    --orange-light:#F6EAD8;
+    --red:         #8C1C2C;   /* burgundy: errors stay distinct from the red accent */
+    --red-light:   #F3E1E3;
+
+    --shadow:      0 1px 3px rgba(59, 42, 33, 0.07), 0 1px 2px rgba(59, 42, 33, 0.05);
+    --shadow-md:   0 4px 12px rgba(59, 42, 33, 0.09);
+    --brad-heading: 'Avenir Next Condensed', 'Avenir Next', 'Arial Narrow', 'Helvetica Neue', sans-serif;
+    --brad-green-soft: #5E9470;
+    --brad-red-soft:   #C0473F;
+    background: var(--bg);
+}
+
+/* No photo behind the pages: a soft warm wash, no pattern */
+body.brad-theme::before {
+    background: radial-gradient(ellipse at 85% 0%, #EBDDCA 0%, rgba(235, 221, 202, 0) 55%),
+                radial-gradient(ellipse at 0% 100%, #EFE3D3 0%, rgba(239, 227, 211, 0) 60%), var(--bg);
+    opacity: 1;
+}
+
+/* Calm: nothing loops, pulses or glows. One-off fade-ins stay (elements start hidden and fade in once);
+   spinners stay (a slow turn that says something is working). */
+body.brad-theme .update-btn-active,
+body.brad-theme .mcp-auth-box,
+body.brad-theme .hero-title-gradient,
+body.brad-theme .card-grid .card-action::after,
+body.brad-theme .btn-dictation.dictating {
+    animation: none !important;
+}
+body.brad-theme .card-grid:first-of-type .card-action:nth-child(2)::after { opacity: 0 !important; }
+body.brad-theme .update-btn-active { box-shadow: none; }
+body.brad-theme .chat-fab:hover { transform: none; box-shadow: var(--shadow-md); }
+@media (prefers-reduced-motion: reduce) {
+    body.brad-theme * { transition: none !important; }
+}
+
+/* ---- Headings: condensed, motorsport-style ---- */
+body.brad-theme h1, body.brad-theme h2, body.brad-theme h3,
+body.brad-theme .brand-text, body.brad-theme .stat-value {
+    font-family: var(--brad-heading);
+    letter-spacing: 0.01em;
+}
+body.brad-theme .page-header h1 { font-weight: 700; font-size: 27px; color: var(--text); }
+body.brad-theme .hero-title-gradient {
+    background: linear-gradient(90deg, #3B2A21 0%, #B3261E 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+body.brad-theme .page-header .subtitle, body.brad-theme p.subtitle { color: var(--text-muted); }
+body.brad-theme a { color: var(--blue); }
+
+/* ---- Sidebar: caffè latte, with a thin tricolore along the top ---- */
+body.brad-theme .sidebar {
+    background: #E8DAC6;
+    color: var(--text);
+    border-right: 1px solid #DCCAB3;
+}
+body.brad-theme .sidebar::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 4px;
+    background: linear-gradient(90deg, var(--brad-green-soft) 0 33.3%, #F7F0E4 33.3% 66.6%, var(--brad-red-soft) 66.6% 100%);
+}
+body.brad-theme .sidebar-brand { border-bottom-color: rgba(59, 42, 33, 0.10); padding-top: 24px; }
+body.brad-theme .brand-icon { background: var(--blue); color: #FCF8F1; }
+body.brad-theme .brand-version { color: rgba(59, 42, 33, 0.45); }
+body.brad-theme .update-btn, body.brad-theme .restart-btn {
+    background: rgba(59, 42, 33, 0.07); color: var(--text-muted); border-color: rgba(59, 42, 33, 0.10);
+}
+body.brad-theme .update-btn-active { background: var(--blue); color: #FCF8F1; }
+body.brad-theme .nav-links a { color: #5C4637; }
+body.brad-theme .nav-links a:hover { background: rgba(59, 42, 33, 0.07); color: var(--text); }
+body.brad-theme .nav-links a.active {
+    background: #F7EFE3; color: var(--text);
+    box-shadow: inset 3px 0 0 var(--blue);   /* a red kerb on the current page */
+}
+body.brad-theme .nav-step { background: rgba(59, 42, 33, 0.10); color: #6A5444; }
+body.brad-theme .nav-links a.active .nav-step { background: var(--blue); color: #FCF8F1; }
+body.brad-theme .nav-links a:hover .nav-step { color: var(--text); }
+body.brad-theme .nav-section-label { color: rgba(59, 42, 33, 0.45); }
+body.brad-theme .sidebar-footer { border-top-color: rgba(59, 42, 33, 0.10); }
+body.brad-theme .connection-status { color: var(--text-muted); }
+body.brad-theme .status-dot { background: #B9A897; }
+body.brad-theme .status-dot.connected { background: var(--green); }
+
+/* ---- Surfaces ---- */
+body.brad-theme .card, body.brad-theme .stats-strip, body.brad-theme .stepper {
+    background: var(--surface);
+    border-color: var(--border);
+    box-shadow: var(--shadow);
+}
+body.brad-theme .stat-divider { background: rgba(59, 42, 33, 0.12); }
+body.brad-theme .stat-value.stat-subtle { color: var(--blue); }
+
+/* ---- Forms ---- */
+body.brad-theme input[type="text"], body.brad-theme input[type="url"], body.brad-theme input[type="password"],
+body.brad-theme input[type="email"], body.brad-theme input[type="number"], body.brad-theme textarea, body.brad-theme select {
+    background: #FFFCF7;
+    border-color: var(--border);
+    color: var(--text);
+}
+body.brad-theme input::placeholder, body.brad-theme textarea::placeholder { color: #A8968A; }
+body.brad-theme input:focus, body.brad-theme textarea:focus, body.brad-theme select:focus {
+    border-color: var(--blue);
+    box-shadow: 0 0 0 3px rgba(179, 38, 30, 0.12);
+    outline: none;
+}
+
+/* ---- Buttons ---- */
+body.brad-theme .btn-primary { background: var(--blue); color: #FCF8F1; }
+body.brad-theme .btn-primary:hover { background: #941F18; }
+body.brad-theme .btn-secondary { background: #F1E7DA; color: var(--text); border-color: var(--border); }
+body.brad-theme .btn-secondary:hover { background: #E9DCCB; }
+body.brad-theme .chat-fab { background: var(--blue); }
+body.brad-theme .chat-fab-label { background: var(--surface); color: var(--text); border-color: var(--border); }
+
+/* ---- Progress: a racing line, and a sepia chequered flag at the finish ---- */
+body.brad-theme .progress-bar, body.brad-theme .da-bar { background: #E7DAC8; }
+body.brad-theme .progress-fill, body.brad-theme .da-bar-fill {
+    background: linear-gradient(180deg, var(--blue) 0 42%, #D9776F 42% 58%, var(--blue) 58% 100%);
+}
+body.brad-theme .da-failed .da-bar-fill { background: var(--red); }
+body.brad-theme .progress-bar.finished .progress-fill, body.brad-theme .da-done .da-bar-fill { background: var(--green); }
+body.brad-theme .progress-bar.finished { position: relative; overflow: visible; }
+body.brad-theme .progress-bar.finished::after, body.brad-theme .da-done .da-progress-head::after {
+    content: '';
+    display: inline-block; width: 16px; height: 12px; border-radius: 2px;
+    background: repeating-conic-gradient(#6E5848 0 25%, #EFE4D4 0 50%) 0 0 / 6px 6px;   /* sepia, not black/white */
+}
+body.brad-theme .progress-bar.finished::after { position: absolute; right: -2px; top: -2px; }
+body.brad-theme .da-spinner { border-top-color: var(--blue); }
+
+/* ---- Theme picker ---- */
+body.brad-theme .theme-toggle-global, body.brad-theme .theme-menu {
+    background: var(--surface); border-color: var(--border);
+}
+body.brad-theme .theme-toggle-global:hover { background: #F1E7DA; }
+
+/* ---- Home page: the light theme's blue/teal/purple accents, in the Italian palette ---- */
+body.brad-theme .card-grid:first-of-type .card-action:nth-child(1)::before { background: linear-gradient(90deg, #3B2A21, #6E4A36); }
+body.brad-theme .card-grid:first-of-type .card-action:nth-child(2)::before { background: linear-gradient(90deg, #B3261E, #C9564E); }
+body.brad-theme .card-grid:first-of-type .card-action:nth-child(3)::before { background: linear-gradient(90deg, #2F7A4A, #5E9470); }
+body.brad-theme .card-grid:last-of-type .card-action:nth-child(1)::before { background: linear-gradient(90deg, #B3261E, #C9564E); }
+body.brad-theme .card-grid:last-of-type .card-action:nth-child(2)::before { background: linear-gradient(90deg, #A8691A, #C89048); }
+body.brad-theme .card-grid:last-of-type .card-action:nth-child(3)::before { background: linear-gradient(90deg, #2F7A4A, #5E9470); }
+body.brad-theme .card-grid:last-of-type .card-action:nth-child(4)::before { background: linear-gradient(90deg, #3B2A21, #6E4A36); }
+body.brad-theme .card-step-badge, body.brad-theme .gs-num { background: var(--blue); color: #FCF8F1; }
+body.brad-theme .card-step-badge.step-done { background: var(--green); }
+body.brad-theme .card-action, body.brad-theme .card-action:hover,
+body.brad-theme .home-layout .card-action:hover { transform: none; }   /* no 3D tilt */
+body.brad-theme .card-action:hover { box-shadow: var(--shadow-md); border-color: #D8C6AF; }
+body.brad-theme .card-grid-section-label { color: var(--text-muted); }
+body.brad-theme .card-grid-section-label::after { background: linear-gradient(90deg, rgba(179, 38, 30, 0.30), transparent); }
+body.brad-theme .repo-link { background: var(--blue-light); border-color: rgba(179, 38, 30, 0.25); color: var(--blue); }
+body.brad-theme .repo-link:hover { background: #F0D6CF; border-color: rgba(179, 38, 30, 0.4); }
+body.brad-theme .changelog-panel, body.brad-theme .accordion-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid rgba(179, 38, 30, 0.35);
+}
+body.brad-theme .org-provision-card.card-sf {
+    background: linear-gradient(135deg, #FBF3EC, #F6E4DF);
+    border: 1px solid #EBCFC8; border-left: 3px solid var(--blue);
+}
+body.brad-theme .org-provision-card.card-tab {
+    background: linear-gradient(135deg, #F3F6EF, #E5EFE6);
+    border: 1px solid #CFE0D2; border-left: 3px solid var(--green);
+}
+body.brad-theme .org-provision-card.card-sf .card-title { color: #8C1F18; }
+body.brad-theme .org-provision-card.card-sf .card-subtitle { color: var(--blue); }
+body.brad-theme .org-provision-card.card-tab .card-title { color: #245E39; }
+body.brad-theme .org-provision-card.card-tab .card-subtitle { color: var(--green); }
+body.brad-theme .org-provision-card:hover { transform: none; }

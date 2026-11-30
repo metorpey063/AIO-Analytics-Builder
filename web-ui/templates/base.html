@@ -5,9 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}AIO Analytics Builder{% endblock %}</title>
     <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/theme-brad.css">
 </head>
 <body>
-<script>var t = localStorage.getItem('aio-theme'); if (t === 'dark' || t === null) document.body.classList.add('dark-theme');</script>
+<script>var t = localStorage.getItem('aio-theme'); if (t === 'dark' || t === null) document.body.classList.add('dark-theme'); else if (t === 'brad') document.body.classList.add('brad-theme');</script>
     <nav class="sidebar">
         <div class="sidebar-brand">
             <div class="brand-icon">A</div>
@@ -83,10 +84,14 @@
     </nav>
 
     <main class="content">
-        <button class="theme-toggle-global" onclick="toggleTheme()" title="Switch theme">
-            <span class="theme-icon-sun">☀️</span>
-            <span class="theme-icon-moon">🌙</span>
+        <button class="theme-toggle-global" id="theme-btn" onclick="toggleThemeMenu(event)" title="Theme" aria-haspopup="true" aria-expanded="false">
+            <span id="theme-current">☀️</span>
         </button>
+        <div class="theme-menu hidden" id="theme-menu" role="menu">
+            <button role="menuitemradio" data-theme="light" onclick="setTheme('light')">☀️ <span>Light</span></button>
+            <button role="menuitemradio" data-theme="dark" onclick="setTheme('dark')">🌙 <span>Dark</span></button>
+            <button role="menuitemradio" data-theme="brad" onclick="setTheme('brad')" title="Espresso &amp; Monza: warm and gentle on the eyes">☕ <span>Brad's</span></button>
+        </div>
         {% block content %}{% endblock %}
     </main>
 

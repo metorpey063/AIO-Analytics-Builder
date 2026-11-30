@@ -1429,6 +1429,10 @@ async function startBuild() {
 
         if (msg.stage === 'done') {
             es.close();
+            document.getElementById(fillId).parentElement.classList.add('finished');
+            if (document.body.classList.contains('brad-theme')) {
+                document.getElementById(labelId).textContent = '🏁 Chequered flag! ' + (msg.message || '');
+            }
             document.getElementById(doneId).classList.remove('hidden');
             // Show Close the Loop button if actionability was checked
             if (getChecked('out-crm-action') && getChecked('out-next')) {

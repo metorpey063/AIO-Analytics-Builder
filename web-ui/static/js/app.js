@@ -2,10 +2,53 @@
  * AIO Analytics Builder — Shared UI utilities
  */
 
-function toggleTheme() {
-    const isDark = document.body.classList.toggle('dark-theme');
-    localStorage.setItem('aio-theme', isDark ? 'dark' : 'light');
+// Themes: light (base styles), dark (body.dark-theme), Brad's (body.brad-theme, theme-brad.css on top of light)
+const THEMES = {light: '☀️', dark: '🌙', brad: '☕'};
+
+function currentTheme() {
+    const b = document.body.classList;
+    return b.contains('brad-theme') ? 'brad' : b.contains('dark-theme') ? 'dark' : 'light';
 }
+
+function setTheme(name) {
+    if (!THEMES[name]) name = 'light';
+    document.body.classList.toggle('dark-theme', name === 'dark');
+    document.body.classList.toggle('brad-theme', name === 'brad');
+    localStorage.setItem('aio-theme', name);
+    syncThemeButton();
+    closeThemeMenu();
+}
+
+function syncThemeButton() {
+    const cur = currentTheme(), icon = document.getElementById('theme-current');
+    if (icon) icon.textContent = THEMES[cur];
+    document.querySelectorAll('#theme-menu [data-theme]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.theme === cur)));
+}
+
+function toggleThemeMenu(e) {
+    if (e) e.stopPropagation();
+    const m = document.getElementById('theme-menu');
+    if (!m) return;
+    const open = m.classList.toggle('hidden') === false;
+    document.getElementById('theme-btn').setAttribute('aria-expanded', String(open));
+}
+
+function closeThemeMenu() {
+    const m = document.getElementById('theme-menu');
+    if (m) m.classList.add('hidden');
+    const b = document.getElementById('theme-btn');
+    if (b) b.setAttribute('aria-expanded', 'false');
+}
+
+// Kept for older callers: steps light → dark → Brad's
+function toggleTheme() {
+    const order = ['light', 'dark', 'brad'];
+    setTheme(order[(order.indexOf(currentTheme()) + 1) % order.length]);
+}
+
+document.addEventListener('click', e => { if (!e.target.closest('#theme-menu')) closeThemeMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeThemeMenu(); });
+document.addEventListener('DOMContentLoaded', syncThemeButton);
 
 function showResult(elementId, ok, message) {
     const el = document.getElementById(elementId);
