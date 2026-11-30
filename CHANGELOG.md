@@ -4,6 +4,16 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-11-30 — Home's "add a connection" links open the right Setup step (v2.27.2)
+
+### Fixed
+- **"Add a Tableau Cloud connection" (and "Add a Salesforce connection") on Home** opened the top of the whole Setup wizard. Now they go to `/setup?add=tableau` or `/setup?add=salesforce`.
+  - That platform's card is highlighted, with a hint, and the name field is ready.
+  - Name the connection and press Enter to go straight to the Tableau Cloud (or Salesforce) step.
+  - The Connections page's "Run Setup to add one" links do the same.
+
+---
+
 ## 2026-11-30 — Clear message when Restart can't reach AIO (v2.27.1)
 
 ### Fixed

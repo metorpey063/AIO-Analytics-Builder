@@ -15,9 +15,9 @@
         {% if not has_tableau and not has_salesforce %}
             Get started by running <a href="/setup" class="guidance-link">Setup</a> to connect your Tableau Cloud and Salesforce orgs. Once connected, use <strong>Build a Demo</strong> to generate a complete, story-driven demo in minutes — then manage and refresh your demos from <strong>My Demos</strong>.
         {% elif not has_tableau %}
-            Your Salesforce org is connected. Add a <a href="/setup" class="guidance-link">Tableau Cloud</a> connection to unlock Pulse builds, or jump straight to <a href="/build" class="guidance-link">Build a Demo</a>.
+            Your Salesforce org is connected. Add a <a href="/setup?add=tableau" class="guidance-link">Tableau Cloud</a> connection to unlock Pulse builds, or jump straight to <a href="/build" class="guidance-link">Build a Demo</a>.
         {% elif not has_salesforce %}
-            Your Tableau Cloud site is connected. Add a <a href="/setup" class="guidance-link">Salesforce</a> connection to unlock Tableau Next and Data Cloud builds, or jump straight to <a href="/build" class="guidance-link">Build a Demo</a>.
+            Your Tableau Cloud site is connected. Add a <a href="/setup?add=salesforce" class="guidance-link">Salesforce</a> connection to unlock Tableau Next and Data Cloud builds, or jump straight to <a href="/build" class="guidance-link">Build a Demo</a>.
         {% else %}
             You're all set — Tableau Cloud and Salesforce are connected. <a href="/build" class="guidance-link">Build a Demo</a> to generate a complete, story-driven demo in minutes. Need help? Click <strong>Ask Claude</strong> in the bottom right.
         {% endif %}

@@ -35,10 +35,11 @@
 
             <h2 style="margin-top:8px">Configure your connections</h2>
             <p class="subtitle" style="margin-bottom:20px">Click a card to set up that connection. You only need to configure the platforms you'll use — come back anytime to add more.</p>
+            <p class="form-hint hidden" id="setup-add-hint" style="margin:-10px 0 16px; font-weight:600"></p>
 
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:24px">
                 <!-- Tableau Cloud hub card -->
-                <div class="hub-card" onclick="configureTableau()" style="cursor:pointer; padding:20px; border:2px solid var(--border); border-radius:12px; background:var(--card-bg); transition:border-color 0.2s, box-shadow 0.2s"
+                <div class="hub-card" id="hub-card-tableau" onclick="configureTableau()" style="cursor:pointer; padding:20px; border:2px solid var(--border); border-radius:12px; background:var(--card-bg); transition:border-color 0.2s, box-shadow 0.2s"
                      onmouseenter="this.style.borderColor='var(--blue)'; this.style.boxShadow='0 2px 12px rgba(0,0,0,0.08)'"
                      onmouseleave="this.style.borderColor='var(--border)'; this.style.boxShadow='none'">
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:12px">
@@ -55,7 +56,7 @@
                 </div>
 
                 <!-- Salesforce + Data Cloud hub card -->
-                <div class="hub-card" onclick="configureSalesforce()" style="cursor:pointer; padding:20px; border:2px solid var(--border); border-radius:12px; background:var(--card-bg); transition:border-color 0.2s, box-shadow 0.2s"
+                <div class="hub-card" id="hub-card-salesforce" onclick="configureSalesforce()" style="cursor:pointer; padding:20px; border:2px solid var(--border); border-radius:12px; background:var(--card-bg); transition:border-color 0.2s, box-shadow 0.2s"
                      onmouseenter="this.style.borderColor='var(--green)'; this.style.boxShadow='0 2px 12px rgba(0,0,0,0.08)'"
                      onmouseleave="this.style.borderColor='var(--border)'; this.style.boxShadow='none'">
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:12px">
@@ -874,6 +875,24 @@ document.addEventListener('DOMContentLoaded', () => {
         const nameField = document.getElementById('conn-name');
         if (nameField) nameField.value = editLabel;
         profileCreated = true;
+    }
+
+    // ?add=tableau|salesforce (Home's "Add a Tableau Cloud connection" link and Connections' "Run Setup"):
+    // point at that platform's card. A new connection needs its name first, so focus the name and let
+    // Enter carry straight on to the platform's step.
+    const add = new URLSearchParams(location.search).get('add');
+    const go = {tableau: configureTableau, salesforce: configureSalesforce}[add];
+    if (go && !isEditing) {
+        const card = document.getElementById('hub-card-' + add);
+        card.style.borderColor = 'var(--blue)';
+        card.style.boxShadow = '0 0 0 3px var(--blue-light)';
+        card.onmouseleave = null;
+        const hint = document.getElementById('setup-add-hint');
+        hint.textContent = `Name this connection, then continue with ${add === 'tableau' ? 'Tableau Cloud' : 'Salesforce'} (press Enter or click its card).`;
+        hint.classList.remove('hidden');
+        const name = document.getElementById('conn-name');
+        name.focus();
+        name.addEventListener('keydown', e => { if (e.key === 'Enter' && name.value.trim()) { e.preventDefault(); go(); } });
     }
 });
 
