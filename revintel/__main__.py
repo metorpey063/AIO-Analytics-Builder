@@ -10,6 +10,7 @@
     python3 -m revintel <demo_folder> refresh [--plan] [--skip-sync]   # Data Sync + CRMA recipes in order
     python3 -m revintel <demo_folder> reset              # delete pool opps/contacts/activities (date refresh)
     python3 -m revintel <demo_folder> walkthrough        # write the demo click path ({slug}_demo_walkthrough.html)
+    python3 -m revintel <demo_folder> account360 [--plan] [--account "Name"]   # Account 360 CRMA dashboard for the Account page (its own app)
     python3 -m revintel <demo_folder> screenshots [--only 1,4] [--headed] [--list] [--debug]   # capture each step's dashboard (read-only), embed in the walkthrough
 
 The demo folder holds the customer config (config.py / *_config.py / config.json), pool seed
@@ -66,6 +67,9 @@ def main(argv):
     elif cmd == "walkthrough":
         from revintel import walkthrough
         walkthrough.run()
+    elif cmd == "account360":
+        from revintel import account360
+        account360.run(plan="--plan" in argv, account=argv[argv.index("--account") + 1] if "--account" in argv else None)
     elif cmd == "screenshots":
         from revintel import screenshots
         screenshots.run(only=argv[argv.index("--only") + 1].split(",") if "--only" in argv else None,
