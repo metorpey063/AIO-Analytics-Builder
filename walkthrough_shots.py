@@ -105,6 +105,12 @@ def capture(slug, log=print):
         jobs.append(("pulse_workbook", "Tableau workbook", lambda out: _pulse_workbook(cp, out), "png"))
     if not jobs:
         log("Nothing to picture: this demo has no dashboard or workbook.")
+    if any(key != "pulse_workbook" for key, *_ in jobs):   # the org captures drive a browser; the workbook doesn't
+        sys.path.insert(0, ROOT)
+        import deps
+        ready = deps.browser_ready(log=log)
+        if not ready["ok"]:
+            log(f"  {ready['output']}")
     shots = dict(cp.get("walkthrough_shots") or {})
     for key, label, run, ext in jobs:
         out = os.path.join(d, f"{key}.{ext}")

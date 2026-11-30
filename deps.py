@@ -9,7 +9,8 @@ and runs pip only when something is missing or too old, so it's quick when nothi
     python deps.py --requirements FILE  # use another requirements file (e.g. the incoming version's)
 
 It also makes sure Playwright's Chromium is downloaded (pip installs only the library): screenshots for
-walkthroughs and data apps drive a real browser.
+walkthroughs and data apps drive a real browser. Every screenshot calls `browser_ready()` first as well,
+so a copy updated some other way fetches them on first use.
 """
 
 import importlib.metadata as md
@@ -72,6 +73,22 @@ def ensure_browser(python=None, log=print):
         return {"ok": True, "output": "Screenshot browser installed"}
     except Exception as e:
         return {"ok": False, "output": f"Couldn't check the screenshot browser: {e}"}
+
+
+def browser_ready(log=print):
+    """Called right before a screenshot: make sure Playwright and its Chromium are there, installing them now
+    if needed. AIO can be updated without them (the Web UI's Update button runs the previous deps.py, and the
+    old .command/.bat launchers never run deps.py), so the first picture fetches them. Returns {"ok", "output"}."""
+    try:
+        import playwright  # noqa: F401
+    except ImportError:
+        log("Installing Playwright for screenshots (one time)…")
+        res = sync(log=log)
+        if not res["ok"]:
+            return {"ok": False, "output": res["output"]}
+        import importlib
+        importlib.invalidate_caches()
+    return ensure_browser(log=log)
 
 
 def sync(python=None, log=print, path=REQUIREMENTS):

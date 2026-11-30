@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-11-30 — Screenshot browser arrives however AIO was updated (v2.26.2)
+
+### Fixed
+- **Pictures no longer depend on how AIO was started or updated.** The AIO Builder app installs Playwright's Chromium on launch, but the Web UI's Update button and the older `.command`/`.bat` launchers didn't, so pictures were skipped on those copies. Now the first walkthrough picture, data app picture or Rev Intel screenshot downloads it when it's missing (`deps.browser_ready()`; about a minute, ~600 MB, one time). After that the check takes under a second.
+
+---
+
 ## 2026-11-30 — Claude rate limits are waited out (v2.26.1)
 
 ### Fixed

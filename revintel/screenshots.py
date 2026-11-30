@@ -202,10 +202,11 @@ def run(only=None, headed=False, list_only=False, debug=False):
             extra = "; ".join(f"{k}: {v}" for k, v in s.items() if k in ("filters", "scroll_to", "click", "click_any"))
             print(f"  {s['key']}. {s['title']}  [{s.get('dashboard') or ' '.join(s['record'])} as {s['user']}]  {extra}")
         return
-    try:
-        from playwright.sync_api import sync_playwright
-    except ImportError:
-        raise SystemExit("Playwright isn't installed: pip install playwright && python3 -m playwright install chromium")
+    import deps   # first picture on a copy updated without them: install Playwright + Chromium now
+    ready = deps.browser_ready(log=lambda m: print(m, flush=True))
+    if not ready["ok"]:
+        raise SystemExit(f"Screenshots need Playwright's browser: {ready['output']}")
+    from playwright.sync_api import sync_playwright
 
     dash = _dashboard_ids(sorted({s["dashboard"] for s in shots if s.get("dashboard")}))
     org_id = A.sf("org", "display")["id"]

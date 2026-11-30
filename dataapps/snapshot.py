@@ -76,10 +76,11 @@ def _app_frame(page):
 
 def next_snapshot(slug):
     from dataapps import embed as E
-    try:
-        from playwright.sync_api import sync_playwright
-    except ImportError:
-        raise SystemExit("Playwright isn't installed: pip install playwright && python3 -m playwright install chromium")
+    import deps   # first picture on a copy updated without them: install Playwright + Chromium now
+    ready = deps.browser_ready(log=lambda m: print(m, flush=True))
+    if not ready["ok"]:
+        raise SystemExit(f"Screenshots need Playwright's browser: {ready['output']}")
+    from playwright.sync_api import sync_playwright
     cp = C.load_cp(slug, "next")
     if not cp.get("url"):
         raise SystemExit(f"No Tableau Next data app recorded in demos/{slug}.")
