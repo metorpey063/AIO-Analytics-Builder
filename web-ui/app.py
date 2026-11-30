@@ -2136,6 +2136,40 @@ def rev_intel_orgs():
         return jsonify({"ok": False, "error": str(e)}), 500
 
 
+@app.route("/api/rev-intel/demos")
+def rev_intel_demos():
+    """Rev Intel demos already in demos/ (saved answers or a plan), for the page's "Continue an existing demo"."""
+    import re as _re
+    out = []
+    for d in sorted((PROJECT_ROOT / "demos").iterdir()):
+        req_f, plan_f = d / "rev_intel_request.json", d / "out" / "plan.json"
+        if not d.is_dir() or not (req_f.exists() or plan_f.exists()) or not _re.fullmatch(r"[a-z0-9_]{2,60}", d.name):
+            continue
+        req, cfg = {}, {}
+        try:
+            req = json.loads(req_f.read_text()) if req_f.exists() else {}
+            if (d / "config.json").exists():
+                cfg = json.loads((d / "config.json").read_text())
+        except (OSError, ValueError):
+            pass
+        customer = req.get("customer") or cfg.get("CUSTOMER_LABEL") or ""
+        org = req.get("org_alias") or cfg.get("ORG_ALIAS") or ""
+        if not (customer and org):   # a config.py demo (CLI-built): read its labels without running it
+            for py in d.glob("*config.py"):
+                src = py.read_text(errors="replace")
+                m = _re.search(r'^CUSTOMER_LABEL\s*=\s*["\']([^"\']+)', src, _re.M)
+                customer = customer or (m.group(1) if m else "")
+                m = _re.search(r'^ORG_ALIAS\s*=\s*["\']([^"\']+)', src, _re.M)
+                org = org or (m.group(1) if m else "")
+        planned = ""
+        if plan_f.exists():
+            import time as _t
+            planned = _t.strftime("%Y-%m-%d", _t.localtime(plan_f.stat().st_mtime))
+        out.append({"slug": d.name, "customer": customer or d.name, "org": org, "planned": planned,
+                    "has_answers": req_f.exists()})
+    return jsonify({"ok": True, "demos": sorted(out, key=lambda x: x["planned"], reverse=True)})
+
+
 @app.route("/api/rev-intel/request/<slug>")
 def rev_intel_load(slug):
     d = _revintel_dir(slug)

@@ -23,6 +23,11 @@
 <!-- 1. Customer & use case -->
 <div class="card story-section" style="padding:16px; margin-bottom:16px">
     <h3><span class="step-num">1</span> Customer & use case</h3>
+    <div class="form-group hidden" id="ri-existing-group" style="padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid var(--border)">
+        <label>Continue an existing demo</label>
+        <select id="ri-existing" onchange="riOpenExisting(this.value)"><option value="">— start a new demo —</option></select>
+        <div class="form-hint">Loads the demo's saved answers. To <strong>Roll forward</strong>, add deals or refresh, that's all you need: pick it here and go to <strong>Keep the data moving</strong> in step 8.</div>
+    </div>
     <div class="form-row">
         <div class="form-group"><label>Customer *</label>
             <input type="text" id="ri-customer" data-dictation placeholder="e.g. KnowBe4" oninput="autoSlug()"></div>
@@ -474,11 +479,28 @@ function requestChanges() {
     runStep('draft-feedback', false, { feedback: fb });
 }
 
+// "Continue an existing demo": the page fills itself from ?slug= (init below), so picking a demo just reloads with it
+async function riLoadExisting(current) {
+    try {
+        const r = await (await fetch('/api/rev-intel/demos')).json();
+        if (!(r.demos || []).length) return;
+        $('ri-existing').innerHTML = '<option value="">— start a new demo —</option>' + r.demos.map(d =>
+            `<option value="${esc(d.slug)}">${esc(d.customer)} — ${esc(d.slug)}${d.org ? ' · ' + esc(d.org) : ''}${d.planned ? ' · planned ' + esc(d.planned) : ''}</option>`).join('');
+        $('ri-existing').value = current || '';
+        $('ri-existing-group').classList.remove('hidden');
+    } catch (e) { /* the list is a convenience; the form still works without it */ }
+}
+
+function riOpenExisting(slug) {
+    location.href = slug ? `/update-rev-intel?slug=${encodeURIComponent(slug)}` : '/update-rev-intel';
+}
+
 async function init() {
     const orgs = await (await fetch('/api/rev-intel/orgs')).json();
     $('ri-org').innerHTML = (orgs.orgs || []).map(o => `<option value="${o.alias}">${o.alias} — ${o.username}</option>`).join('')
         || '<option value="">No connected sf CLI orgs</option>';
     const slug = "{{ slug }}";
+    riLoadExisting(slug);
     if (!slug) { addProduct({ core: true }); return; }
     $('ri-slug').value = slug; $('ri-slug').dataset.touched = '1';
     const r = await loadReport(slug);

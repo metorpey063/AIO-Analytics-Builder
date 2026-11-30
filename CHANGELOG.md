@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-11-30 — Update Rev Intel: continue an existing demo (v2.27.3)
+
+### Added
+- **"Continue an existing demo"** at the top of step 1 on the Update Rev Intel page. It lists the Rev Intel demos in `demos/` (customer, folder, org, plan date). Picking one loads the demo's saved answers into the whole form, so you don't re-type the customer or use case to roll a demo forward. For Roll forward, Add deals or a refresh, picking the demo is all you need; then go to **Keep the data moving** in step 8. Demos built from the command line (a `config.py`, no saved answers) are listed too, and their roll and refresh work the same.
+
+---
+
 ## 2026-11-30 — Home's "add a connection" links open the right Setup step (v2.27.2)
 
 ### Fixed
