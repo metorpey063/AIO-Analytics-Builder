@@ -4,6 +4,23 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-01 — Account 360 for the Account record page (Update Rev Intel) (v2.28.0)
+
+### Added
+- **Account 360**, a CRM Analytics dashboard for the Account record page, on the org's real Revenue Insights and EAM data. It's a near-exact copy of the Sales 360 SDO "Account Embedded" dashboard: the same pages, cards, positions, styles and link tabs (`revintel/assets/account360_layout.json`). Every number, sentence and chart is read from the account's own records instead of typed-in values.
+  - **Revenue**: Closed Won in the last 12 months vs the 12 before. Tabs: Revenue Forecast (won by quarter plus a 4-quarter forecast band) and Products.
+  - **Open Pipeline**: open amount, and new pipeline this quarter vs last. Tabs: Propensity to Buy (products the account has never bought, ranked by the share of same-industry accounts that bought them) and Neglected Opportunities (open, no activity in 10+ days).
+  - **Engagement Score**: EAM's score and band, and activity in the last 30 days vs the 30 before. Tabs: Support Cases (open, sentiment, escalated) and Account Activities.
+  - The pills turn green or red with the direction. It follows the record through the component's filter on AD_Accounts.
+- **Deploy Account 360** and **Preview Account 360** buttons in step 8 of the Update Rev Intel page, with the embed settings and a copy button for the filter. On the command line: `python3 -m revintel demos/{slug} account360 [--plan] [--account "Name"]`, and `/update-rev-intel {slug} --account360`. It goes in AIO's own app (AIO Account Insights), updates in place, and changes no data, recipes or Data Sync.
+- **The Rev Intel walkthrough gets a record-page step** once Account 360 is deployed: "5. The whole account on its record page", on the walkthrough's featured account, with numbers read live from the dashboard's queries. The leader's steps are now 6–9.
+
+### Fixed
+- `requirements-known-good.txt` now lists Playwright, so its test passes again.
+- Data app reference: on a `soql` query a true/false field takes `match`, not `in` (the UI API rejects `in` on a Boolean).
+
+---
+
 ## 2026-11-30 — Update Rev Intel: continue an existing demo (v2.27.3)
 
 ### Added

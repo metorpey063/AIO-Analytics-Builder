@@ -1479,11 +1479,12 @@ def build_start():
 # Update Rev Intel (/update-rev-intel skill) — Q&A capture + revintel engine runner
 # ---------------------------------------------------------------------------
 REVINTEL_SAFE = {"inspect": [], "plan": [], "refresh-plan": ["refresh", "--plan"], "draft": ["draft"],
-                 "roll-plan": ["roll"], "add-plan": ["add"]}
+                 "roll-plan": ["roll"], "add-plan": ["add"], "account360-plan": ["account360", "--plan"]}
 REVINTEL_BUILD_ALL = [["team", "people"], ["apply"], ["team", "reassign"], ["team", "quotas"], ["refresh"]]
 REVINTEL_MOVE_ALL = [["roll", "--apply"], ["add", "--apply"], ["refresh"]]
 REVINTEL_WRITES = {"team-people": ["team", "people"], "apply": ["apply"], "team-reassign": ["team", "reassign"],
-                   "team-quotas": ["team", "quotas"], "refresh": ["refresh"], "roll": ["roll", "--apply"], "add": ["add", "--apply"]}
+                   "team-quotas": ["team", "quotas"], "refresh": ["refresh"], "roll": ["roll", "--apply"], "add": ["add", "--apply"],
+                   "account360": ["account360"]}
 
 
 def _revintel_dir(slug):

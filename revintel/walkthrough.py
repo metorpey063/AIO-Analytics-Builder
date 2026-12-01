@@ -92,6 +92,54 @@ def _story_part(m):
         ("flat", "Steady") if m < 0.5 else ("", "Moderate")
 
 
+def _account360(name):
+    """Step 5's lines from the Account 360 dashboard on the account's record page, read live from its queries.
+    None when the dashboard hasn't been built (`revintel <demo> account360`) or the org can't be read."""
+    if not os.path.exists(os.path.join(OUT, "account360.json")):
+        return None
+    try:
+        from revintel import account360
+        r = account360.check(name)
+    except (Exception, SystemExit) as ex:   # the walkthrough still builds without it
+        print(f"  (Account 360 step skipped: {str(ex)[:200]})")
+        return None
+    one = lambda k: (r.get(k) or [{}])[0]   # noqa: E731
+    head, rev, pipe, act = one("header_1"), one("revenue_kpi_1"), one("pipeline_kpi_1"), one("activity_kpi_1")
+    idle, prop = r.get("neglected_detail_1") or [], r.get("propensity_1") or []
+    n = e(name)
+    sees = [f"<b>Revenue</b> {e(rev.get('Value', ''))} ({e(rev.get('Pill', ''))}), <b>Open Pipeline</b> "
+            f"{e(pipe.get('Value', ''))}, <b>Engagement Score</b> {e(str(head.get('Score', '')))}: "
+            f"“{e(head.get('Outlook', ''))} to renew in the next 12 months”."]
+    if idle:
+        d = idle[0]
+        sees.append(f"<b>Neglected Opportunities</b>: {e(d['Name'])}, {money(d.get('Amount'))}, "
+                    f"{e(str(d.get('Days Idle', '')))} days with no activity.")
+    sees.append(f"<b>Account Activities</b>: {e(act.get('DaysSince', ''))} days since the last activity "
+                f"({e(act.get('Pill', '').lower())}).")
+    if prop:
+        sees.append(f"<b>Propensity to Buy</b>: {e(prop[0]['Product_Name'])} first, bought by "
+                    f"{prop[0]['sum_Propensity_to_Buy']:.0f}% of the other {e(head.get('Industry', ''))} accounts.")
+    healthy = "up" in rev.get("Desc", "")
+    days = int(act["DaysSince"]) if str(act.get("DaysSince", "")).isdigit() else None
+    low = head.get("Health") == "Low"
+    why = [x for x in ("engagement is low" if low else "",
+                       f"nobody has touched the account in {days} days" if days and days >= 30 else "",
+                       "the renewal deal has gone quiet" if idle else "") if x]
+    reasons = ", ".join(why[:-1]) + " and " + why[-1] if len(why) > 1 else "".join(why)
+    if not why:
+        close = "This is the account to keep close"
+    elif healthy:
+        close = f"Revenue is up, so on paper it's healthy. But {reasons}. That's the call I make today"
+    else:
+        close = f"{reasons[0].upper()}{reasons[1:]}. That's the call I make today"
+    return [("Say:", "“I don't have to go to an analytics app for this. The same picture is on the account itself.”"),
+            ("Action:", f"Open the <b>{n}</b> Account record (the <b>Related</b> tab). <b>Account 360</b> follows the record, "
+                        "so it shows this account only. Click <b>Neglected Opportunities</b>, then <b>Account Activities</b>, "
+                        "then <b>Propensity to Buy</b>: each link switches its card."),
+            ("Audience sees:", " ".join(sees)),
+            ("Say:", f"“{close}, and I know what to bring: the product its peers already buy.”")]
+
+
 def build(plan=None, categories=None):
     plan = plan or _load(os.path.join(OUT, "plan.json"), None)
     if not plan:
@@ -325,8 +373,13 @@ def build(plan=None, categories=None):
              ("4", lead_c, EAM_DASH, {"filters": [["Account Name", a["Name"]]],
                                        "click_any": ["All Accounts", "Most at Risk", "Where to Sell"]}))
 
+    a360 = _account360(accts[hero[3]]["Name"]) if hero else None
+    if a360:
+        step(f"5. The whole account on its record page", a360,
+             ("5", lead_c, None, {"record": ["Account", accts[hero[3]]["Name"]]}))
+
     part(f"Part Two: Sales Leader ({names.get(leader, leader)})")
-    step("5. How is the team pacing?", [
+    step("6. How is the team pacing?", [
         ("Say:", f"“As {ld}, I need every lead positioned to hit their number, and to step in early when something "
                  "slips.”"),
         ("Action:", f"Log back in as {ld} and open the <b>Revenue Insights</b> home. Hover over each lead to show attainment, "
@@ -335,8 +388,8 @@ def build(plan=None, categories=None):
                            f"{'are' if len(ahead) > 1 else 'is'} tracking well; {' and '.join(e(n) for n in behind) or lc} "
                            f"{'are' if len(behind) > 1 else 'is'} behind, with the most churn ({money(sum(churn12.get(s_, 0) for s_ in culprits))} "
                            "in the last 12 months between them).")],
-         ("5", leader, LEADER_DASH, {}))
-    step("6. What should I focus on?", [
+         ("6", leader, LEADER_DASH, {}))
+    step("7. What should I focus on?", [
         ("Say:", "“Revenue Insights surfaces what needs attention, so I don't dig for it.”"
                  + (f" Tie it to the leading indicator: {e(story['leading_indicator'])}" if story.get("leading_indicator") else "")),
         ("Action:", "Scroll to <b>What should I focus on?</b>. Show <b>Opportunities Needing My Attention</b> and "
@@ -349,17 +402,17 @@ def build(plan=None, categories=None):
                            + "Skip <b>No Next Step</b> and <b>Stuck in Stage</b>: the demo data has little stage history. "
                              "<b>No Activity</b> lists most open deals, because activity is logged on accounts, so point to "
                              f"{lc}'s renewals only.")],
-         ("6", leader, LEADER_DASH, {"scroll_to": "What should I focus on?"}))
+         ("7", leader, LEADER_DASH, {"scroll_to": "What should I focus on?"}))
     if best_deal:
-        step("7. Which deals can move into Commit?", [
+        step("8. Which deals can move into Commit?", [
             ("Say:", "“I need more deals in Commit. Revenue Insights brings the biggest Best Case deals to the front.”"),
             ("Action:", "In <b>Top Open Opportunities</b>, click <b>Best Case</b>."),
             ("Audience sees:", f"<b>{e(best_deal['Name'])}</b>, {money(best_deal['_amount'])}, closing "
                                f"{date.fromisoformat(best_deal['CloseDate']):%b %d}: the deal to pull forward.")],
-             ("7", leader, LEADER_DASH, {"scroll_to": "Top Open Opportunities", "click": "Best Case"}))
+             ("8", leader, LEADER_DASH, {"scroll_to": "Top Open Opportunities", "click": "Best Case"}))
     calc_all = {k: [o for o in opps if qs <= o["CloseDate"] < qe and o["_cat"] == k] for k in ("Closed", "Commit", "BestCase")}
     sums = {k: (len(v), sum(o["_amount"] for o in v)) for k, v in calc_all.items()}
-    step("8. Commit Calculator: the number for the forecast call", [
+    step("9. Commit Calculator: the number for the forecast call", [
         ("Say:", "“Now I test scenarios and see how each change moves my forecast.”"
                  + (f" Pulling {e(commit['Name'])}: “{lc}'s team carries the most churn"
                     + (f", and this one is still at “{e(commit['NextStep'].rstrip('.'))}”" if commit.get("NextStep") else "")
@@ -372,7 +425,7 @@ def build(plan=None, categories=None):
                            f"({plural(sums['Commit'][0])}), Best Case {money(sums['BestCase'][1])} "
                            f"({plural(sums['BestCase'][0])}). The gap to goal moves as deals come out and go in."),
         ("Tip:", f"If the whole-team view is crowded, filter to {lk}: the healthy team's quarter has deals in every column.")],
-         ("8", leader, CALC_DASH, {}))
+         ("9", leader, CALC_DASH, {}))
     step("Close", [("Say:", f"“With Revenue Intelligence, {ld} sees where the business stands, finds the team that needs help, "
                             "and walks into the forecast call with a number they can defend. "
                             f"{lc} knows exactly which deals to work today.”")])
@@ -404,7 +457,8 @@ def build(plan=None, categories=None):
     h.append("<h1>Before the demo</h1><ul>"
              "<li>On the Update Rev Intel page, run <b>Roll + add deals, then refresh CRM Analytics</b> a day or two before. "
              "It moves deals forward so the “last 7 days” tiles and Changes tabs show activity. The refresh takes about an "
-             "hour and the dashboards are half-updated while it runs, so don't run it the day of the demo.</li>"
+             "hour and the dashboards are half-updated while it runs, so don't run it the day of the demo. "
+             "Account 360 reads the same CRM Analytics datasets, so it updates with the refresh.</li>"
              f"<li>Click through once: {lc}'s team shows the Commit deal"
              + (f", {e(accts[hero[3]]['Name'])} is in the EAM list with its product drop" if hero else "")
              + f", and the Commit Calculator opens on the current quarter for {lk}.</li>"

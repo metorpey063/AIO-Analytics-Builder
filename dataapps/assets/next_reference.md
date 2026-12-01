@@ -61,6 +61,8 @@ A query with only measures returns one row (a KPI). Measures plus dimensions ret
 | `range` | `min?`, `max?` |
 | `relativeDate` | `unit: "day"|"week"|"month"|"quarter"|"year"`, `amount` |
 
+On a `soql` query, a true/false field takes `match` with `value: true` (not `in`): the UI API rejects `in` on a Boolean ("field name 'in' that is not defined for input object type 'BooleanOperators'").
+
 A registered filter adds `id` and `sourceName` and attaches to every query on that source by itself:
 `{"filter": {"id": "f_region", "sourceName": "<SDM>", "field": "<Obj>.<dim>", "filterType": "in", "values": []},
   "options": {"options": {"queryId": "opt_region"}}}` with an options query
