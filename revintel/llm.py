@@ -54,6 +54,14 @@ def _retry_after(headers):
         return None
 
 
+def _output_limit(headers):
+    """The key's output tokens per minute (anthropic-ratelimit-output-tokens-limit), or None."""
+    try:
+        return int((headers or {}).get("anthropic-ratelimit-output-tokens-limit"))
+    except (TypeError, ValueError):
+        return None
+
+
 def call(system, user, effort="high", max_tokens=64000, model=None):
     """One Claude call; returns the response text. `model` overrides the task default (e.g. the faster chat model).
     A rate limit or overload is waited out (the server's retry-after, else 15 s, 30 s, 60 s…) up to RETRIES
@@ -118,7 +126,16 @@ def _call_once(system, user, effort, max_tokens, model):
     except anthropic.AuthenticationError:
         raise SystemExit("Claude rejected the credentials — check the Anthropic key in Setup.")
     except anthropic.RateLimitError as e:
-        raise _Busy("rate", _retry_after(getattr(e.response, "headers", None)), str(e.message))
+        headers = getattr(e.response, "headers", None)
+        limit = _output_limit(headers)
+        if limit is not None and limit < max_tokens:
+            # The API counts max_tokens against the per-minute output limit up front, so this request can
+            # never fit and waiting won't help (seen with low-tier keys: 429 "Error" on every retry)
+            raise SystemExit(
+                f"This Anthropic API key allows {limit:,} output tokens per minute, less than the {max_tokens:,} "
+                f"this step asks for, so Claude refuses it every time. Use the Salesforce Claude gateway "
+                f"(the Claude Code rollout) in Setup → AI Configuration, or a key with higher limits.")
+        raise _Busy("rate", _retry_after(headers), str(e.message))
     except anthropic.APIStatusError as e:
         if e.status_code in (503, 529):
             raise _Busy("overloaded", _retry_after(getattr(e.response, "headers", None)), str(e.message))

@@ -4,6 +4,17 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-02 — A Claude key too small for the step stops at once instead of retrying for 6 minutes (v2.30.4)
+
+### Fixed
+- **Data app "Describe it" retried a rate limit 5 times and then failed** (`Error code: 429 … 'rate_limit_error', 'message': 'Error'`). AIO was on a direct Anthropic API key whose output-tokens-per-minute limit is below the 48,000 the design step asks for. The API counts `max_tokens` against that limit up front, so the request could never fit. `revintel/llm.call` now reads the key's limit from the 429 (`anthropic-ratelimit-output-tokens-limit`) and, when it's below the request, stops at once and says to use the Salesforce Claude gateway (the Claude Code rollout). Other rate limits are still waited out.
+
+### Changed
+- **Setup → AI Configuration** notes when AIO is using a direct Anthropic API key rather than the Salesforce gateway, since such keys pass Test (5 tokens) but can be refused on the big steps.
+- CLAUDE.md Known Pitfalls: Salesforce CLI output that isn't clean JSON (plugin warnings, `[stdout-intercepted]`), and direct API keys refused on every retry.
+
+---
+
 ## 2026-12-02 — Automatic setup gets past the MCP server check on intercepted CLI output (v2.30.3)
 
 ### Fixed

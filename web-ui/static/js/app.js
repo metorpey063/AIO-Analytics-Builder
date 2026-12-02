@@ -215,9 +215,14 @@ async function renderClaudeStatus(box, onManual) {
     const switchBack = (!j.auto && j.claude_code_available)
         ? `<button class="btn btn-ghost btn-sm" onclick="useClaudeCodeCreds(this)">Use Claude Code credentials instead</button>` : '';
     const other = j.auto ? `<button class="btn btn-ghost btn-sm" data-act="manual">Use a different key</button>` : '';
+    // A direct Anthropic key often has per-minute limits below what Describe it / Rev Intel drafting ask for
+    const apiNote = j.kind === 'Anthropic API'
+        ? `<p style="font-size:12px; margin:0 0 8px; opacity:0.85">This is a direct Anthropic API key, not the Salesforce Claude gateway. Low-tier keys pass Test but are refused on big steps (data app design, Rev Intel drafting) with a rate limit. If that happens, set up the Claude Code rollout and use its credentials.</p>`
+        : '';
     box.innerHTML = `
         <div style="padding:12px 16px; background:rgba(20,184,166,0.08); border:1px solid rgba(20,184,166,0.25); border-radius:10px">
             <p style="font-size:13px; margin:0 0 8px"><strong style="color:#14B8A6">✓ Claude connected</strong> — using ${j.source_label} (${j.kind})</p>
+            ${apiNote}
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
                 <button class="btn btn-secondary btn-sm" onclick="testClaudeCreds(this)">Test</button>
                 ${other}${switchBack}
