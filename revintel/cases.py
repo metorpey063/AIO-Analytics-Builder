@@ -73,17 +73,31 @@ def plan(rng_seed=7):
         for st in open_status:
             subj, desc = rng.choice(ESCALATED) if st == "Escalated" else pool.pop()
             rows.append({"AccountId": a["Id"], "Subject": subj, "Description": f"{TAG} {desc}", "Status": st,
+                         "IsEscalated": "true" if st == "Escalated" else "false",   # the Account Inspector counts this checkbox, not Status
                          "Priority": "High" if st == "Escalated" else rng.choice(["Medium", "Medium", "Low", "High"]),
                          "Origin": rng.choice(["Phone", "Email", "Web"]), "CreatedDate": _dt(rng.randint(2, 40), rng)})
         for _ in range(closed_n):
             subj, desc = pool.pop()
-            rows.append({"AccountId": a["Id"], "Subject": subj, "Description": f"{TAG} {desc}", "Status": "Closed",
+            rows.append({"AccountId": a["Id"], "Subject": subj, "Description": f"{TAG} {desc}", "Status": "Closed", "IsEscalated": "false",
                          "Priority": rng.choice(["Medium", "Low"]), "Origin": rng.choice(["Phone", "Email", "Web"]),
                          "CreatedDate": _dt(rng.randint(45, 90), rng)})
     return rows, summary
 
 
-def run(apply=False, reset=False):
+def sync_escalated(apply=False):
+    """Tick IsEscalated on demo cases whose Status is Escalated (the first build left it off, so the Inspector counted 0)."""
+    todo = A.query("SELECT Id FROM Case WHERE Account.Demo_External_ID__c != null AND Status = 'Escalated' AND IsEscalated = false")
+    print(f"{len(todo)} escalated cases without the IsEscalated checkbox")
+    if todo and apply:
+        A.bulk("update", "Case", [{"Id": r["Id"], "IsEscalated": "true"} for r in todo], cols=["Id", "IsEscalated"])
+        print("Run `refresh` so CRM Analytics picks it up.")
+    elif todo:
+        print("Dry run: nothing written. Add --apply.")
+
+
+def run(apply=False, reset=False, escalated=False):
+    if escalated:
+        return sync_escalated(apply)
     existing = A.query("SELECT Id FROM Case WHERE Account.Demo_External_ID__c != null")   # Description can't be filtered
     if existing and not reset:
         print(f"{len(existing)} demo cases already exist; nothing to do (use --reset --apply to rebuild).")

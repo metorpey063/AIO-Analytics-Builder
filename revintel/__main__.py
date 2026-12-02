@@ -76,7 +76,7 @@ def main(argv):
                        seed=int(argv[argv.index("--seed") + 1]) if "--seed" in argv else 11, only_check="--check" in argv)
     elif cmd == "cases":
         from revintel import cases
-        cases.run(apply="--apply" in argv, reset="--reset" in argv)
+        cases.run(apply="--apply" in argv, reset="--reset" in argv, escalated="--sync-escalated" in argv)
     elif cmd == "opty360":
         from revintel import opty360
         opty360.run(plan="--plan" in argv, account=argv[argv.index("--account") + 1] if "--account" in argv else None)

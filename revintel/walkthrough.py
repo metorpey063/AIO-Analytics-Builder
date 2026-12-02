@@ -50,6 +50,11 @@ def _shot_img(key, title):
             "style='width:100%;border:1px solid var(--border);border-radius:6px;margin-top:8px'>")
 
 
+def pct(v):
+    v = float(v)
+    return f"{v * 100:.0f}%" if abs(v) <= 1 else f"{v:.0f}%"
+
+
 def money(v):
     v = float(v or 0)
     return f"${v / 1e6:.2f}M" if abs(v) >= 1e6 else f"${v / 1e3:.0f}K" if abs(v) >= 1e3 else f"${v:,.0f}"
@@ -87,6 +92,28 @@ def _overdue_task(opp_name):
         return None
 
 
+def _eam_numbers(account):
+    """What Einstein Account Management shows for one account: its cluster, its numbers and how each compares with the
+    cluster (read-only; None if the dataset can't be queried)."""
+    try:
+        from revintel import account360 as P
+        a = account.replace('"', '\\"')
+        r = P._run(f'q = load "AD_Accounts";\nq = filter q by \'Name\' == "{a}";\n'
+                   "q = foreach q generate 'Id_clustering' as 'Cluster', 'Engagement.Score' as 'Score', 'WinRateByRow' as 'WinRate', "
+                   "'Cohort_WinRate_Diff' as 'WinDiff', 'AvgDealClosed' as 'Deal', 'Cohort_Deal_Size_Diff' as 'DealDiff', "
+                   "'ClosedWonYTD' as 'YTD', 'Cohort_YTD_Spend_Diff' as 'YTDDiff', 'SumOpenAmount' as 'Pipe', "
+                   "'Cohort_Pipeline_Diff' as 'PipeDiff';\nq = limit q 1;")
+        if not r:
+            return None
+        d = r[0]
+        c = P._run(f'q = load "AD_Accounts";\nq = filter q by \'Id_clustering\' == "{d["Cluster"]}";\n'
+                   "q = group q by all;\nq = foreach q generate count() as 'N';")
+        d["Peers"] = int(c[0]["N"]) - 1 if c else None
+        return d
+    except BaseException:
+        return None
+
+
 def _overlay_live_opps(opps, amount):
     """plan.json is the load-time plan; Roll and Add edit the org afterwards. Bring stage, close date, owner, amount and
     next step of the plan's deals up to the org's current state (read-only) and append deals Add created,
@@ -103,8 +130,7 @@ def _overlay_live_opps(opps, amount):
         r = live.get(o["Demo_External_ID__c"])
         if r:
             o["StageName"], o["CloseDate"], o["OwnerId"] = r["StageName"], r["CloseDate"], r["OwnerId"]
-            if r.get("NextStep"):
-                o["NextStep"] = r["NextStep"]
+            o["NextStep"] = r.get("NextStep") or ""   # a cleared next step stays cleared (a deal with none is what No Next Step lists)
             if r.get("Amount") is not None:   # the roll edits line-item prices, which changes Amount
                 amount[o["Demo_External_ID__c"]] = r["Amount"]
     acct_ids = {o["AccountId"] for o in opps}
@@ -416,23 +442,57 @@ def build(plan=None, categories=None):
         ever = {li["_product"] for o in opps if o["AccountId"] == a_id
                 for li in lines_of[o["Demo_External_ID__c"]] if (li["UnitPrice"] or 0) > 0}
         never = [C.PRODUCTS[p]["label"] for p in C.PRODUCTS if p not in ever]
-        items = [("Say:", "“Before my meeting, I want the whole picture of this customer, not just the one deal.”"),
-                 ("Action:", f"In <b>Einstein Account Management</b>, pick <b>{e(a['Name'])}</b> in the <b>Account Name</b> "
-                             f"filter ({e(a.get('BillingCity') or '')}). Each account sits in exactly one tile, so if it isn't "
-                             "in the default list, look under Where to Sell or Most at Risk.")]
+        nm = a["Name"]
+        eam = _eam_numbers(nm) or {}
+        cl = e(str(eam.get("Cluster") or "its cluster"))
+        compare = "; ".join(x for x in (
+            f"win rate {pct(eam['WinRate'])} ({e(str(eam['WinDiff']))})" if eam.get("WinRate") is not None and eam.get("WinDiff") else "",
+            f"average deal {money(eam['Deal'])} ({e(str(eam['DealDiff']))})" if eam.get("Deal") and eam.get("DealDiff") else "",
+            f"YTD spend {money(eam['YTD'])} ({e(str(eam['YTDDiff']))})" if eam.get("YTD") and eam.get("YTDDiff") else "",
+            f"pipeline {money(eam['Pipe'])} ({e(str(eam['PipeDiff']))})" if eam.get("Pipe") and eam.get("PipeDiff") else "") if x)
+        step(f"4. Where to Sell: how does {nm} compare?", [
+            ("Say:", "“Before my meeting, I want the whole picture of this customer, not just the one deal. Account Management "
+                     "compares every account with the others like it.”"),
+            ("Action:", f"Open <b>Einstein Account Management</b> and click the <b>Where to Sell</b> tile. Select "
+                        f"<b>{e(nm)}</b> in the list (click its row, not its name: the Inspector follows the selected row)."),
+            ("Audience sees:", f"{e(nm)} next to its cluster, <b>{cl}</b>"
+                               + (f" ({eam['Peers']} similar accounts)" if eam.get("Peers") else "") + ". The arrows under each number show how it "
+                               "compares with the cluster: " + (compare + "." if compare else "red means below the cluster, green above.")
+                               + (f" Engagement score {int(eam['Score'])}%." if eam.get("Score") is not None else "")),
+            ("Say:", ("“This one still wins most of its deals, but its deals are smaller, it spends less and its pipeline is thinner "
+                      "than similar customers. That is the picture of an account on its way down.”"
+                      if all(str(eam.get(k) or "").startswith("-") for k in ("DealDiff", "YTDDiff", "PipeDiff"))
+                      else "“Here is how this account sits against the accounts most like it: where it leads them and where it trails.”"))],
+             ("4", lead_c, EAM_DASH, {"clicks": ["Where to Sell"], "select_account": nm}))
+        step(f"4b. The Inspector: risk and benchmarks for {nm}", [
+            ("Say:", "“I can open the Inspector for the account without leaving the page.”"),
+            ("Action:", "Click <b>Inspector</b>. Page through it with the arrows: <b>Benchmark</b> (account risk factors, then how the "
+                       "account compares with its cluster), <b>Engagement</b> (activity over time and the contacts), <b>Pipeline</b> "
+                       "(open deals, lost deals) and <b>Service</b> (open and escalated cases)."),
+            ("Audience sees:", "<b>Account Risk Factors</b>: days since the last activity, overdue activities, average deal age, sales "
+                               "versus the previous year, open and escalated cases. <b>Cohort Benchmarks</b>: the account's metrics "
+                               "beside the cluster's averages. The overdue activity here is the task from the Command Center, and the "
+                               "escalated cases are the Service page's story.")],
+             ("4b", lead_c, EAM_DASH, {"clicks": ["Where to Sell"], "select_account": nm, "click": "Inspector"}))
+        wh = []
         if val:
-            items.append(("Audience sees:", f"The product list: <b>{e(dropped)}</b> worth {money(val)} went to $0 at the "
-                                            f"{date.fromisoformat(when):%b %Y} renewal, while {core_label} renewed."))
-            items.append(("Say:", "“They renewed, so on a won/lost report this account looks fine. It isn't. A dropped "
-                                  "product still counts as a won renewal, so it never shows up as churn. That's the early "
-                                  "warning before an account leaves.”"))
-        if never:
-            items.append(("Then:", f"Open <b>Whitespace</b>: products it has never bought ({e(', '.join(never))}) are the next "
-                                   "conversation. Whitespace counts anything ever bought, so the dropped product shows as "
-                                   "purchased, not as a gap."))
-        step(f"4. Prepare for the meeting: {a['Name']}", items,
-             ("4", lead_c, EAM_DASH, {"filters": [["Account Name", a["Name"]]],
-                                       "click_any": ["All Accounts", "Most at Risk", "Where to Sell"]}))
+            wh += [("Audience sees:", f"On the account's product list, <b>{e(dropped)}</b> worth {money(val)} went to $0 at the "
+                                      f"{date.fromisoformat(when):%b %Y} renewal while {core_label} renewed."),
+                   ("Say:", "“They renewed, so on a won/lost report this account looks fine. It isn't. A dropped product still "
+                            "counts as a won renewal, so it never shows up as churn. That's the early warning before an account "
+                            "leaves.”")]
+        step(f"4c. Whitespace and Cluster Analysis: {nm} against similar customers", [
+            ("Say:", "“Now the whole customer base. Which products are my customers buying, and where is the whitespace?”"),
+            ("Action:", f"Clear the <b>{e(nm)}</b> selection (stay on <b>Where to Sell</b>) and click <b>Whitespace</b>. <b>Product Whitespace</b> shows every "
+                        "customer against every product family. Then open the <b>Cluster Analysis</b> tab, scroll down to the list "
+                        f"on the right (“Select an account below…”) and select <b>{e(nm)}</b>."),
+            ("Audience sees:", f"The accounts in the same cluster that own related products, and what each spends, with {e(nm)} "
+                               "highlighted. The heat map shows the products similar customers have bought that it hasn't"
+                               + (f" ({e(', '.join(never))} have never been bought)" if never else "") + "."),
+            ("Say:", "“These are the customers most like this one. Look at what they buy that it doesn't. That is the conversation "
+                     "for the renewal: not just keeping what they have, but selling what its peers already use.”")] + wh
+            + ([("Then:", "Whitespace counts anything ever bought, so a dropped product shows as purchased, not as a gap.")] if val else []),
+             ("4c", lead_c, EAM_DASH, {"clicks": ["Where to Sell", "Whitespace", "Cluster Analysis"], "select_bar": nm}))
 
     a360 = _account360(accts[hero[3]]["Name"]) if hero else None
     if a360:
@@ -450,20 +510,27 @@ def build(plan=None, categories=None):
                            f"{'are' if len(behind) > 1 else 'is'} behind, with the most churn ({money(sum(churn12.get(s_, 0) for s_ in culprits))} "
                            "in the last 12 months between them).")],
          ("6", leader, LEADER_DASH, {}))
+    no_next = bool(rep_deal) and not rep_deal.get("NextStep") and rep_deal["_seg"] == culprit
     step("7. What should I focus on?", [
         ("Say:", "“Revenue Insights surfaces what needs attention, so I don't dig for it.”"
                  + (f" Tie it to the leading indicator: {e(story['leading_indicator'])}" if story.get("leading_indicator") else "")),
-        ("Action:", "Scroll to <b>What should I focus on?</b>. Show <b>Opportunities Needing My Attention</b> and "
-                    "<b>Top Open Opportunities</b>"
+        ("Action:", "Scroll to <b>What should I focus on?</b>. "
+                    + (f"In <b>Opportunities Needing My Attention</b> click <b>No Next Step</b>, then show <b>Top Open Opportunities</b>"
+                       if no_next else "Show <b>Opportunities Needing My Attention</b> and <b>Top Open Opportunities</b>")
                     + (f". On <b>{e(commit['Name'])}</b>, open the action menu → <b>New Task</b> → “Please validate "
                        f"opportunity”, set a due date, and assign it to {lc}." if commit else ".")),
-        ("Audience sees:", (f"<b>{e(commit['Name'])}</b>, {money(commit['_amount'])} in Commit"
+        ("Audience sees:", ((f"<b>No Next Step</b> lists <b>{e(rep_deal['Name'])}</b>, {money(rep_deal['_amount'])}, "
+                             f"{e(rep_deal['StageName'])}, closing {date.fromisoformat(rep_deal['CloseDate']):%b %d}: the deal "
+                             f"{lc} was asked to validate has no next step recorded. A leader finds the deals their reps are "
+                             "working that need attention without asking. ") if no_next else "")
+                           + (f"<b>{e(commit['Name'])}</b>, {money(commit['_amount'])} in Commit"
                             + (f", next step “{e(commit['NextStep'].rstrip('.'))}”" if commit.get("NextStep") else "") + ". "
                             if commit else "")
-                           + "Skip <b>No Next Step</b> and <b>Stuck in Stage</b>: the demo data has little stage history. "
-                             "<b>No Activity</b> lists most open deals, because activity is logged on accounts, so point to "
+                           + ("Skip <b>Stuck in Stage</b>: the demo data has little stage history. " if no_next else
+                              "Skip <b>No Next Step</b> and <b>Stuck in Stage</b>: the demo data has little stage history. ")
+                           + "<b>No Activity</b> lists open deals with nothing logged on the opportunity itself, so point to "
                              f"{lc}'s renewals only.")],
-         ("7", leader, LEADER_DASH, {"scroll_to": "What should I focus on?"}))
+         ("7", leader, LEADER_DASH, {"scroll_to": "What should I focus on?", **({"clicks": ["No Next Step"]} if no_next else {})}))
     if best_deal:
         step("8. Which deals can move into Commit?", [
             ("Say:", "“I need more deals in Commit. Revenue Insights brings the biggest Best Case deals to the front.”"),
@@ -481,11 +548,15 @@ def build(plan=None, categories=None):
         ("Action:", "Open <b>Commit Calculator</b> in the Revenue Insights app (not the older Revenue Intelligence app's "
                     "copy)."
                     + (f" Remove <b>{e(commit['Name'])}</b> from Commit" if commit else "")
-                    + (f", then add <b>{e(best_deal['Name'])}</b> from Best Case." if best_deal else ".")),
+                    + (f", then in Step 2 set <b>Select Deal Category</b> to <b>Best Case</b> and add <b>{e(best_deal['Name'])}</b>."
+                       if best_deal else ".")),
         ("Audience sees:", f"This quarter for the whole team: Won {money(sums['Closed'][1])}, Commit {money(sums['Commit'][1])} "
                            f"({plural(sums['Commit'][0])}), Best Case {money(sums['BestCase'][1])} "
                            f"({plural(sums['BestCase'][0])}). The gap to goal moves as deals come out and go in."),
-        ("Tip:", f"If the whole-team view is crowded, filter to {lk}: the healthy team's quarter has deals in every column.")],
+        ("Tip:", "Leave Step 2's <b>Select Deal Category</b> on <b>Best Case</b>. <b>All</b> also lists other demos' early-stage "
+                 "deals that have no amount, which show as “–”. The calculator's totals also include those other demos' deals, "
+                 f"so they run higher than the team numbers above. If the whole-team view is crowded, filter to {lk}: the "
+                 "healthy team's quarter has deals in every column.")],
          ("9", leader, CALC_DASH, {}))
     step("Close", [("Say:", f"“With Revenue Intelligence, {ld} sees where the business stands, finds the team that needs help, "
                             "and walks into the forecast call with a number they can defend. "

@@ -88,6 +88,71 @@ def _find(page, make):
     return None
 
 
+def _bar_runs(png):
+    """y-centres of the blue bars in the right-hand chart of a screenshot (a canvas: its labels aren't in the DOM)."""
+    from io import BytesIO
+    from PIL import Image
+    img = Image.open(BytesIO(png)).convert("RGB")
+    sx = img.width / VIEWPORT["width"]
+    best = []
+    for x in range(1240, 1330, 6):   # the bars start at the same x; pick the column that crosses the most of them
+        runs, start = [], None
+        for y in range(int(500 * sx), min(img.height, int(960 * sx))):
+            r, g, b = img.getpixel((int(x * sx), y))
+            blue = r < 70 and 80 < g < 150 and b > 180
+            if blue and start is None:
+                start = y
+            elif not blue and start is not None:
+                if y - start > 8 * sx:
+                    runs.append((start + y) / 2 / sx)
+                start = None
+        if len(runs) > len(best):
+            best = runs
+    return best
+
+
+def _click_bar(page, name):
+    """Click `name`'s bar in the Cluster Analysis list. The list is alphabetical, like the account table under it."""
+    names = []
+    for fr in page.frames:
+        try:
+            for el in fr.locator("strong").all():   # only the account table under the charts (the rest of the page has bold text too)
+                box = el.bounding_box()
+                if box and box["y"] > 1000 and el.inner_text().strip():
+                    names.append(el.inner_text().strip())
+        except Exception:
+            continue
+    names = sorted(set(names))
+    if name not in names:
+        return f"{name!r} isn't among the accounts in scope"
+    for _ in range(8):   # the chart draws a few seconds after its tab opens
+        runs = _bar_runs(page.screenshot())
+        if len(runs) >= 2:
+            break
+        page.wait_for_timeout(3000)
+    if len(runs) < 2:
+        return "no bars found in the Cluster Analysis list"
+    idx = min(names.index(name), len(runs) - 1)
+    page.mouse.click(1285, runs[idx])
+    page.wait_for_timeout(9000)
+    return None
+
+
+def _find_right(page, text):
+    """A visible match in the right-hand 60% of the page: a chart's list sits there, a table's name column on the left."""
+    for fr in page.frames:
+        loc = fr.get_by_text(text, exact=False)
+        try:
+            for i in range(min(loc.count(), 20)):
+                if loc.nth(i).is_visible():
+                    box = loc.nth(i).bounding_box()
+                    if box and box["x"] > VIEWPORT["width"] * 0.4:
+                        return loc.nth(i)
+        except Exception:
+            continue
+    return None
+
+
 def _scroll_find(page, make, tries=10):
     """CRMA renders widgets as they scroll into view: wheel down until the target exists."""
     for _ in range(tries):
@@ -144,12 +209,27 @@ def _capture(page, shot, url):
             return [f"BLOCKED: {shot['user']} can't open {shot['dashboard']} ({msg}). Give them CRM Analytics + "
                     "Revenue Insights access and share the app, then run again."]
     notes = []
+    for text in shot.get("clicks", []):   # a path through the page: tile, then page link, then tab, in order
+        hit = _scroll_find(page, lambda f, t=text: f.get_by_text(t, exact=True), tries=3)
+        if hit:
+            hit.click()
+            page.wait_for_timeout(9000)
+        else:
+            notes.append(f"{text!r} not clickable")
     for label, value in shot.get("filters", []):
         problem = _pick(page, label, value)
         if problem:
             notes.append(problem)
         else:
             page.wait_for_timeout(15_000)   # widgets re-query after a filter change
+    if shot.get("select_account"):   # select the account's row in the list (the Inspector follows the selected row, not the filter)
+        n = _scroll_find(page, lambda f: f.get_by_text(shot["select_account"], exact=True), tries=4)
+        box = n.bounding_box() if n else None
+        if box:
+            page.mouse.click(box["x"] + 560, box["y"] + box["height"] / 2)   # a cell beside the name: the name itself opens a menu
+            page.wait_for_timeout(9000)
+        else:
+            notes.append(f"{shot['select_account']!r} not in the list")
     if shot.get("scroll_to"):
         t = _scroll_find(page, lambda f: f.get_by_text(shot["scroll_to"]))
         if t:
@@ -173,6 +253,23 @@ def _capture(page, shot, url):
             page.wait_for_timeout(8000)
         else:
             notes.append(f"{shot['click']!r} not clickable")
+    if shot.get("select_bar"):
+        problem = _click_bar(page, shot["select_bar"])
+        if problem:
+            notes.append(problem)
+    if shot.get("select_row"):   # a row in a list or chart (its label may be truncated, so match the start)
+        r = None
+        for _ in range(8):   # a chart draws a few seconds after its tab opens: wait for it before scrolling the page
+            r = _find_right(page, shot["select_row"])
+            if r:
+                break
+            page.wait_for_timeout(3000)
+        r = r or _scroll_find(page, lambda f: f.get_by_text(shot["select_row"], exact=False), tries=3)
+        if r:
+            r.click()
+            page.wait_for_timeout(9000)
+        else:
+            notes.append(f"{shot['select_row']!r} not in the list")
     os.makedirs(SHOTS, exist_ok=True)
     tips = page.locator(".slds-popover button[title*='lose'], .slds-popover button.slds-popover__close, "
                         ".slds-popover button[class*='close']")   # Salesforce's feature tips ("Slack in Salesforce")
@@ -202,7 +299,7 @@ def run(only=None, headed=False, list_only=False, debug=False):
         raise SystemExit("No steps to capture.")
     if list_only:
         for s in shots:
-            extra = "; ".join(f"{k}: {v}" for k, v in s.items() if k in ("filters", "scroll_to", "click", "click_any", "app"))
+            extra = "; ".join(f"{k}: {v}" for k, v in s.items() if k in ("filters", "scroll_to", "click", "click_any", "app", "clicks", "select_account", "select_row", "select_bar"))
             print(f"  {s['key']}. {s['title']}  [{s.get('dashboard') or ' '.join(s['record'])} as {s['user']}]  {extra}")
         return
     import deps   # first picture on a copy updated without them: install Playwright + Chromium now

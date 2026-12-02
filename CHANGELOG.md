@@ -46,6 +46,19 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-02 — Rev Intel talk track: the Account Management flow, a leader path to the deal, and the Inspector's numbers (v2.31.0)
+
+### Changed
+- **Account Management is now three steps** (4, 4b, 4c), following how the screens are used: Where to Sell and select the account (its cluster, and how it compares: win rate, average deal, YTD spend, pipeline, with the live numbers); the Inspector (risk factors and cohort benchmarks, paging through Benchmark, Engagement, Pipeline and Service); then Whitespace and the Cluster Analysis tab, with the account selected in the cluster list.
+- **The leader's step 7 uses the No Next Step tab** to find the deal a rep is working that needs attention. "No Activity" counts activity on the opportunity itself, so an overdue task on the opportunity keeps it off that list; No Next Step doesn't.
+- **Commit Calculator tip:** set Step 2's Select Deal Category to Best Case. "All" also lists other demos' early-stage deals that have no amount.
+
+### Fixed
+- **The Inspector read 0 overdue activities and 0 escalated cases.** It counts overdue activities by *contact* (a task with no contact is dropped) and escalated cases by the `IsEscalated` checkbox (not Status). `cases` now sets the checkbox on escalated cases; `cases --sync-escalated [--apply]` fixes existing ones.
+- **Screenshots:** a step can run a sequence of clicks (`clicks`), select an account's row (`select_account`; the Inspector follows the selected row, not the filter), and select a bar in a canvas chart by position (`select_bar`; the Cluster Analysis list's labels aren't in the page).
+
+---
+
 ## 2026-12-02 — Einstein Discovery training data for a win-likelihood model (v2.30.0)
 
 ### Added
