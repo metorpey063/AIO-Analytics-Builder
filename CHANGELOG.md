@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-02 — Automatic setup reads the CLI's answer past plugin warnings (v2.30.1)
+
+### Fixed
+- **Automatic setup stopped at "Log into Salesforce" even though the login worked** (`sf org login web failed: AccessibilityVisionExpert: no reviewers loaded for maturity level >= GA …`). A Salesforce CLI plugin on the SE's machine printed warnings before the CLI's `--json` output, so the whole output didn't parse as JSON. `org_bootstrap._sf()` now finds the CLI's JSON object past any text around it (`_json_body`), and `_sf_rest()` finds the HTTP status line even when warnings come first. Clean output is read as before.
+
+---
+
 ## 2026-12-02 — Einstein Discovery training data for a win-likelihood model (v2.30.0)
 
 ### Added

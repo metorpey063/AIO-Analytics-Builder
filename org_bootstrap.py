@@ -75,12 +75,32 @@ _UUID_SUFFIX = re.compile(r"_[0-9a-f]{8}_[0-9a-f]{4}_[0-9a-f]{4}_[0-9a-f]{4}_[0-
 
 # ── Salesforce CLI helpers ──────────────────────────────────────────────────
 
+def _json_body(text):
+    """The CLI's --json object from stdout. Some CLI plugins print warnings before it
+    (e.g. "AccessibilityVisionExpert: no reviewers loaded … [stdout-intercepted] {…}"),
+    so scan for the first object that carries a "status" key."""
+    try:
+        return json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        pass
+    dec = json.JSONDecoder()
+    i = (text or "").find("{")
+    while i != -1:
+        try:
+            obj, _ = dec.raw_decode(text, i)
+            if isinstance(obj, dict) and "status" in obj:
+                return obj
+        except json.JSONDecodeError:
+            pass
+        i = text.find("{", i + 1)
+    return None
+
+
 def _sf(args, cwd=None, timeout=600):
     """Run an `sf` command with --json and return the parsed result (raises on failure)."""
     r = subprocess.run(["sf", *args, "--json"], cwd=cwd, capture_output=True, text=True, timeout=timeout)
-    try:
-        body = json.loads(r.stdout)
-    except json.JSONDecodeError:
+    body = _json_body(r.stdout)
+    if body is None:
         raise RuntimeError(f"sf {' '.join(args[:3])} failed: {(r.stderr or r.stdout)[:300]}")
     if body.get("status") != 0:
         raise RuntimeError(f"sf {' '.join(args[:3])} failed: {body.get('message', '')[:300]}")
@@ -371,9 +391,10 @@ def _sf_rest(alias, method, path, body=None):
     elif method != "GET":
         args += ["--body", "{}"]   # the CLI rejects body-less POST/DELETE ("No 'mode' found in 'body' entry")
     r = subprocess.run(args, capture_output=True, text=True, timeout=120)
-    m = re.match(r"HTTP/\S+\s+(\d+)", r.stdout)
+    # CLI plugins can print warnings before the status line, so search rather than match at the start
+    m = re.search(r"^HTTP/\S+\s+(\d+)", r.stdout, re.M)
     # --include prints the status line and headers, then the body with no blank line between
-    b = re.search(r"^[\[{]", r.stdout, re.M)
+    b = re.compile(r"^[\[{]", re.M).search(r.stdout, m.end() if m else 0)
     text = r.stdout[b.start():].strip() if b else ""
     try:
         parsed = json.loads(text) if text else {}
