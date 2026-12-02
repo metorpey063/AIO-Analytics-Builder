@@ -75,13 +75,19 @@ _UUID_SUFFIX = re.compile(r"_[0-9a-f]{8}_[0-9a-f]{4}_[0-9a-f]{4}_[0-9a-f]{4}_[0-
 
 # ── Salesforce CLI helpers ──────────────────────────────────────────────────
 
+_INTERCEPT_TAG = "[stdout-intercepted]"
+
+
 def _json_body(text):
     """The CLI's --json object from stdout. Some CLI plugins print warnings before it
     (e.g. "AccessibilityVisionExpert: no reviewers loaded … [stdout-intercepted] {…}"),
     so scan for the first object that carries a "status" key."""
+    text = (text or "").replace(_INTERCEPT_TAG, "")
     try:
-        return json.loads(text)
-    except (json.JSONDecodeError, TypeError):
+        body = json.loads(text)
+        if isinstance(body, dict):
+            return body
+    except json.JSONDecodeError:
         pass
     dec = json.JSONDecoder()
     i = (text or "").find("{")
@@ -401,13 +407,20 @@ def _sf_rest(alias, method, path, body=None):
     if not m and status_line.search(r.stderr or ""):
         out = r.stderr
         m = status_line.search(out)
-    # --include prints the status line and headers, then the body with no blank line between
-    b = re.compile(r"^[\[{]", re.M).search(out, m.end() if m else 0)
-    text = out[b.start():].strip() if b else ""
-    try:
-        parsed = json.loads(text) if text else {}
-    except json.JSONDecodeError:
-        parsed = text
+    # --include prints the status line and headers, then the body with no blank line between.
+    # The interceptor's tag can sit in front of the body, so decode the first JSON value after the headers.
+    out = out.replace(_INTERCEPT_TAG, "")
+    m = status_line.search(out) if m else None
+    rest = out[m.end():] if m else ""
+    parsed, dec = None, json.JSONDecoder()
+    for b in re.finditer(r"^\s*([\[{])", rest, re.M):
+        try:
+            parsed = dec.raw_decode(rest, b.start(1))[0]
+            break
+        except json.JSONDecodeError:
+            continue
+    if parsed is None:
+        parsed = rest.strip() if rest.strip() else {}
     return (int(m.group(1)) if m else 0), (parsed if m else (r.stderr or r.stdout)[:300])
 
 
@@ -422,6 +435,8 @@ def _mcp_access(alias):
     status, body = _sf_rest(alias, "GET", "/services/data/v66.0/tooling/query?q=" + requests.utils.quote(q))
     if status != 200:
         raise RuntimeError(f"Couldn't read MCP server status: {_api_error(body)}")
+    if not isinstance(body, dict):
+        raise RuntimeError(f"Couldn't read MCP server status: unexpected reply {str(body)[:200]}")
     return {r["DeveloperName"]: r for r in body.get("records", [])}
 
 
@@ -431,6 +446,15 @@ def ensure_mcp_servers(alias):
     Returns {server: {"status": "already_active"|"activated"|"failed", "error"?, "hint"?}}.
     Never raises for a single server: the REST setup works without MCP.
     """
+    try:
+        return _ensure_mcp_servers(alias)
+    except Exception as e:   # never stop setup over MCP: the REST connection works without it
+        out = {label: {"status": "failed", "error": str(e)[:300]} for label in MCP_SERVERS.values()}
+        out["tableau-next-pilot"]["hint"] = MCP_PILOT_HINT
+        return out
+
+
+def _ensure_mcp_servers(alias):
     try:
         found = _mcp_access(alias)
     except RuntimeError as e:

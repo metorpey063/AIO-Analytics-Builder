@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-02 — Automatic setup gets past the MCP server check on intercepted CLI output (v2.30.3)
+
+### Fixed
+- **"Create AIO's apps in your org — 'str' object has no attribute 'get'"** after updating an existing app. Where the Salesforce CLI's output is intercepted, a `[stdout-intercepted]` tag sat in front of the REST reply's JSON body, so `_sf_rest()` returned the body as text and the MCP server check failed on it. The tag is now stripped from CLI output, the REST body is decoded as the first JSON value after the headers, and `ensure_mcp_servers()` really never stops setup: a reply it can't read marks the MCP servers failed, with the reason, and setup carries on.
+
+---
+
 ## 2026-12-02 — Automatic setup reads the CLI's answer from stderr too (v2.30.2)
 
 ### Fixed
