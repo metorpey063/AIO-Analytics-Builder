@@ -10,6 +10,7 @@
     python3 -m revintel <demo_folder> refresh [--plan] [--skip-sync]   # Data Sync + CRMA recipes in order
     python3 -m revintel <demo_folder> reset              # delete pool opps/contacts/activities (date refresh)
     python3 -m revintel <demo_folder> walkthrough        # write the demo click path ({slug}_demo_walkthrough.html)
+    python3 -m revintel <demo_folder> ed-dataset [--rows N] [--seed N] [--check]   # Einstein Discovery win-likelihood training data (CSV + data dictionary)
     python3 -m revintel <demo_folder> cases [--apply] [--reset]    # support cases for the demo accounts (dry run unless --apply)
     python3 -m revintel <demo_folder> opty360 [--plan] [--account "Name"]   # Opportunity 360 CRMA dashboard for the Opportunity page
     python3 -m revintel <demo_folder> account360 [--plan] [--account "Name"]   # Account 360 CRMA dashboard for the Account page (its own app)
@@ -69,6 +70,10 @@ def main(argv):
     elif cmd == "walkthrough":
         from revintel import walkthrough
         walkthrough.run()
+    elif cmd == "ed-dataset":
+        from revintel import ed_dataset
+        ed_dataset.run(rows=int(argv[argv.index("--rows") + 1]) if "--rows" in argv else 3500,
+                       seed=int(argv[argv.index("--seed") + 1]) if "--seed" in argv else 11, only_check="--check" in argv)
     elif cmd == "cases":
         from revintel import cases
         cases.run(apply="--apply" in argv, reset="--reset" in argv)

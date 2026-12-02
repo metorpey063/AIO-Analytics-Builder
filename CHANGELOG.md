@@ -4,6 +4,14 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-02 — Einstein Discovery training data for a win-likelihood model (v2.30.0)
+
+### Added
+- **`python3 -m revintel demos/{slug} ed-dataset`** writes `out/ed/`: `opportunity_win_training.csv` (3,500 closed opportunities over three years, `Is Won` as the outcome), `opportunity_win_to_score.csv` (the org's open opportunities, same columns, with their Salesforce IDs) and `data_dictionary.md` (each column's Opportunity field, the six new fields to create, and the columns to leave out because they leak the outcome). The outcome is drawn from a known logistic model, so the model Einstein Discovery builds recovers the story: a named competitor (Dopple Ganger Inc. the hardest) with the deal compete team not engaged, an expired quote, no decision-maker meeting and an unconfirmed timeline pull the likelihood down; an engaged compete team, an accepted quote, a confirmed timeline and strong win history at the account push it up. Account wins in the past year is counted from the generated history in close-date order. The featured renewal is set up like the SDO panel.
+- `--check` fits a logistic regression to the file and prints the held-out AUC (0.80 on the default data), the strongest predictors and the competitor x compete-team win rates.
+
+---
+
 ## 2026-12-02 — Opportunity 360, demo support cases, and a walkthrough that follows the org (v2.29.0)
 
 ### Added
