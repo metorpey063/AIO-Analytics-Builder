@@ -4,6 +4,16 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-02 — Claude subscription tokens are caught instead of retried (v2.30.5)
+
+### Fixed
+- **Data app "Describe it" kept retrying a rate limit even though Test passed.** The key saved in AIO was a Claude subscription login token (`sk-ant-oat…`), not an API key. Anthropic refused it for Opus and Sonnet with 429 `rate_limit_error` "Error" on every request, even a 5-token one, with no rate-limit headers. Test passed because it only tried Haiku, which the token could use. Now:
+  - `revintel/llm.call` stops at once on a 429 for a subscription token with no rate-limit headers, and says to use the Salesforce Claude Code rollout or an `sk-ant-api…` key. A 429 that carries rate-limit headers is still waited out.
+  - **Test** tries every model AIO's tasks use (Haiku, Sonnet, Opus) and names the first one that fails.
+  - Setup refuses to save an `sk-ant-oat…` token, and the Claude box shows a warning when one is in use (`claude_credentials.is_subscription_token`, `describe()["warning"]`).
+
+---
+
 ## 2026-12-02 — A Claude key too small for the step stops at once instead of retrying for 6 minutes (v2.30.4)
 
 ### Fixed

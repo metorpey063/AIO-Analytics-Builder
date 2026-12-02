@@ -127,6 +127,10 @@ def _call_once(system, user, effort, max_tokens, model):
         raise SystemExit("Claude rejected the credentials — check the Anthropic key in Setup.")
     except anthropic.RateLimitError as e:
         headers = getattr(e.response, "headers", None)
+        from claude_credentials import is_subscription_token, SUBSCRIPTION_TOKEN_MSG
+        if is_subscription_token(key) and not any(h.lower().startswith("anthropic-ratelimit") for h in (headers or {})):
+            # A real rate limit carries the key's limits in headers; a refused subscription token doesn't
+            raise SystemExit(f"{SUBSCRIPTION_TOKEN_MSG} (Model: {model}.)")
         limit = _output_limit(headers)
         if limit is not None and limit < max_tokens:
             # The API counts max_tokens against the per-minute output limit up front, so this request can

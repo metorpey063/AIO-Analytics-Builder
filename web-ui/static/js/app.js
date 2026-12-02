@@ -216,7 +216,9 @@ async function renderClaudeStatus(box, onManual) {
         ? `<button class="btn btn-ghost btn-sm" onclick="useClaudeCodeCreds(this)">Use Claude Code credentials instead</button>` : '';
     const other = j.auto ? `<button class="btn btn-ghost btn-sm" data-act="manual">Use a different key</button>` : '';
     // A direct Anthropic key often has per-minute limits below what Describe it / Rev Intel drafting ask for
-    const apiNote = j.kind === 'Anthropic API'
+    const apiNote = j.warning
+        ? `<p style="font-size:12px; margin:0 0 8px; color:#C0392B"><strong>⚠ ${j.warning}</strong></p>`
+        : j.kind === 'Anthropic API'
         ? `<p style="font-size:12px; margin:0 0 8px; opacity:0.85">This is a direct Anthropic API key, not the Salesforce Claude gateway. Low-tier keys pass Test but are refused on big steps (data app design, Rev Intel drafting) with a rate limit. If that happens, set up the Claude Code rollout and use its credentials.</p>`
         : '';
     box.innerHTML = `

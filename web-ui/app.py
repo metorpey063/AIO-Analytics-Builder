@@ -1191,6 +1191,9 @@ def save_config():
 
         # Anthropic API key is global (not per-profile) — save it even without a profile
         if "anthropic" in data:
+            from claude_credentials import is_subscription_token, SUBSCRIPTION_TOKEN_MSG
+            if is_subscription_token((data["anthropic"] or {}).get("api_key")):
+                return jsonify({"ok": False, "error": SUBSCRIPTION_TOKEN_MSG})
             full.setdefault("anthropic", {}).update(data["anthropic"])
 
         key = full.get("active_salesforce")
@@ -2463,7 +2466,17 @@ def chat_test():
     cfg = _get_chat_config()
     if not cfg:
         return jsonify({"ok": False, "error": "No Claude credentials found."})
-    ok, msg = test(cfg, claude_model.pick("story"))
+    # Every model AIO's tasks use: a credential can work for Haiku (story) and be refused for Opus
+    # (data apps, Rev Intel), so testing one model passed keys the big steps then failed on
+    models = list(dict.fromkeys(claude_model.pick(t) for t in claude_model.DEFAULTS))
+    ok, msg = True, "Claude responded."
+    for m in models:
+        ok, msg = test(cfg, m)
+        if not ok:
+            msg = f"{m}: {msg}"
+            break
+    if ok and len(models) > 1:
+        msg = f"Claude responded ({', '.join(models)})."
     return jsonify({"ok": ok, "message": msg, **describe(cfg)})
 
 
@@ -2501,6 +2514,9 @@ def chat_save_key():
             api_key = data.get("api_key", "").strip()
             if not api_key:
                 return jsonify({"ok": False, "error": "No API key provided"})
+            from claude_credentials import is_subscription_token, SUBSCRIPTION_TOKEN_MSG
+            if is_subscription_token(api_key):
+                return jsonify({"ok": False, "error": SUBSCRIPTION_TOKEN_MSG})
             full.setdefault("anthropic", {})["api_key"] = api_key
             full.pop("bedrock", None)
             full["ai_preference"] = "saved"   # an explicit choice beats Claude Code's credentials

@@ -46,6 +46,19 @@ SOURCE_LABELS = {
 }
 
 
+# Claude subscription login tokens (Pro/Max, `claude setup-token`) look like keys but Anthropic refuses
+# them for AIO's direct calls: 429 rate_limit_error "Error" on every request, with no rate-limit headers
+SUBSCRIPTION_TOKEN_PREFIX = "sk-ant-oat"
+SUBSCRIPTION_TOKEN_MSG = ("This is a Claude subscription login token (sk-ant-oat…), not an Anthropic API key. "
+                          "Claude refuses it for AIO's calls with a rate limit on every request. Use the "
+                          "Salesforce Claude Code rollout (AIO picks up its gateway automatically) or an API "
+                          "key that starts with sk-ant-api.")
+
+
+def is_subscription_token(key):
+    return (key or "").strip().startswith(SUBSCRIPTION_TOKEN_PREFIX)
+
+
 def _read_json(path):
     try:
         return json.loads(Path(path).read_text())
@@ -117,7 +130,10 @@ def describe(cred):
         out.update({"source": cred["source"],
                     "kind": "Salesforce gateway" if cred["mode"] == "bedrock_gateway" else "Anthropic API",
                     "source_label": SOURCE_LABELS.get(cred["source"], cred["source"]),
-                    "auto": cred["source"].startswith("claude_code")})
+                    "auto": cred["source"].startswith("claude_code"),
+                    "subscription_token": is_subscription_token(cred.get("api_key"))})
+        if out["subscription_token"]:
+            out["warning"] = SUBSCRIPTION_TOKEN_MSG
     return out
 
 
@@ -143,6 +159,8 @@ def test(cred, model="claude-haiku-4-5-20251001"):
         return False, f"Couldn't reach Claude: {str(e)[:200]}"
     if r.status_code == 200:
         return True, "Claude responded."
+    if r.status_code == 429 and cred["mode"] != "bedrock_gateway" and is_subscription_token(cred["api_key"]):
+        return False, SUBSCRIPTION_TOKEN_MSG
     if r.status_code in (401, 403):
         if cred["source"].startswith("claude_code"):
             return False, ("Your Claude Code credentials were found, but Claude rejected them. "
