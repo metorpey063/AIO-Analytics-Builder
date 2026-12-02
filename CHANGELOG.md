@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-02 — Automatic setup reads the CLI's answer from stderr too (v2.30.2)
+
+### Fixed
+- **v2.30.1 didn't fix the login error on every machine.** Where something intercepts the Salesforce CLI's stdout (the output shows `[stdout-intercepted] {…}`), the CLI's JSON answer arrives on stderr. `org_bootstrap._sf()` now reads stderr when stdout has no answer, and `_sf_rest()` finds the HTTP status line on either stream, even with the `[stdout-intercepted]` prefix on the same line.
+
+---
+
 ## 2026-12-02 — Automatic setup reads the CLI's answer past plugin warnings (v2.30.1)
 
 ### Fixed

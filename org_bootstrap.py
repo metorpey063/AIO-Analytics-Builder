@@ -99,7 +99,9 @@ def _json_body(text):
 def _sf(args, cwd=None, timeout=600):
     """Run an `sf` command with --json and return the parsed result (raises on failure)."""
     r = subprocess.run(["sf", *args, "--json"], cwd=cwd, capture_output=True, text=True, timeout=timeout)
-    body = _json_body(r.stdout)
+    # Something on some machines intercepts the CLI's stdout and writes it to stderr
+    # ("[stdout-intercepted] {...}"), so look in stderr when stdout has no answer
+    body = _json_body(r.stdout) or _json_body(r.stderr)
     if body is None:
         raise RuntimeError(f"sf {' '.join(args[:3])} failed: {(r.stderr or r.stdout)[:300]}")
     if body.get("status") != 0:
@@ -391,11 +393,17 @@ def _sf_rest(alias, method, path, body=None):
     elif method != "GET":
         args += ["--body", "{}"]   # the CLI rejects body-less POST/DELETE ("No 'mode' found in 'body' entry")
     r = subprocess.run(args, capture_output=True, text=True, timeout=120)
-    # CLI plugins can print warnings before the status line, so search rather than match at the start
-    m = re.search(r"^HTTP/\S+\s+(\d+)", r.stdout, re.M)
+    # CLI plugins can print warnings before the status line, so search rather than match at the start.
+    # Where stdout is intercepted onto stderr ("[stdout-intercepted]"), the response is in stderr.
+    status_line = re.compile(r"HTTP/[\d.]+\s+(\d{3})")
+    out = r.stdout or ""
+    m = status_line.search(out)
+    if not m and status_line.search(r.stderr or ""):
+        out = r.stderr
+        m = status_line.search(out)
     # --include prints the status line and headers, then the body with no blank line between
-    b = re.compile(r"^[\[{]", re.M).search(r.stdout, m.end() if m else 0)
-    text = r.stdout[b.start():].strip() if b else ""
+    b = re.compile(r"^[\[{]", re.M).search(out, m.end() if m else 0)
+    text = out[b.start():].strip() if b else ""
     try:
         parsed = json.loads(text) if text else {}
     except json.JSONDecodeError:
