@@ -514,7 +514,8 @@ def build(plan=None, categories=None):
     step("7. What should I focus on?", [
         ("Say:", "“Revenue Insights surfaces what needs attention, so I don't dig for it.”"
                  + (f" Tie it to the leading indicator: {e(story['leading_indicator'])}" if story.get("leading_indicator") else "")),
-        ("Action:", "Scroll to <b>What should I focus on?</b>. "
+        ("Action:", "Make sure the time period at the top of the page is <b>current month</b> (last month shows nothing in these "
+                    "lists: the open deals close this month). Scroll to <b>What should I focus on?</b>. "
                     + (f"In <b>Opportunities Needing My Attention</b> click <b>No Next Step</b>, then show <b>Top Open Opportunities</b>"
                        if no_next else "Show <b>Opportunities Needing My Attention</b> and <b>Top Open Opportunities</b>")
                     + (f". On <b>{e(commit['Name'])}</b>, open the action menu → <b>New Task</b> → “Please validate "
