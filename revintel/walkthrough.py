@@ -75,6 +75,46 @@ def _stage_categories():
         return STAGE_CATEGORY
 
 
+def _overdue_task(opp_name):
+    """An open task on the opportunity, overdue by more than the Command Center's 12 days (read-only), or None."""
+    try:
+        from revintel import apply as A
+        n = opp_name.replace("\\", "\\\\").replace("'", "\\'")
+        rows = A.query("SELECT Subject, ActivityDate FROM Task WHERE IsClosed = false AND ActivityDate < LAST_N_DAYS:12 "
+                       f"AND What.Name = '{n}' ORDER BY ActivityDate LIMIT 1")
+        return rows[0] if rows else None
+    except BaseException:
+        return None
+
+
+def _overlay_live_opps(opps, amount):
+    """plan.json is the load-time plan; Roll and Add edit the org afterwards. Bring stage, close date, owner, amount and
+    next step of the plan's deals up to the org's current state (read-only) and append deals Add created,
+    so the numbers match what the dashboards show. Offline / no CLI session: the plan is used as is."""
+    try:
+        from revintel import apply as A
+        rows = A.query("SELECT Demo_External_ID__c, Name, AccountId, OwnerId, RecordTypeId, StageName, CloseDate, NextStep, "
+                       "Amount FROM Opportunity WHERE Demo_External_ID__c != null")
+    except BaseException:
+        return
+    live = {r["Demo_External_ID__c"]: r for r in rows}
+    known = {o["Demo_External_ID__c"] for o in opps}
+    for o in opps:
+        r = live.get(o["Demo_External_ID__c"])
+        if r:
+            o["StageName"], o["CloseDate"], o["OwnerId"] = r["StageName"], r["CloseDate"], r["OwnerId"]
+            if r.get("NextStep"):
+                o["NextStep"] = r["NextStep"]
+            if r.get("Amount") is not None:   # the roll edits line-item prices, which changes Amount
+                amount[o["Demo_External_ID__c"]] = r["Amount"]
+    acct_ids = {o["AccountId"] for o in opps}
+    for ext, r in live.items():
+        if ext not in known and r["AccountId"] in acct_ids:
+            opps.append({k: r.get(k) for k in ("Demo_External_ID__c", "Name", "AccountId", "OwnerId", "RecordTypeId",
+                                                "StageName", "CloseDate", "NextStep")})
+            amount[ext] = r.get("Amount") or 0
+
+
 def _forecast_label():
     """The label of the role-based forecast type the quotas are written to (read-only)."""
     dev = (opt("ROLE_FORECAST_TYPES", ["OpportunityAmount"]) or ["OpportunityAmount"])[0]
@@ -175,6 +215,7 @@ def build(plan=None, categories=None):
         amount[li["_opp_ext"]] += (li["UnitPrice"] or 0) * (li.get("Quantity") or 1)
         lines_of[li["_opp_ext"]].append(li)
     opps = plan["opportunities"]
+    _overlay_live_opps(opps, amount)
     for o in opps:
         o["_amount"] = amount[o["Demo_External_ID__c"]]
         o["_cat"] = cat.get(o["StageName"], "Pipeline")
@@ -302,7 +343,9 @@ def build(plan=None, categories=None):
     def part(title):
         h.append(f"<h2 style='margin-top:1.8em'>{e(title)}</h2>")
 
-    team_q = [o for o in opps if o["_seg"] == culprit and qs <= o["CloseDate"] < qe]
+    lead_id = C.USERS.get(lead_c)   # the dashboard counts the lead's own deals, not every deal on the team's accounts
+    team_q = [o for o in opps if o["_seg"] == culprit and qs <= o["CloseDate"] < qe
+              and (not lead_id or not o.get("OwnerId") or o["OwnerId"] == lead_id)]
     won_q = sum(o["_amount"] for o in team_q if o["_cat"] == "Closed")
     commit_q = sum(o["_amount"] for o in team_q if o["_cat"] == "Commit")
     open_deals = [o for o in team_q if is_open(o)]
@@ -340,14 +383,32 @@ def build(plan=None, categories=None):
                            "they need to close.")],
          ("2", lead_c, REP_DASH, {"filters": [["Forecasting Type", forecast_label]], "scroll_to": "What If Calculator"}))
     if rep_deal:
-        step("3. Act on my priority deal", [
-            ("Say:", f"“It points me to the deals that need attention, and I can act without switching screens.”"),
-            ("Action:", f"Open <b>{e(rep_deal['Name'])}</b> (search for it, or from a Highlights <b>View</b> list such as "
-                        "<b>Stuck Opportunities</b> after a Roll) and act on the record: log a call or create a task."),
+        overdue = _overdue_task(rep_deal["Name"])   # the task that puts this deal in the Command Center's Overdue Activities
+        if overdue:
+            step("3. Which deal needs my attention?", [
+                ("Say:", "“I don't have to hunt for what's slipping. The Highlights on the right surface it for me.”"),
+                ("Action:", "On the <b>Sales Rep Command Center</b> look at <b>Overdue Activities</b> in the Highlights column. "
+                            "Click <b>View</b> to list the opportunities with overdue tasks."),
+                ("Audience sees:", f"<b>Overdue Activities</b>: 1 opportunity totaling {money(rep_deal['_amount'])} has tasks overdue for "
+                                   f"over 12 days. The list shows <b>{e(rep_deal['Name'])}</b>, “{e(overdue['Subject'])}”, "
+                                   f"due {date.fromisoformat(overdue['ActivityDate']):%b %d}.")],
+                 ("3", lead_c, REP_DASH, {"filters": [["Forecasting Type", forecast_label]]}))
+        step("3b. Act on it with the whole account in view" if overdue else "3. Act on my priority deal", [
+            ("Say:", "“It points me to the deals that need attention, and I can act without switching screens.”"
+                     + (" “And the opportunity page shows me the account behind it: revenue, pipeline, cases and how engaged "
+                        "they are.”" if overdue else "")),
+            ("Action:", (f"Click <b>{e(rep_deal['Name'])}</b> in the list" if overdue else
+                         f"Open <b>{e(rep_deal['Name'])}</b> (search for it, or from a Highlights <b>View</b> list such as "
+                         "<b>Stuck Opportunities</b> after a Roll)")
+                        + ". On the record, read the <b>Opportunity 360</b> panel (revenue trend, pipeline, engagement) and act: "
+                          "log a call or complete the overdue task."),
             ("Audience sees:", f"{money(rep_deal['_amount'])}, <b>{e(rep_deal['StageName'])}</b>, closing "
                                f"{date.fromisoformat(rep_deal['CloseDate']):%b %d, %Y}."
-                               + (f" Next step: “{e(rep_deal['NextStep'])}”" if rep_deal.get("NextStep") else ""))],
-             ("3", lead_c, None, {"record": ["Opportunity", rep_deal["Name"]]}))
+                               + (f" Next step: “{e(rep_deal['NextStep'])}”." if rep_deal.get("NextStep") else "")
+                               + " Opportunity 360 shows the account's engagement score, days since the last touch and "
+                                 "how much of its pipeline has had recent activity.")],
+             ("3b" if overdue else "3", lead_c, None, {"record": ["Opportunity", rep_deal["Name"]],
+                                                       **({"app": "standard__LightningSales"} if overdue else {})}))
     if hero:
         _, _, val, a_id, when, prods, r = hero
         a = accts[a_id]

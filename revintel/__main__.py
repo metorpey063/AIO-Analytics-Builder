@@ -10,6 +10,8 @@
     python3 -m revintel <demo_folder> refresh [--plan] [--skip-sync]   # Data Sync + CRMA recipes in order
     python3 -m revintel <demo_folder> reset              # delete pool opps/contacts/activities (date refresh)
     python3 -m revintel <demo_folder> walkthrough        # write the demo click path ({slug}_demo_walkthrough.html)
+    python3 -m revintel <demo_folder> cases [--apply] [--reset]    # support cases for the demo accounts (dry run unless --apply)
+    python3 -m revintel <demo_folder> opty360 [--plan] [--account "Name"]   # Opportunity 360 CRMA dashboard for the Opportunity page
     python3 -m revintel <demo_folder> account360 [--plan] [--account "Name"]   # Account 360 CRMA dashboard for the Account page (its own app)
     python3 -m revintel <demo_folder> screenshots [--only 1,4] [--headed] [--list] [--debug]   # capture each step's dashboard (read-only), embed in the walkthrough
 
@@ -67,6 +69,12 @@ def main(argv):
     elif cmd == "walkthrough":
         from revintel import walkthrough
         walkthrough.run()
+    elif cmd == "cases":
+        from revintel import cases
+        cases.run(apply="--apply" in argv, reset="--reset" in argv)
+    elif cmd == "opty360":
+        from revintel import opty360
+        opty360.run(plan="--plan" in argv, account=argv[argv.index("--account") + 1] if "--account" in argv else None)
     elif cmd == "account360":
         from revintel import account360
         account360.run(plan="--plan" in argv, account=argv[argv.index("--account") + 1] if "--account" in argv else None)

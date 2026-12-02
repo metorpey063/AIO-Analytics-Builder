@@ -196,6 +196,11 @@ def rep_quotas(atr, exp, won, months):
         floor = opt("QUOTA_FLOOR", 0.3) * sum(won[(rep, m)] for m in months[:13]) / 12.0
         for m in months:
             q[(rep, m)] = int(round(max(atr[(rep, m)] + exp_target, floor) * stretch, -3))
+    # QUOTA_OVERRIDES = {"ely": {"2026-12": 1200000}}: a month whose renewal ATR spikes would otherwise give
+    # one quarter a quota the rep's visible pipeline can never get near (and a What If slider that can't move it)
+    for rep, by_month in opt("QUOTA_OVERRIDES", {}).items():
+        for key, amount in by_month.items():
+            q[(rep, month_key(key))] = int(amount)
     return q
 
 

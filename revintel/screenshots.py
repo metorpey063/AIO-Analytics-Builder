@@ -134,6 +134,9 @@ def _pick(page, label, value):
 
 
 def _capture(page, shot, url):
+    if shot.get("app"):   # a record page is assigned per app: open the app first, then the record (it opens in the last app)
+        page.goto(url.split("/lightning/")[0] + f"/lightning/app/{shot['app']}", wait_until="domcontentloaded", timeout=120_000)
+        page.wait_for_timeout(6000)
     page.goto(url, wait_until="domcontentloaded", timeout=120_000)
     page.wait_for_timeout(RENDER_WAIT * 1000)
     for msg in BLOCKED:   # Salesforce's access dialogs: no point saving a picture of them
@@ -199,7 +202,7 @@ def run(only=None, headed=False, list_only=False, debug=False):
         raise SystemExit("No steps to capture.")
     if list_only:
         for s in shots:
-            extra = "; ".join(f"{k}: {v}" for k, v in s.items() if k in ("filters", "scroll_to", "click", "click_any"))
+            extra = "; ".join(f"{k}: {v}" for k, v in s.items() if k in ("filters", "scroll_to", "click", "click_any", "app"))
             print(f"  {s['key']}. {s['title']}  [{s.get('dashboard') or ' '.join(s['record'])} as {s['user']}]  {extra}")
         return
     import deps   # first picture on a copy updated without them: install Playwright + Chromium now

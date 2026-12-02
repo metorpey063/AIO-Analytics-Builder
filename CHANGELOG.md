@@ -4,6 +4,20 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-02 — Opportunity 360, demo support cases, and a walkthrough that follows the org (v2.29.0)
+
+### Added
+- **Opportunity 360**, a CRM Analytics dashboard for the Opportunity record page: a near-copy of the Sales 360 SDO "Opportunity Embedded" dashboard (`revintel/assets/opty360_layout.json`), on the org's real Revenue Insights and EAM data. Four cards about the opportunity's account: Revenue Trend & Forecast with Actual vs Prior Year, Opportunity Pipeline with Top Product Whitespace, Support Cases with the account health score, and Engagement (win rate, recent activity, activities, days since the last touch). It shares its queries with Account 360. `python3 -m revintel demos/{slug} opty360 [--plan] [--account "Name"]`. On the Opportunity page the component's filter is on AD_Accounts with `$AccountId` (filtering Opportunity2 would hide the account's other deals). The gauges run 0-100 because their colour bands are 33 and 66 in their own units.
+- **`revintel cases`**: support cases for the demo accounts so the Support Cases cards tell the story. The culprit teams carry more open and escalated cases, the counter-trend team has none escalated, and the featured account gets two escalated, one working, one new. Dry run unless `--apply`; `--reset --apply` rebuilds.
+- **`QUOTA_OVERRIDES`** (`{"ely": {"2026-12": 1200000}}`): a month whose renewal ATR spikes no longer sets a quarter's quota the rep's pipeline can't approach (a $6.0M quarter against a $3.0M pipeline, with a What If slider that stops at 100K).
+- Screenshot steps can open an app first (`app`), because record pages are assigned per app.
+
+### Changed
+- **The Rev Intel walkthrough reads the org's current deals.** Stage, close date, owner, amount and next step come from the org (read-only), and deals added by `add` are included, so its numbers match the dashboards after a Roll or Add. Before, it used the load-time plan: "7 open deals" and "$618K in commit" against a dashboard showing 6 and $-.
+- **Talk track: the drill from the Sales Rep Command Center to the account.** Step 3 is "Which deal needs my attention?" (Overdue Activities, then View, then the deal) and 3b is "Act on it with the whole account in view" (Opportunity 360 on the record). It appears when the featured deal has an overdue task; otherwise the old step is used.
+
+---
+
 ## 2026-12-01 — Account 360 for the Account record page (Update Rev Intel) (v2.28.0)
 
 ### Added
