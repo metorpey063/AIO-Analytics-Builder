@@ -1,12 +1,10 @@
 {% extends "base.html" %}
-{% set active = "sales_insights" %}
-
-{% block title %}Deploy Sales Insights{% endblock %}
+{% block title %}Deploy {{ p.label }}{% endblock %}
 
 {% block content %}
 <div class="page-header">
-    <h1>Deploy Sales Insights</h1>
-    <p class="subtitle">Deploy a standalone copy of Tableau Next Sales Insights to any org with Data Cloud: six dashboards, 68 vizzes and the semantic model behind them, on synthetic data dated relative to today. The org doesn't need the managed Sales Insights app or any CRM data.</p>
+    <h1>Deploy {{ p.label }}</h1>
+    <p class="subtitle">{{ p.subtitle }}</p>
 </div>
 
 <!-- 1. Org -->
@@ -14,7 +12,7 @@
     <h3><span class="step-num">1</span> Org</h3>
     <div class="form-group"><label>Salesforce connection *</label>
         <select id="si-profile" onchange="onPick()"><option value="">Loading connections…</option></select>
-        <div class="form-hint">Pick by org URL, not name: never the Tableau Next &amp; Slack org (the source; the deploy refuses it). Add an org on <a href="/connections">Connections</a>.</div></div>
+        <div class="form-hint">Pick by org URL, not name: {{ p.source_note|safe }}. Add an org on <a href="/connections">Connections</a>.</div></div>
     <div class="wizard-actions">
         <button class="btn btn-secondary" id="si-check" onclick="run('check')">Check org</button>
         <span class="form-hint">Read-only: login, Data Cloud ingest connector, and any earlier deploy.</span>
@@ -26,9 +24,8 @@
 <div class="card story-section" style="padding:16px; margin-bottom:16px">
     <h3><span class="step-num">2</span> Deploy</h3>
     <ul class="form-hint" style="margin:0 0 12px; padding-left:18px; line-height:1.7">
-        <li>One workspace, "Sales Insights", with six dashboards: Sales Performance, Team Performance, Leaderboard, Sales Stage Progression, Sales Stage Conversion, Lead Analysis</li>
-        <li>One semantic model (136 calculations, 9 parameters, 7 metrics, 17 joins) and 68 vizzes</li>
-        <li>15 <code>si_*</code> data streams on the connection's ingest connector</li>
+        {% for item in p.creates %}<li>{{ item|safe }}</li>
+        {% endfor %}
     </ul>
     <div class="wizard-actions" style="flex-wrap:wrap; gap:8px">
         <button class="btn btn-primary" id="si-deploy" onclick="run('deploy')">Deploy</button>
@@ -43,17 +40,14 @@
     <h3><span class="step-num">3</span> Finish in Tableau Next</h3>
     <ul class="form-hint" style="margin:0; padding-left:18px; line-height:1.7">
         <li><strong>Share the workspace</strong> <span id="si-ws"></span>: Share → All Internal Users → View. The API can't share it.</li>
-        <li id="si-prefs" class="hidden"><strong>Business preferences</strong> weren't accepted by the API: paste <code>semanticModel.businessPreferences</code> from <code>salesinsights/package/sales_insights_package.json</code> into the SDM (Data 360 → Semantic Model → AI Optimization → Manage Business Preferences).</li>
+        <li id="si-prefs" class="hidden"><strong>Business preferences</strong> weren't accepted by the API: paste <code>semanticModel.businessPreferences</code> from <code>{{ p.package }}</code> into the SDM (Data 360 → Semantic Model → AI Optimization → Manage Business Preferences).</li>
     </ul>
     <h3 style="margin-top:14px">The demo story</h3>
     <ul class="form-hint" style="margin:0; padding-left:18px; line-height:1.7">
-        <li><strong>Team Harbor is behind:</strong> Rachel Kim's team wins ~29% of closed deals vs ~42–44% for Summit and Ridge, with smaller deals.</li>
-        <li><strong>Pushes and stalls cluster on two Harbor reps,</strong> Lucas Moreau and Mateo Silva (Sales Stage Progression, Leaderboard).</li>
-        <li><strong>Lead conversion</strong> runs from ~60% (Referral) to under 10% (Trade Show) (Lead Analysis).</li>
-        <li><strong>Open deals with no activity</strong> fill the Leaderboard "No Activity" tab.</li>
-        <li>Sales leader: Morgan Reyes. Use the "Team Member" filter to drill from the leader to a manager's team. All names are fictional.</li>
+        {% for item in p.story %}<li>{{ item|safe }}</li>
+        {% endfor %}
     </ul>
-    <p class="form-hint" style="margin-top:10px">The data is dated to the day it's generated. If the deploy is more than a couple of weeks old, refresh it before a meeting: Remove, then Deploy.</p>
+    <p class="form-hint" style="margin-top:10px">{{ p.refresh_note }}</p>
 </div>
 
 <!-- Remove -->
@@ -67,11 +61,12 @@
 
 <script>
 const $ = id => document.getElementById(id);
+const API = '/api/{{ kind }}-insights', LABEL = {{ p.label|tojson }}, STORE = {{ ('si-profile' if kind == 'sales' else 'si-profile-' ~ kind)|tojson }};
 const PHASES = [["preflight", "Preflight"], ["data", "Data"], ["sdm", "Semantic model"], ["semantic", "Calcs & joins"],
                 ["vizzes", "Vizzes"], ["dashboards", "Dashboards"], ["verify", "Verify"]];
 const CONFIRM = {
-    deploy: org => `Deploy Sales Insights to ${org}?\n\nCreates a "Sales Insights" workspace, a semantic model, 68 vizzes, 6 dashboards and 15 data streams.`,
-    reset: org => `Remove the Sales Insights deploy from ${org}?\n\nDeletes the dashboards, vizzes, semantic model, workspace and data streams this page created. This can't be undone.`,
+    deploy: org => `Deploy ${LABEL} to ${org}?\n\n` + {{ p.confirm|tojson }},
+    reset: org => `Remove the ${LABEL} deploy from ${org}?\n\nDeletes the dashboards, vizzes, semantic model, workspace and data streams this page created. This can't be undone.`,
 };
 let profiles = [], job = null;
 
@@ -111,15 +106,15 @@ function showFinish(d) {
     const ok = d && d.done.includes('verify');
     $('si-finish').classList.toggle('hidden', !ok);
     if (ok) {
-        $('si-ws').innerHTML = `(<code>${d.workspace_label || 'Sales Insights'}</code>)`;
+        $('si-ws').innerHTML = `(<code>${d.workspace_label || LABEL}</code>)`;
         $('si-prefs').classList.toggle('hidden', !d.business_preferences_manual);
     }
 }
 
 async function loadProfiles(keep) {
-    const r = await (await fetch('/api/sales-insights/profiles')).json();
+    const r = await (await fetch(`${API}/profiles`)).json();
     profiles = r.profiles || [];
-    const want = keep || new URLSearchParams(location.search).get('profile') || localStorage.getItem('si-profile')
+    const want = keep || new URLSearchParams(location.search).get('profile') || localStorage.getItem(STORE)
         || (profiles.find(p => p.active) || {}).key || '';
     $('si-profile').innerHTML = '<option value="">— pick a connection —</option>' + profiles.map(p => {
         const tag = p.running ? ' · running' : (p.deploy && p.deploy.done.includes('verify') ? ' · deployed' : '');
@@ -130,7 +125,7 @@ async function loadProfiles(keep) {
 
 function onPick(fromLoad) {
     const p = picked();
-    if (p) localStorage.setItem('si-profile', p.key);
+    if (p) localStorage.setItem(STORE, p.key);
     if (!fromLoad || !job) renderState(p);
     if (p && p.running && (!job || job.id !== p.running)) attach(p.running, true);
 }
@@ -142,7 +137,7 @@ async function run(action) {
     if (!p) { alert('Pick a Salesforce connection first.'); return; }
     const org = `${p.label} (${p.instance || p.key})`;
     if (CONFIRM[action] && !confirm(CONFIRM[action](org))) return;
-    const r = await (await fetch('/api/sales-insights/run', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    const r = await (await fetch(`${API}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ profile: p.key, action, confirmed: !!CONFIRM[action] }) })).json();
     if (!r.ok) { alert(r.error); return; }
     attach(r.job_id, r.already_running);
@@ -160,7 +155,7 @@ function attach(id, resumed) {
 async function poll() {
     if (!job) return;
     let r;
-    try { r = await (await fetch(`/api/sales-insights/job/${job.id}?since=${job.next}`)).json(); }
+    try { r = await (await fetch(`${API}/job/${job.id}?since=${job.next}`)).json(); }
     catch (e) { setTimeout(poll, 4000); return; }
     if (!r.ok) { $('si-log').textContent += r.error + '\n'; setBusy(false); job = null; loadProfiles(); return; }
     const log = $('si-log');

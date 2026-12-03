@@ -1502,20 +1502,64 @@ def _revintel_dir(slug):
     return PROJECT_ROOT / "demos" / slug
 
 
-@app.route("/deploy-sales-insights")
-def deploy_sales_insights_page():
-    """Deploy Sales Insights (/deploy-sales-insights skill): runs the salesinsights engine."""
-    return render_template("sales_insights.html")
-
-
-# Sales Insights jobs: polled (not SSE) so a page reload during a 10-15 minute deploy reconnects.
-SI_JOBS = {}        # job id -> {profile, action, lines, state, rc}
-SI_RUNNING = {}     # profile -> job id currently running
+# Sales Insights / Service Insights deploys share one page (insights_deploy.html) and one engine
+# (salesinsights/deploy.py); each product has its own CLI module and checkpoint folder.
+INSIGHTS = {
+    "sales": {"module": "salesinsights", "dir": "sales_insights", "label": "Sales Insights", "route": "/deploy-sales-insights",
+              "active": "sales_insights",
+              "subtitle": "Deploy a standalone copy of Tableau Next Sales Insights to any org with Data Cloud: six dashboards, 68 vizzes and the semantic model behind them, on synthetic data dated relative to today. The org doesn't need the managed Sales Insights app or any CRM data.",
+              "source_note": "never the Tableau Next &amp; Slack org (the source; the deploy refuses it)",
+              "creates": ["One workspace, \"Sales Insights\", with six dashboards: Sales Performance, Team Performance, Leaderboard, Sales Stage Progression, Sales Stage Conversion, Lead Analysis",
+                          "One semantic model (136 calculations, 9 parameters, 7 metrics, 17 joins) and 68 vizzes",
+                          "15 <code>si_*</code> data streams on the connection's ingest connector"],
+              "confirm": "Creates a \"Sales Insights\" workspace, a semantic model, 68 vizzes, 6 dashboards and 15 data streams.",
+              "package": "salesinsights/package/sales_insights_package.json",
+              "story": ["<strong>Team Harbor is behind:</strong> Rachel Kim's team wins ~29% of closed deals vs ~42–44% for Summit and Ridge, with smaller deals.",
+                        "<strong>Pushes and stalls cluster on two Harbor reps,</strong> Lucas Moreau and Mateo Silva (Sales Stage Progression, Leaderboard).",
+                        "<strong>Lead conversion</strong> runs from ~60% (Referral) to under 10% (Trade Show) (Lead Analysis).",
+                        "<strong>Open deals with no activity</strong> fill the Leaderboard \"No Activity\" tab.",
+                        "Sales leader: Morgan Reyes. Use the \"Team Member\" filter to drill from the leader to a manager's team. All names are fictional."],
+              "refresh_note": "The data is dated to the day it's generated. If the deploy is more than a couple of weeks old, refresh it before a meeting: Remove, then Deploy."},
+    "service": {"module": "serviceinsights", "dir": "service_insights", "label": "Service Insights", "route": "/deploy-service-insights",
+                "active": "service_insights",
+                "subtitle": "Deploy a standalone copy of Tableau Next Service Insights to any org with Data Cloud: the Cases, Omni-Channel and My Service Performance dashboards, 46 vizzes and the semantic model behind them, on a snapshot of a seeded service story. The org doesn't need Service Cloud, Omni-Channel, surveys or any CRM data.",
+                "source_note": "not an org that already has Service Insights (the deploy refuses one)",
+                "creates": ["One workspace, \"Service Insights\", with three dashboards: Cases, Omni-Channel, My Service Performance",
+                            "One semantic model (95 calculations, 8 parameters, 29 metrics, 19 joins) and 46 vizzes",
+                            "14 <code>svc_*</code> data streams on the connection's ingest connector (about 30k rows)"],
+                "confirm": "Creates a \"Service Insights\" workspace, a semantic model, 46 vizzes, 3 dashboards and 14 data streams.",
+                "package": "serviceinsights/package/service_insights_package.json",
+                "story": ["<strong>CSAT is falling:</strong> about 4.5 to 4.2 over the last few months, and escalations are rising (Cases).",
+                          "<strong>Chat is where it's worst</strong> (Case Origin filter), and <strong>Complex functionality</strong> inside chat is steepest (Contact Reason filter).",
+                          "<strong>Why:</strong> the chat queue's wait time moved first, then handle time, utilization and declined work (Omni-Channel); first-contact resolution falls with it.",
+                          "<strong>Phone is the counter-trend:</strong> its CSAT and first-contact resolution improve.",
+                          "<strong>My Service Performance</strong> shows you as one of the agents: it filters on the person viewing, and the deploy gives the presenter's work to whoever deploys."],
+                "refresh_note": "Dates move to the deploy week. If the deploy is more than a few weeks old, refresh it before a meeting: Remove, then Deploy."},
+}
+SI_JOBS = {}        # job id -> {kind, profile, action, lines, state, rc}  (also read by the Ask Claude assistant)
+SI_RUNNING = {}     # "{kind}:{profile}" -> job id currently running
 SI_ACTIONS = {"check": False, "status": False, "deploy": True, "reset": True}  # action -> writes to the org
 
 
-def _si_checkpoint(key):
-    p = PROJECT_ROOT / "demos" / "sales_insights" / key / "checkpoint.json"
+def _insights_page(kind):
+    p = INSIGHTS[kind]
+    return render_template("insights_deploy.html", kind=kind, p=p, active=p["active"])
+
+
+@app.route("/deploy-sales-insights")
+def deploy_sales_insights_page():
+    """Deploy Sales Insights (/deploy-sales-insights skill): runs the salesinsights engine."""
+    return _insights_page("sales")
+
+
+@app.route("/deploy-service-insights")
+def deploy_service_insights_page():
+    """Deploy Service Insights (/deploy-service-insights skill): runs the serviceinsights engine."""
+    return _insights_page("service")
+
+
+def _si_checkpoint(key, kind="sales"):
+    p = PROJECT_ROOT / "demos" / INSIGHTS[kind]["dir"] / key / "checkpoint.json"
     if not p.exists():
         return None
     try:
@@ -1530,10 +1574,12 @@ def _si_checkpoint(key):
             "business_preferences_manual": bool((cp.get("failures") or {}).get("business_preferences"))}
 
 
-@app.route("/api/sales-insights/profiles")
-def sales_insights_profiles():
+@app.route("/api/<kind>-insights/profiles")
+def insights_profiles(kind):
     """Salesforce connections with their org URL and this page's deploy state per connection."""
     from connections import load_full_config
+    if kind not in INSIGHTS:
+        return jsonify({"ok": False, "error": f"Unknown package {kind!r}"}), 404
     full = load_full_config()
     out = []
     for key, p in full.get("profiles", {}).items():
@@ -1544,40 +1590,26 @@ def sales_insights_profiles():
         out.append({"key": key, "label": p.get("label", key), "instance": instance,
                     "active": key == full.get("active_salesforce"),
                     "has_connector": bool(sf.get("connector_sf_id")),
-                    "running": SI_RUNNING.get(key), "deploy": _si_checkpoint(key)})
+                    "running": SI_RUNNING.get(f"{kind}:{key}"), "deploy": _si_checkpoint(key, kind)})
     return jsonify({"ok": True, "profiles": out})
 
 
-@app.route("/api/sales-insights/run", methods=["POST"])
-def sales_insights_run():
-    """Run one salesinsights command for a connection in the background."""
+def _cli_job(label, running_key, cmd, log_path, extra):
+    """Run one engine CLI command in the background; the page polls its lines (survives a reload)."""
     import subprocess
     import uuid as _uuid
-    from connections import load_full_config
-    data = request.get_json() or {}
-    action, key = data.get("action"), data.get("profile")
-    if action not in SI_ACTIONS:
-        return jsonify({"ok": False, "error": f"Unknown action {action!r}"}), 400
-    if key not in load_full_config().get("profiles", {}):
-        return jsonify({"ok": False, "error": "Pick a Salesforce connection first."}), 400
-    if SI_ACTIONS[action] and not data.get("confirmed"):
-        return jsonify({"ok": False, "error": "This writes to the org — confirm first."}), 400
-    if SI_RUNNING.get(key):
-        return jsonify({"ok": True, "job_id": SI_RUNNING[key], "already_running": True})
     job_id = f"si_{_uuid.uuid4().hex[:8]}"
     _prune_jobs(SI_JOBS)
-    job = SI_JOBS[job_id] = {"profile": key, "action": action, "lines": [], "state": "running", "rc": None}
-    SI_RUNNING[key] = job_id
-    log_dir = PROJECT_ROOT / "demos" / "sales_insights" / key
-    log_dir.mkdir(parents=True, exist_ok=True)
+    job = SI_JOBS[job_id] = {"lines": [], "state": "running", "rc": None, **extra}
+    SI_RUNNING[running_key] = job_id
+    log_path.parent.mkdir(parents=True, exist_ok=True)
 
     def _run():
-        cmd = [sys.executable, "-u", "-m", "salesinsights", action, "--profile", key]
         job["lines"].append("$ python3 " + " ".join(cmd[2:]))
         try:
-            with open(log_dir / f"{action}.log", "a") as log:
+            with open(log_path, "a") as log:
                 p = subprocess.Popen(cmd, cwd=str(PROJECT_ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                     text=True, bufsize=1)
+                                     text=True, bufsize=1, env={**os.environ, "AIO_NO_BROWSER_REAUTH": "1"})
                 for line in p.stdout:
                     job["lines"].append(line.rstrip()); log.write(line); log.flush()
                 p.wait()
@@ -1586,22 +1618,137 @@ def sales_insights_run():
         except Exception as e:
             job["lines"].append(f"error: {e}"); job["state"] = "error"
         finally:
-            SI_RUNNING.pop(key, None)
+            SI_RUNNING.pop(running_key, None)
 
-    _start_job("Sales Insights", _run)
+    _start_job(label, _run)
+    return job_id
+
+
+@app.route("/api/<kind>-insights/run", methods=["POST"])
+def insights_run(kind):
+    """Run one salesinsights / serviceinsights command for a connection in the background."""
+    from connections import load_full_config
+    if kind not in INSIGHTS:
+        return jsonify({"ok": False, "error": f"Unknown package {kind!r}"}), 404
+    data = request.get_json() or {}
+    action, key = data.get("action"), data.get("profile")
+    if action not in SI_ACTIONS:
+        return jsonify({"ok": False, "error": f"Unknown action {action!r}"}), 400
+    if key not in load_full_config().get("profiles", {}):
+        return jsonify({"ok": False, "error": "Pick a Salesforce connection first."}), 400
+    if SI_ACTIONS[action] and not data.get("confirmed"):
+        return jsonify({"ok": False, "error": "This writes to the org — confirm first."}), 400
+    if SI_RUNNING.get(f"{kind}:{key}"):
+        return jsonify({"ok": True, "job_id": SI_RUNNING[f"{kind}:{key}"], "already_running": True})
+    p = INSIGHTS[kind]
+    cmd = [sys.executable, "-u", "-m", p["module"], action, "--profile", key]
+    job_id = _cli_job(p["label"], f"{kind}:{key}", cmd, PROJECT_ROOT / "demos" / p["dir"] / key / f"{action}.log",
+                      {"kind": kind, "profile": key, "action": action})
     return jsonify({"ok": True, "job_id": job_id})
 
 
-@app.route("/api/sales-insights/job/<job_id>")
-def sales_insights_job(job_id):
+@app.route("/api/<kind>-insights/job/<job_id>")
+def insights_job(kind, job_id):
     """New log lines since ?since=N, the job state, and the connection's checkpoint once finished."""
     job = SI_JOBS.get(job_id)
     if not job:
         return jsonify({"ok": False, "error": "Unknown job (the server may have restarted). Check status."}), 404
     since = int(request.args.get("since", 0))
     return jsonify({"ok": True, "lines": job["lines"][since:], "next": len(job["lines"]), "state": job["state"],
-                    "action": job["action"], "profile": job["profile"],
-                    "deploy": _si_checkpoint(job["profile"]) if job["state"] != "running" else None})
+                    "action": job["action"], "profile": job.get("profile"),
+                    "deploy": _si_checkpoint(job["profile"], kind) if job["state"] != "running" and job.get("profile") else None})
+
+
+# ── Configure Service Insights (Advanced): real service history in an org (serviceinsights seed) ──────
+SVC_SEED_SAFE = {"plan", "verify", "facts"}
+SVC_SEED_WRITES = {"apply", "refresh", "reset", "remove", "flows-restore"}
+
+
+@app.route("/configure-service-insights")
+def configure_service_insights_page():
+    return render_template("service_config.html", slug=request.args.get("slug", ""))
+
+
+@app.route("/api/service-config/demos")
+def service_config_demos():
+    """Demos with a service_config.json (and their seed checkpoint), plus Rev Intel demos to share accounts with."""
+    import re as _re
+    seeds, revintel = [], []
+    for d in sorted((PROJECT_ROOT / "demos").iterdir()):
+        if not d.is_dir() or not _re.fullmatch(r"[a-z0-9_]{2,60}", d.name):
+            continue
+        cfg_f, cp_f = d / "service_config.json", d / "service_checkpoint.json"
+        if cfg_f.exists():
+            try:
+                cfg = json.loads(cfg_f.read_text())
+                cp = json.loads(cp_f.read_text()) if cp_f.exists() else {}
+            except (OSError, ValueError):
+                continue
+            seeds.append({"slug": d.name, "config": cfg, "done": cp.get("done", []), "seed": cp.get("seed"),
+                          "build_date": cp.get("build_date"), "paused_flows": sorted(cp.get("paused_flows") or {}),
+                          "running": SI_RUNNING.get(f"seed:{d.name}")})
+        if (d / "out" / "plan.json").exists() and (d / "config.json").exists():
+            revintel.append(d.name)
+    return jsonify({"ok": True, "demos": seeds, "revintel_demos": revintel})
+
+
+@app.route("/api/service-config/save", methods=["POST"])
+def service_config_save():
+    """Create or update demos/{slug}/service_config.json (only the page's fields; other keys are kept)."""
+    data = request.get_json() or {}
+    try:
+        d = _revintel_dir(data.get("slug"))
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    if not data.get("org_alias"):
+        return jsonify({"ok": False, "error": "Pick the org."}), 400
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / "service_config.json"
+    cfg = json.loads(f.read_text()) if f.exists() else {}
+    cfg["org_alias"] = data["org_alias"]
+    for k in ("revintel_demo", "customer"):
+        if data.get(k):
+            cfg[k] = data[k]
+        else:
+            cfg.pop(k, None)
+    prods = [x.strip() for x in (data.get("products") or "").split(",") if x.strip()]
+    if prods:
+        cfg["products"] = prods
+    f.write_text(json.dumps(cfg, indent=1))
+    return jsonify({"ok": True, "config": cfg})
+
+
+@app.route("/api/service-config/run", methods=["POST"])
+def service_config_run():
+    """Run one `serviceinsights seed demos/{slug} <action>` in the background."""
+    data = request.get_json() or {}
+    action = data.get("action")
+    if action not in SVC_SEED_SAFE | SVC_SEED_WRITES:
+        return jsonify({"ok": False, "error": f"Unknown action {action!r}"}), 400
+    if action in SVC_SEED_WRITES and not data.get("confirmed"):
+        return jsonify({"ok": False, "error": "This writes to the org — confirm first."}), 400
+    try:
+        d = _revintel_dir(data.get("slug"))
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    if not (d / "service_config.json").exists():
+        return jsonify({"ok": False, "error": "Save the demo first."}), 400
+    if SI_RUNNING.get(f"seed:{d.name}"):
+        return jsonify({"ok": True, "job_id": SI_RUNNING[f"seed:{d.name}"], "already_running": True})
+    cmd = [sys.executable, "-u", "-m", "serviceinsights", "seed", f"demos/{d.name}", action]
+    job_id = _cli_job("Configure Service Insights", f"seed:{d.name}", cmd, d / "out" / f"seed_{action}.log",
+                      {"kind": "seed", "slug": d.name, "action": action})
+    return jsonify({"ok": True, "job_id": job_id})
+
+
+@app.route("/api/service-config/job/<job_id>")
+def service_config_job(job_id):
+    job = SI_JOBS.get(job_id)
+    if not job:
+        return jsonify({"ok": False, "error": "Unknown job (the server may have restarted)."}), 404
+    since = int(request.args.get("since", 0))
+    return jsonify({"ok": True, "lines": job["lines"][since:], "next": len(job["lines"]), "state": job["state"],
+                    "action": job["action"], "slug": job.get("slug")})
 
 
 @app.route("/transfer-assets")

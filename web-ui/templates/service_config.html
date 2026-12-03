@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% set active = "service_config" %}
+
+{% block title %}Configure Service Insights{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Configure Service Insights <span class="badge badge-neutral" style="vertical-align:middle">Advanced</span></h1>
+    <p class="subtitle">Load a service story into an org's <strong>real</strong> Tableau Next Service Insights: cases in CRM, plus Agent Work, presence, case history, emails and CSAT surveys through custom objects mapped onto the standard data model objects. Use it for full demos on real records (with a Rev Intel demo, on the same accounts Account 360 shows). For a quick standalone copy on any org, use <a href="/deploy-service-insights">Deploy Service Insights</a>.</p>
+</div>
+
+<!-- 1. Demo -->
+<div class="card story-section" style="padding:16px; margin-bottom:16px">
+    <h3><span class="step-num">1</span> Demo</h3>
+    <div class="form-group"><label>Demo</label>
+        <select id="sc-demo" onchange="onDemo()"><option value="">Loading…</option></select></div>
+    <div class="form-row" style="display:grid; grid-template-columns:1fr 1fr; gap:12px">
+        <div class="form-group"><label>Demo folder *</label>
+            <input id="sc-slug" placeholder="e.g. acme_service">
+            <div class="form-hint">Lowercase letters, numbers and underscores. Tags every record this demo loads.</div></div>
+        <div class="form-group"><label>Org (Salesforce CLI) *</label>
+            <select id="sc-org"><option value="">Loading orgs…</option></select>
+            <div class="form-hint">The org whose Service Insights should show the story. It's written through the CLI login.</div></div>
+        <div class="form-group"><label>Share accounts with a Rev Intel demo</label>
+            <select id="sc-revintel"><option value="">— none: use any accounts in the org —</option></select>
+            <div class="form-hint">The culprit segments' accounts get the chat escalations, so Account 360 tells the same story.</div></div>
+        <div class="form-group"><label>Customer</label>
+            <input id="sc-customer" placeholder="e.g. Acme"></div>
+    </div>
+    <div class="form-group"><label>Products in case subjects</label>
+        <input id="sc-products" placeholder="comma-separated, e.g. the mobile app, billing portal, field sync">
+        <div class="form-hint">Optional. Without them, subjects use generic products.</div></div>
+    <div class="wizard-actions"><button class="btn btn-secondary" onclick="save()">Save demo</button>
+        <span id="sc-state" class="form-hint"></span></div>
+</div>
+
+<!-- 2. Plan -->
+<div class="card story-section" style="padding:16px; margin-bottom:16px">
+    <h3><span class="step-num">2</span> Plan</h3>
+    <p class="form-hint" style="margin-top:0">Read-only dry run: generates the data, checks that the story lands (Chat is the worst channel, Complex functionality the steepest drill, Phone the counter-trend), shows the numbers the dashboards should show, and checks the org: storage, Case triggers and flows, Set Audit Fields.</p>
+    <div class="wizard-actions"><button class="btn btn-secondary act" onclick="run('plan')">Plan (dry run)</button></div>
+</div>
+
+<!-- 3. Load -->
+<div class="card story-section" style="padding:16px; margin-bottom:16px">
+    <h3><span class="step-num">3</span> Load</h3>
+    <ul class="form-hint" style="margin:0 0 12px; padding-left:18px; line-height:1.7">
+        <li>9 <code>AIO_Svc_*</code> custom objects, <code>Case.Demo_Case_ID__c</code> and the <code>AIO_Service_Demo</code> permission set</li>
+        <li>About 3,500 cases and 26,000 service rows, 9 data streams and 9 mappings onto the standard DMOs</li>
+        <li>The org's Case-triggered flows are paused only while the cases load, then restored to their exact versions (in SDO orgs they reassign owners, clear Escalated and start live routing on new cases)</li>
+    </ul>
+    <div class="wizard-actions" style="flex-wrap:wrap; gap:8px">
+        <button class="btn btn-primary act" onclick="run('apply')">Load into the org</button>
+        <span class="form-hint">About 15 minutes. If it stops, fix the cause and press it again: finished steps are skipped.</span>
+    </div>
+</div>
+
+<!-- 4. Check -->
+<div class="card story-section" style="padding:16px; margin-bottom:16px">
+    <h3><span class="step-num">4</span> Check</h3>
+    <p class="form-hint" style="margin-top:0">The data streams sync in the background (5–15 minutes after loading). Verify then checks the rows in every data model object, the live semantic model's monthly metrics and the dashboards' widgets. If a count is short, refresh the streams and verify again.</p>
+    <div class="wizard-actions" style="flex-wrap:wrap; gap:8px">
+        <button class="btn btn-secondary act" onclick="run('verify')">Verify</button>
+        <button class="btn btn-ghost btn-sm act" onclick="run('refresh')">Refresh the streams</button>
+    </div>
+    <p class="form-hint" id="sc-ri-note" style="display:none">With a Rev Intel demo, its Account 360 shows the new cases after a CRM Analytics refresh (Update Rev Intel → Refresh).</p>
+</div>
+
+<pre id="sc-log" class="progress-log hidden" style="max-height:420px; overflow:auto; margin-bottom:16px; font-size:12px; white-space:pre-wrap"></pre>
+
+<!-- Manage -->
+<div class="card story-section" style="padding:16px">
+    <h3>Manage</h3>
+    <div class="wizard-actions" style="flex-wrap:wrap; gap:8px">
+        <button class="btn btn-ghost btn-sm act" onclick="run('reset')">Delete this demo's data</button>
+        <button class="btn btn-ghost btn-sm act" onclick="run('remove')">Remove everything</button>
+        <button class="btn btn-ghost btn-sm act hidden" id="sc-restore" onclick="run('flows-restore')">Restore paused Case flows</button>
+    </div>
+    <p class="form-hint">Delete removes only the records tagged with this demo (its cases and service rows) and keeps the setup. Remove also deletes the mappings, streams and custom objects (the objects stay if another service demo still uses them). Restore puts back Case flows that a stopped load left paused.</p>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const CONFIRM = {
+    apply: d => `Load the ${d} service story into the org?\n\nDeploys 9 custom objects, a Case field and a permission set, inserts about 3,500 cases and 26,000 service rows, and creates 9 data streams and mappings. The org's Case flows are paused while the cases load and restored afterwards.`,
+    refresh: d => `Run the ${d} data streams again?`,
+    reset: d => `Delete the ${d} demo's cases and service rows from the org?\n\nOnly records tagged with this demo are deleted. This can't be undone.`,
+    remove: d => `Remove the ${d} demo completely?\n\nDeletes its data, then the mappings, data streams and custom objects. This can't be undone.`,
+    'flows-restore': d => `Restore the Case flows the ${d} load paused?`,
+};
+let demos = [], job = null;
+
+function current() { return demos.find(x => x.slug === $('sc-slug').value.trim()); }
+
+function fill(d) {
+    const c = (d && d.config) || {};
+    $('sc-slug').value = d ? d.slug : '';
+    $('sc-org').value = c.org_alias || $('sc-org').value;
+    $('sc-revintel').value = c.revintel_demo || '';
+    $('sc-customer').value = c.customer || '';
+    $('sc-products').value = (c.products || []).join(', ');
+    showState(d);
+}
+
+function showState(d) {
+    if (!d) { $('sc-state').textContent = 'New demo: save it, then Plan.'; $('sc-restore').classList.add('hidden'); return; }
+    const steps = d.done.length ? `Loaded steps: ${d.done.join(', ')}` + (d.build_date ? ` (built ${d.build_date})` : '') : 'Saved, not loaded yet.';
+    $('sc-state').innerHTML = steps + (d.paused_flows.length ? ` <span style="color:var(--orange)">⚠ Case flows still paused: ${d.paused_flows.join(', ')}</span>` : '');
+    $('sc-restore').classList.toggle('hidden', !d.paused_flows.length);
+    $('sc-ri-note').style.display = (d.config || {}).revintel_demo ? '' : 'none';
+}
+
+async function load(keep) {
+    const [r, o] = await Promise.all([fetch('/api/service-config/demos').then(x => x.json()), fetch('/api/rev-intel/orgs').then(x => x.json())]);
+    demos = r.demos || [];
+    $('sc-org').innerHTML = '<option value="">— pick an org —</option>' + (o.orgs || []).map(x => `<option value="${x.alias}">${x.alias} — ${x.username}</option>`).join('');
+    $('sc-revintel').innerHTML = '<option value="">— none: use any accounts in the org —</option>' + (r.revintel_demos || []).map(s => `<option value="${s}">${s}</option>`).join('');
+    const want = keep || new URLSearchParams(location.search).get('slug') || localStorage.getItem('sc-demo') || (demos[0] || {}).slug || '';
+    $('sc-demo').innerHTML = '<option value="">— new demo —</option>' + demos.map(x => `<option value="${x.slug}" ${x.slug === want ? 'selected' : ''}>${x.slug}${x.config.customer ? ' — ' + x.config.customer : ''}${x.running ? ' · running' : x.done.includes('mappings') ? ' · loaded' : ''}</option>`).join('');
+    const d = demos.find(x => x.slug === want);
+    fill(d);
+    if (d && d.running && !job) attach(d.running, true);
+}
+
+function onDemo() {
+    const d = demos.find(x => x.slug === $('sc-demo').value);
+    if (d) localStorage.setItem('sc-demo', d.slug);
+    fill(d);
+}
+
+async function save(quiet) {
+    const body = { slug: $('sc-slug').value.trim(), org_alias: $('sc-org').value, revintel_demo: $('sc-revintel').value,
+                   customer: $('sc-customer').value.trim(), products: $('sc-products').value };
+    if (!body.slug || !body.org_alias) { alert('Demo folder and org are required.'); return false; }
+    const r = await (await fetch('/api/service-config/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    if (!r.ok) { alert(r.error); return false; }
+    localStorage.setItem('sc-demo', body.slug);
+    if (!quiet) await load(body.slug);
+    return true;
+}
+
+function setBusy(b) { document.querySelectorAll('.act').forEach(x => x.disabled = b); $('sc-demo').disabled = b; }
+
+async function run(action) {
+    const slug = $('sc-slug').value.trim();
+    if (!slug) { alert('Pick or create a demo first.'); return; }
+    if (!current() || action === 'plan' || action === 'apply') { if (!(await save(true))) return; }
+    if (CONFIRM[action] && !confirm(CONFIRM[action](slug))) return;
+    const r = await (await fetch('/api/service-config/run', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug, action, confirmed: !!CONFIRM[action] }) })).json();
+    if (!r.ok) { alert(r.error); return; }
+    attach(r.job_id, r.already_running);
+}
+
+function attach(id, resumed) {
+    job = { id, next: 0 };
+    const log = $('sc-log'); log.classList.remove('hidden'); log.textContent = resumed ? '(reconnected to the running job)\n' : '';
+    setBusy(true);
+    poll();
+}
+
+async function poll() {
+    if (!job) return;
+    let r;
+    try { r = await (await fetch(`/api/service-config/job/${job.id}?since=${job.next}`)).json(); }
+    catch (e) { setTimeout(poll, 4000); return; }
+    const log = $('sc-log');
+    if (!r.ok) { log.textContent += r.error + '\n'; job = null; setBusy(false); load(); return; }
+    for (const line of r.lines) log.textContent += line + '\n';
+    job.next = r.next; log.scrollTop = log.scrollHeight;
+    if (r.state === 'running') { setTimeout(poll, 2000); return; }
+    log.textContent += r.state === 'done' ? `\n✓ ${r.action} finished\n` : `\n✕ ${r.action} stopped — see the log above. Fix the cause and run it again.\n`;
+    log.scrollTop = log.scrollHeight;
+    job = null; setBusy(false);
+    await load(r.slug);
+}
+
+load();
+</script>
+{% endblock %}

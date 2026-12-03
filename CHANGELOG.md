@@ -4,6 +4,18 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — Service Insights in the Web UI: Deploy and Configure (Advanced) (v2.41.0)
+
+### Added
+- **Deploy Service Insights page** (`/deploy-service-insights`, sidebar → Skills and a homepage card): pick a connection, Check org, Deploy with the 7-phase tracker and log, the finish-in-the-UI items, Remove. Same flow as Deploy Sales Insights; a reload during a deploy reconnects to the job
+- **Configure Service Insights page (Advanced)** (`/configure-service-insights`): create or pick a demo (org through the Salesforce CLI, optionally a Rev Intel demo whose accounts the cases go on, customer and products), Plan (read-only dry run with the story check and preflight), Load, Verify, Refresh, and Delete / Remove / Restore paused Case flows. Writes ask for confirmation first
+
+### Changed
+- Deploy Sales Insights and Deploy Service Insights share one template (`insights_deploy.html`, per-product text in `app.py` `INSIGHTS`) and the `/api/<kind>-insights/profiles|run|job` routes. The Sales page's URL, behaviour and saved connection are unchanged
+- The Ask Claude assistant knows both new pages
+
+---
+
 ## 2026-12-03 — Deploy Service Insights to any org, and seed real service history (v2.40.0)
 
 ### Added
