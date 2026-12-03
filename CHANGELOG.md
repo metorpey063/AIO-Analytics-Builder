@@ -46,6 +46,19 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — Einstein Discovery: one dataset, the Opportunity fields, and the Inspector fix (v2.33.0)
+
+### Added
+- **`revintel ed-fields [--apply]`** creates the Opportunity fields an Einstein Discovery win-likelihood model needs and its record-page panel reads: Compete_Team_Engaged__c, Quote_Status__c, Decision_Maker_Met__c, Timeline_Confirmed__c, Account_Wins_Past_Year__c, Activities_Last_30_Days__c and Days_Since_Last_Activity__c (a formula), plus four values on the Competitor picklist (Dopple Ganger Inc., PoleVision Analytics, GridSight Systems, Keystone Asset Software). A new field has no field-level security for anyone, so access goes through the `AIO_Demo_Field_Access` permission set, assigned to the running user and the walkthrough's rep and leader. Web UI: **Preview / Create Opportunity fields**.
+- **`revintel inspector-fix [--apply]`** fixes the EAM Inspector's "Days Since Last Activity", which read "–" on every account. The packaged `Account_Inspector` component's `Activity_Details_1` step left its days-since column unnamed, so Analytics named it `C` while the number widget asked for `DaysSinceLastActivity` (found by capturing the panel's live query response). The fix names the column and averages it (the value repeats on each of an account's activities, so a sum would read 504 days). The original is saved to `out/backups/` first.
+- **`ed-dataset --load`** (Web UI: **Load into CRM Analytics**) creates the CRM Analytics dataset `Opportunity_Win_Training` in AIO's own app. It is one flat table, so no recipe join is needed for the Einstein Discovery story.
+
+### Changed
+- The loader no longer creates a to-score dataset; a deployed model scores the org's own open deals from the Opportunity fields. `--load` removes the one an earlier version created (`ed-dataset --retire` does only that).
+- The `/update-rev-intel` skill (steps 10 and 11), CLAUDE.md (structure and Known Pitfalls: the Inspector's unnamed column, and the Tooling API rejecting the nulls its own GET returns) and the pre-approved commands carry all of it.
+
+---
+
 ## 2026-12-03 — The featured deal survives a rebuild: touches, Opportunity 360 and cases in the Web UI and the skill (v2.32.0)
 
 ### Added

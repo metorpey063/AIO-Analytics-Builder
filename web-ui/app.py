@@ -1484,13 +1484,14 @@ def build_start():
 REVINTEL_SAFE = {"inspect": [], "plan": [], "refresh-plan": ["refresh", "--plan"], "draft": ["draft"],
                  "roll-plan": ["roll"], "add-plan": ["add"], "account360-plan": ["account360", "--plan"],
                  "opty360-plan": ["opty360", "--plan"], "touches-plan": ["touches"], "cases-plan": ["cases"],
-                 "ed-dataset": ["ed-dataset"]}   # ed-dataset writes only local files
+                 "ed-dataset": ["ed-dataset"], "ed-fields-plan": ["ed-fields"]}   # ed-dataset writes only local files
 REVINTEL_BUILD_ALL = [["team", "people"], ["apply"], ["team", "reassign"], ["team", "quotas"], ["touches", "--apply"], ["refresh"]]
 REVINTEL_MOVE_ALL = [["roll", "--apply"], ["add", "--apply"], ["touches", "--apply"], ["refresh"]]
 REVINTEL_WRITES = {"team-people": ["team", "people"], "apply": ["apply"], "team-reassign": ["team", "reassign"],
                    "team-quotas": ["team", "quotas"], "refresh": ["refresh"], "roll": ["roll", "--apply"], "add": ["add", "--apply"],
                    "account360": ["account360"], "opty360": ["opty360"], "touches": ["touches", "--apply"],
-                   "cases": ["cases", "--apply"]}
+                   "cases": ["cases", "--apply"], "ed-dataset-load": ["ed-dataset", "--load"],
+                   "ed-fields": ["ed-fields", "--apply"]}
 
 
 def _revintel_dir(slug):

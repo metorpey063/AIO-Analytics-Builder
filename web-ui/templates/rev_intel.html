@@ -240,9 +240,12 @@
     </div>
     <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border, #444)">
         <strong>Einstein Discovery data</strong>
-        <p class="form-hint">Writes a training file of closed opportunities (Is Won is the outcome), the org's open opportunities to score, and a data dictionary to <code>out/ed/</code> in the demo folder, for a win-likelihood model. The outcome follows a known pattern (competitor and compete-team engagement, quote status, decision-maker meeting, account win history), checked with a held-out AUC. It reads the org but writes nothing to it.</p>
+        <p class="form-hint">Writes a training file of closed opportunities (Is Won is the outcome), the org's open opportunities to score, and a data dictionary to <code>out/ed/</code> in the demo folder, for a win-likelihood model. The outcome follows a known pattern (competitor and compete-team engagement, quote status, decision-maker meeting, account win history), checked with a held-out AUC. Generating reads the org and writes nothing to it. <b>Load into CRM Analytics</b> then creates the dataset <code>Opportunity_Win_Training</code> in AIO's own app (AIO Account Insights): one flat table, so build the story on it directly with outcome <code>Is_Won</code>. It doesn't touch the datasets Revenue Insights reads. A deployed model scores the org's own open deals, so it needs the fields on the Opportunity: <b>Create Opportunity fields</b> adds them.</p>
         <div class="wizard-actions" style="flex-wrap:wrap; gap:8px; margin:6px 0 10px">
             <button class="btn btn-secondary btn-sm" onclick="runStep('ed-dataset')">Generate Einstein Discovery data</button>
+            <button class="btn btn-secondary btn-sm" onclick="runStep('ed-dataset-load', true)" title="Creates one dataset in the AIO Account Insights app">Load into CRM Analytics</button>
+            <button class="btn btn-secondary btn-sm" onclick="runStep('ed-fields-plan')" title="Shows the Opportunity fields the model needs; writes nothing">Preview Opportunity fields</button>
+            <button class="btn btn-secondary btn-sm" onclick="runStep('ed-fields', true)">Create Opportunity fields</button>
         </div>
     </div>
     <div id="ri-eam" class="hidden" style="margin-top:12px"></div>
@@ -346,6 +349,10 @@ function runStep(action, writes = false, extra = {}) {
         ? `Deploy ${action === 'opty360' ? 'Opportunity 360' : 'Account 360'} creates or updates one CRM Analytics dashboard in the org ${$('ri-org').value} (in AIO's own app; no data changes). Continue?`
         : action === 'touches'
             ? `Applies the featured deal's touches in the org ${$('ri-org').value}: one overdue task, a cleared Next Step on one deal, and support cases if there are none. Continue?`
+            : action === 'ed-dataset-load'
+                ? `Creates the CRM Analytics dataset Opportunity_Win_Training in the AIO Account Insights app of ${$('ri-org').value}. Continue?`
+            : action === 'ed-fields'
+                ? `Creates 7 custom fields on Opportunity in the org ${$('ri-org').value} (and adds four values to the Competitor picklist), with access through the AIO Demo Field Access permission set. Continue?`
             : action === 'cases'
                 ? `Adds about 200 support cases to the demo's accounts in the org ${$('ri-org').value} (nothing happens if they already exist). Continue?`
                 : `${what} writes to the org ${$('ri-org').value}. Backups are written first. Continue?`;

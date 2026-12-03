@@ -2,11 +2,12 @@
 
     python3 -m revintel <demo> ed-dataset [--rows 3500] [--seed 11]   # write the CSVs + data dictionary, print the signal check
     python3 -m revintel <demo> ed-dataset --check                      # only re-check the signal in an existing training file
+    python3 -m revintel <demo> ed-dataset --load                       # load both files into CRM Analytics as datasets (writes to the org)
 
 Writes to <demo>/out/ed/:
   opportunity_win_training.csv   closed opportunities (IsWon is the outcome) for Einstein Discovery to learn from
   opportunity_win_to_score.csv   the demo org's open opportunities, same columns, IsWon empty (Demo_External_ID__c and
-                                 Opportunity Id let the predictions be matched back to the records)
+                                 Opportunity Id match them to the records): the values to write onto those deals
   data_dictionary.md             every column: the Opportunity field it maps to (or the new field to create), and
                                  which columns must be left out of the model because they would leak the outcome
 
@@ -16,9 +17,16 @@ expired quote, no decision-maker meeting and an unconfirmed timeline pull the li
 team, a confirmed timeline, a decision-maker meeting and strong win history at the account push it up. Account
 wins in the past year is computed from the generated history in close-date order, so it is real, not drawn.
 `check` fits a logistic regression to the file and prints the AUC and the strongest predictors.
+
+`--load` puts the training file in CRM Analytics, in AIO's own app (AIO Account Insights), as the dataset
+`Opportunity_Win_Training`, ready for an Einstein Discovery story (outcome `Is_Won`, maximize; leave out the columns the data
+dictionary marks). It is one flat table, so no recipe join is needed. A new dataset in its own app: nothing the Revenue
+Intelligence apps read is touched. Loading again overwrites it. The open deals aren't loaded: a deployed model scores the
+org's own Opportunity records, so what it needs is the fields on the Opportunity (`ed-fields`).
 """
 
 import csv
+import json
 import math
 import os
 import random
@@ -364,12 +372,13 @@ def write(rows=3500, seed=11):
             w.writerows(data)
     md = ["# Opportunity win-likelihood dataset (Einstein Discovery)\n",
           f"Generated {date.today()} by `python3 -m revintel <demo> ed-dataset`. {len(train)} closed opportunities "
-          f"(training) and {len(score)} open opportunities from the demo org (to score).\n",
+          f"(training) and {len(score)} open opportunities from the demo org (their values, to write onto the records).\n",
           "## How to use\n",
           "1. Upload `opportunity_win_training.csv` as a dataset in CRM Analytics. Skip the columns marked *leave out* (below).",
           "2. New story: outcome **Is Won** (maximize). Use the most recent quarter of close dates as the test set if asked how to split.",
-          "3. Deploy the model. Score the open opportunities from `opportunity_win_to_score.csv`, or connect it to the Opportunity "
-          "record once the NEW fields exist and are filled.\n",
+          "3. Deploy the model. It scores the org's own open opportunities from the fields on the Opportunity record, so the NEW "
+          "fields below have to exist (`ed-fields` creates them) and hold values on the open deals; `opportunity_win_to_score.csv` "
+          "has values consistent with the story for those deals.\n",
           "## The story the data tells\n",
           "- A named competitor lowers the odds; **Dopple Ganger Inc.** hurts most, and most of all when the **deal compete team "
           "is not engaged**. With the team engaged the gap closes.",
@@ -390,7 +399,92 @@ def write(rows=3500, seed=11):
     check(train)
 
 
-def run(rows=3500, seed=11, only_check=False):
+# ---- CRM Analytics datasets -------------------------------------------------------------------------------------
+
+DATASETS = {"opportunity_win_training.csv": ("Opportunity_Win_Training", "Opportunity Win Training (Einstein Discovery)")}
+RETIRED = ("Opportunity_Win_To_Score",)   # an earlier version also loaded the open deals; a deployed model scores the org's own records
+NUMERIC = {"Account Employees", "Amount", "Product Count", "Discount Percent", "Push Count", "Account Wins Past Year",
+           "Activities Last 30 Days", "Days Since Last Activity"}
+DATES = {"Created Date", "Close Date"}
+
+
+def _api_name(column):
+    return column.replace(" ", "_")
+
+
+def _metadata(name, label):
+    fields = []
+    for c in COLUMNS:
+        f = {"fullyQualifiedName": _api_name(c), "name": _api_name(c), "label": c, "isSystemField": False}
+        if c in NUMERIC:
+            f.update({"type": "Numeric", "precision": 18, "scale": 0, "defaultValue": "0"})
+        elif c in DATES:
+            f.update({"type": "Date", "format": "yyyy-MM-dd"})
+        else:
+            f["type"] = "Text"
+        fields.append(f)
+    return {"fileFormat": {"charsetName": "UTF-8", "fieldsDelimitedBy": ",", "linesTerminatedBy": "\n", "numberOfLinesToIgnore": 1},
+            "objects": [{"connector": "CSV", "fullyQualifiedName": name, "label": label, "name": name, "fields": fields}]}
+
+
+def retire():
+    """Remove datasets an earlier version of this loader created (only these, by name)."""
+    for name in RETIRED:
+        found = A.rest(f"/services/data/v62.0/wave/datasets?q={name}")
+        for d in (found.get("datasets", []) if isinstance(found, dict) else []):
+            if d.get("name") == name:
+                A.rest(f"/services/data/v62.0/wave/datasets/{d['id']}", "DELETE", {})
+                print(f"  removed the retired dataset {name}")
+
+
+def load_to_crma():
+    """Upload both CSVs as CRM Analytics datasets in AIO's own app (InsightsExternalData: job, parts, process, poll)."""
+    import base64
+    import time
+    from revintel import account360 as P
+    app_id = P._app_id()
+    app = A.rest(f"/services/data/v62.0/wave/folders/{app_id}")
+    container = app.get("name") or P.APP_LABEL.replace(" ", "_")
+    for fname, (name, label) in DATASETS.items():
+        path = os.path.join(ED_DIR, fname)
+        if not os.path.exists(path):
+            raise SystemExit(f"{fname} isn't there yet: run ed-dataset first.")
+        data = open(path, "rb").read()
+        job = A.rest("/services/data/v62.0/sobjects/InsightsExternalData", "POST", {
+            "EdgemartAlias": name, "EdgemartLabel": label, "EdgemartContainer": container, "Format": "Csv",
+            "Operation": "Overwrite", "Action": "None",
+            "MetadataJson": base64.b64encode(json.dumps(_metadata(name, label)).encode()).decode()})
+        if not isinstance(job, dict) or not job.get("id"):
+            raise SystemExit(f"Couldn't start the {name} upload: {json.dumps(job)[:400]}")
+        step = 8 * 1024 * 1024
+        for i in range(0, len(data), step):
+            part = A.rest("/services/data/v62.0/sobjects/InsightsExternalDataPart", "POST", {
+                "InsightsExternalDataId": job["id"], "PartNumber": i // step + 1,
+                "DataFile": base64.b64encode(data[i:i + step]).decode()})
+            if not isinstance(part, dict) or not part.get("id"):
+                raise SystemExit(f"Couldn't upload part {i // step + 1} of {name}: {json.dumps(part)[:400]}")
+        A.rest(f"/services/data/v62.0/sobjects/InsightsExternalData/{job['id']}", "PATCH", {"Action": "Process"})
+        for _ in range(60):
+            time.sleep(10)
+            st = A.rest(f"/services/data/v62.0/sobjects/InsightsExternalData/{job['id']}")
+            status = st.get("Status") if isinstance(st, dict) else None
+            if status in ("Completed", "CompletedWithWarnings"):
+                print(f"  {name}: {status} ({data.count(10) - 1} rows)")
+                break
+            if status == "Failed":
+                raise SystemExit(f"{name} failed: {st.get('StatusMessage')}")
+        else:
+            raise SystemExit(f"{name} is still processing after 10 minutes: check Data Manager → Monitor.")
+    retire()
+    print(f"The dataset is in the {container} app. In Analytics Studio: Create → Story, pick Opportunity Win Training, "
+          "outcome Is_Won (maximize), and leave out the columns the data dictionary marks.")
+
+
+def run(rows=3500, seed=11, only_check=False, load=False, retire_only=False):
+    if retire_only:
+        return retire()
+    if load:
+        return load_to_crma()
     if only_check:
         path = os.path.join(ED_DIR, "opportunity_win_training.csv")
         if not os.path.exists(path):
