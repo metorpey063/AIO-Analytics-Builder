@@ -4,6 +4,18 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — Service Insights: real service history in an org, and the package capture (v2.34.8)
+
+### Added
+- **`python3 -m serviceinsights seed demos/{slug} facts|plan|apply|refresh|verify|reset|remove|flows-restore`** loads a story into the org's real Service Insights (Cases, Omni-Channel, My Service Performance). Cases go into CRM (`Case.Demo_Case_ID__c = svc-{slug}-…`, on a Rev Intel demo's accounts when `revintel_demo` is set, otherwise any accounts). Agent Work, presence, case history, emails and CSAT surveys can't be created with history over the API, so they go through 9 `AIO_Svc_*__c` custom objects, SalesforceDotCom streams and mappings onto the standard DMOs, the SDO Agentforce Observability QBrix pattern. `plan` is a read-only dry run: it generates the data, checks the story with `signal_verifier` (redrawing a miss) and runs a preflight (storage, Case triggers and flows, Set Audit Fields). `apply` pauses the org's Case-triggered flows only while the cases load and restores their exact versions. `reset` and `remove` delete only one demo's rows. First load: Osmose on the Tableau Next & Slack org (`demos/osmose_service/service_config.json`), with 3,532 cases and 26k service rows; Average CSAT 4.55 → 4.17 over Jul–Nov, with Chat × Complex functionality the deepest drill and Phone the counter-trend
+- **`python3 -m serviceinsights capture --from <dir>`** (and `mappings`) turns the 3 Service Insights dashboards into a portable package (46 vizzes, 94 calcs, 29 metrics, 19 joins) with a data contract keyed by DMO that names each field's CRM source. This is groundwork for a CSV-backed deploy like Sales Insights
+
+### Changed
+- `salesinsights/capture.py`: the join hub and logical-view bridges are parameters (the Sales package is unchanged)
+- CLAUDE.md Known Pitfalls: the DMO mapping API, CRM streams taking only `Id` as primary key, SDO Case flows rewriting inserted cases, queues that can't own Cases, PermissionSet element order, finding a bulk job's failed rows
+
+---
+
 ## 2026-12-03 — Long "Describe it" names no longer break the data stream (v2.34.7)
 
 ### Fixed
