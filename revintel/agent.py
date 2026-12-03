@@ -43,24 +43,25 @@ def _names():
 
 def questions(n):
     """(title, question, expected names: each entry is a string or a tuple of alternatives)."""
-    q = [
-        ("Opening — pipeline", "What is our total open pipeline?", []),
-        ("Opening — bookings", "How much have we closed won so far this year?", []),
-        ("Where — team", "Which team has had the most renewal churn since January 2025?",
-         [(n["culprit"], n["culprit_segment"])]),
-        ("Why — product", f"Which products did {n['culprit']}'s customers drop at renewal, and how much churn did that cost?",
+    rep, lead = n["culprit"], n["leader"]
+    q = [   # the talk track's order: the rep's day (rep), then the leader before the forecast call (lead)
+        (f"{rep} — Leading signal", "Which of my open renewals have no next step?", [n["account"]]),
+        (f"{rep} — The deal", f"What are the amount, stage, close date, competitor and last activity date of my open "
+                               f"{n['account']} renewal?", [n["account"]]),
+        (f"{rep} — Service risk", f"How many escalated cases does {n['account']} have?", []),
+        (f"{rep} — Against peers", f"How does {n['account']} compare with similar accounts on products purchased and engagement?",
+         [n["account"]]),
+        (f"{rep} — Whitespace", f"Which of our products has {n['account']} not bought yet, and which do similar accounts buy most?", []),
+        (f"{rep} — Under-penetrated", "Which of my accounts are most under-penetrated compared with their peers?", []),
+        (f"{lead} — Pipeline", "What is my team's total open pipeline?", []),
+        (f"{lead} — Bookings", "How much has my team closed won so far this year?", []),
+        (f"{lead} — Where churn is worst", "Which of my teams has had the most renewal churn since January 2025?",
+         [(rep, n["culprit_segment"])]),
+        (f"{lead} — Why", f"Which products did {rep}'s customers drop at renewal, and how much churn did that cost?",
          [(n["churn_product"], n["churn_family"])]),
-        ("Leading signal", f"Which of {n['culprit']}'s open renewals have no next step?", [n["account"]]),
-        ("Featured deal", f"What are the amount, stage, close date, competitor and last activity date of the {n['opp']} opportunity?",
-         [n["account"]]),
-        ("Service risk", f"How many escalated cases does {n['account']} have?", []),
-        ("Account intelligence", f"How does {n['account']} compare with similar accounts on products purchased and engagement?",
-         [n["account"]]),
-        ("Whitespace", f"Which of our products has {n['account']} not bought yet, and which do similar accounts buy most?", []),
-        ("Under-penetrated", f"Which of {n['culprit']}'s accounts are most under-penetrated compared with their peers?", []),
-        ("Counter-trend", "Which rep has the highest quota attainment this year?", [n["counter"]]),
-        ("Forecast", f"What are the commit and best case forecasts for {n['leader']}'s team this quarter?", []),
-        ("Win rate", "Which rep has the lowest win rate this year?", []),
+        (f"{lead} — Counter-trend", "Which rep on my team has the highest quota attainment this year?", [n["counter"]]),
+        (f"{lead} — Forecast", "What are my team's commit and best case forecasts this quarter?", []),
+        (f"{lead} — Win rate", "Which rep on my team has the lowest win rate this year?", []),
     ]
     # A name the demo doesn't have (no featured deal yet) is dropped from the check, not the question
     return [(t, ask, [e for e in exp if e and (not isinstance(e, tuple) or all(e))]) for t, ask, exp in q]
@@ -146,3 +147,46 @@ def run(sdm=None, profile=None, only=None, list_only=False):
                "results": results}, open(out, "w"), indent=2)
     tally = {v: sum(r["verdict"] == v for r in results) for v in ("pass", "miss", "error")}
     print(f"\n{tally['pass']} pass, {tally['miss']} miss, {tally['error']} error. Saved {out}")
+
+
+def _md(text, esc):
+    """Concierge's markdown answer -> walkthrough HTML (bold, bullet lists, line breaks)."""
+    import re
+    out, items = [], []
+    for line in text.splitlines():
+        s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", esc(line.strip()))
+        if re.match(r"^(-|\d+\.)\s", line.strip()):
+            items.append(re.sub(r"^(-|\d+\.)\s+", "", s))
+            continue
+        if items:
+            out.append("<ul>" + "".join(f"<li>{i}</li>" for i in items) + "</ul>"); items = []
+        if s:
+            out.append(f"<p>{s}</p>")
+    if items:
+        out.append("<ul>" + "".join(f"<li>{i}</li>" for i in items) + "</ul>")
+    return "".join(out)
+
+
+def walkthrough_section(esc):
+    """The Concierge prompts section of the demo walkthrough: the questions with the answers `agent` captured.
+    Empty when the model hasn't been built and asked yet."""
+    cp_path = os.path.join(DEMO_DIR, "out", "agent_model.json")
+    cp = json.load(open(cp_path)) if os.path.exists(cp_path) else {}
+    sdm = (cp.get("sdm") or {}).get("apiName")
+    res_path = os.path.join(DEMO_DIR, "out", f"agent_{sdm}.json") if sdm else ""
+    if not sdm or not os.path.exists(res_path):
+        return []
+    res = json.load(open(res_path))
+    ws = (cp.get("workspace") or {}).get("label")
+    h = ["<h1>Tableau Next Concierge prompts</h1>",
+         f"<p>The same story, asked in plain words of the <b>{esc(cp['sdm'].get('label', sdm))}</b> semantic model"
+         + (f" (workspace <b>{esc(ws)}</b>)" if ws else "") +
+         ": open it in Tableau Next and ask Concierge. Each step below shows the question to ask followed by the expected "
+         f"Concierge response, captured on {esc(res.get('ran', ''))}. The model is refreshed by every <code>roll --apply</code>, "
+         "so the numbers move with the demo; ask again after a roll to check them.</p>"]
+    for r in res.get("results", []):
+        flag = "" if r["verdict"] == "pass" else (
+            f"<p><i>Check before the demo: this answer {'failed' if r['verdict'] == 'error' else 'missed ' + esc(', '.join(r['missing']))}.</i></p>")
+        h.append(f"<h2>{esc(r['title'])}</h2><p><b>Ask:</b> “{esc(r['question'])}”</p>"
+                 f"<p><b>Expected response:</b></p>{_md(r['answer'] or r.get('error') or '', esc)}{flag}")
+    return h

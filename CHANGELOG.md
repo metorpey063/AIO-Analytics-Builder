@@ -4,6 +4,25 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — Rev Intel agentic demo: one shared Revenue Intelligence model per org, refreshed by every roll, prompts in the walkthrough (v2.39.0)
+
+### Changed
+- **One Revenue Intelligence model per org, not one per customer.** `revintel agent-model --apply` now:
+  - loads the demo into the org's **Revenue Intelligence** model, kept in its own workspace of the same name, on seven `aio_ri_*` streams
+  - deletes the rows that aren't the current demo's, so the model is always the customer being demoed
+  - pushes this demo's business preferences
+  - looks up the model, workspace and streams in the org by name, so another demo or SE reuses them; a model on older columns is rebuilt under the same label
+  - enables the model for agents (`agentEnabled`)
+- **`roll --apply` and `refresh` reload the model and re-ask the questions** when the demo has one. The model's CRM tables change with a roll, and EAM's with a refresh.
+- **The questions are asked as the people in the demo.** Ely East (rep) asks first: no next step, the deal, cases, peers, whitespace, under-penetrated accounts. Then Elliot Executive (leader): pipeline, bookings, where churn is worst, why, counter-trend, forecast, win rate. A business preference maps "my deals" to the rep and "my team" to the leader's team.
+
+### Added
+- **Walkthrough section "Tableau Next Concierge prompts"** (Ask / Expected response) with the answers `agent` captured; anything that missed is flagged to check before the demo.
+- CLAUDE.md Known Pitfalls: error 11002 "not currently indexed" from an Agentforce Studio analytics agent means the org needs Data Cloud Setup → Feature Manager → **Data Q&A Indexing and Semantic Enrichments** enabled; giving users access to a new agent.
+
+---
+
+
 ## 2026-12-04 — Customer Q&A in the Web UI (v2.38.0)
 
 ### Added

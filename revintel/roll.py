@@ -416,6 +416,8 @@ def run(apply=False, refresh=False, on=None, force=False, close=None, close_only
     except BaseException as ex:
         print(f"(model input counts skipped: {str(ex)[:160]})")
     print("Rolled. CRM Analytics only sees this after Data Sync + the recipes: run `refresh` (about 45–60 minutes).")
+    from revintel import agent_model
     if refresh:
         import crma_refresh
         crma_refresh.refresh(C.ORG_ALIAS, C.REFRESH_APPS)
+    agent_model.refresh_after("the refresh" if refresh else "the roll")   # Tableau Next Concierge model, if built

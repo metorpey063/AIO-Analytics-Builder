@@ -1,22 +1,28 @@
-"""A Tableau Next semantic model of the demo team's Revenue Intelligence data, for Concierge (the agentic demo).
+"""A Tableau Next semantic model of the Rev Intel demo team's data, for Concierge (the agentic demo).
 
     python3 -m revintel <demo> agent-model            # dry run: extract the tables, show row counts + the featured account
-    python3 -m revintel <demo> agent-model --apply    # load them into Data Cloud and build (or refresh) the model
-    python3 -m revintel <demo> agent-model --reset    # delete the model and the streams this created
+    python3 -m revintel <demo> agent-model --apply    # load them into the org's model (create it the first time)
+    python3 -m revintel <demo> agent-model --reset    # delete the org's model and its streams (every demo shares them)
+
+One model per org, not per customer: "Revenue Intelligence", in a workspace of the same name, on seven Ingest API
+streams named aio_ri_{table}_{hash}. Each --apply loads the current demo's data and deletes the rows that aren't
+this demo's, and pushes this demo's business preferences, so the model is always the demo being given. Anything a demo
+needs is found in the org by name, so another demo (or another SE) reuses it. A model on older columns is deleted
+and rebuilt under the same label.
 
 Why its own tables: the org's Sales Insights model reads every team in the org (other demos' reps topped "lowest win
 rate"), Data Cloud stores a blank Next Step as '' so "no next step" finds nothing, the CRM stream has none of the
 win-likelihood fields, and EAM's peer comparisons and whitespace exist only in the AD_Accounts dataset. So this reads
-the demo's own deals (Demo_External_ID__c LIKE '{EXT_PREFIX}%') from CRM and EAM's signals from AD_Accounts,
-denormalizes every dimension a question filters by onto each row, and loads seven tables (one Ingest API stream each).
-It is a copy: run it again after `roll --apply` / `refresh` to bring the model up to date (upsert by record Id).
-Checkpoint `out/agent_model.json` lists what `--reset` may delete.
+the demo's own deals (Demo_External_ID__c LIKE '{EXT_PREFIX}%') from CRM and EAM's signals from AD_Accounts, and
+denormalizes every dimension a question filters by onto each row. It is a copy: `roll --apply` and `refresh` reload it
+(and re-ask the questions) when the demo has one. Checkpoint `out/agent_model.json` caches what was found or created.
 """
 
 import csv
 import hashlib
 import json
 import os
+import re
 from collections import Counter, defaultdict
 from datetime import date
 
@@ -24,6 +30,8 @@ from revintel.config import C, DEMO_DIR
 from revintel import apply as A
 
 OUT = os.path.join(DEMO_DIR, "out", "agent_model")
+PREFIX = "aio_ri"                  # connector schema names: one set of tables per org, shared by every Rev Intel demo
+LABEL = "Revenue Intelligence"     # the model and its workspace: not customer-specific, reloaded for whichever demo runs
 CP = os.path.join(DEMO_DIR, "out", "agent_model.json")
 TODAY = date.today()
 
@@ -390,22 +398,49 @@ def _sig(cols):
     return hashlib.sha1(json.dumps(cols).encode()).hexdigest()[:6]
 
 
+def _pages(org, path, key):
+    """Every item of a paged Data Cloud / semantic list (follows nextPageUrl)."""
+    out, url = [], path
+    for _ in range(100):
+        r = org.req("GET", url)
+        if not r.ok:
+            break
+        j = r.json()
+        out += j.get(key, [])
+        nxt = j.get("nextPageUrl")
+        if not nxt or not j.get(key):
+            break
+        url = nxt.split("/services/data/", 1)[-1]
+    return out
+
+
 def _streams(org, cp, cols_of):
+    """One stream per table, shared by every demo in the org: the schema name is fixed by the columns
+    (aio_ri_{table}_{hash}), so a demo finds the stream another demo (or another SE) created and loads into it."""
     import time
     cid, cuuid = org.sf["connector_sf_id"], org.sf["connector_uuid_name"]
     existing = {s["name"] for s in org.req("GET", f"v62.0/ssot/connections/{cid}/schema").json().get("schemas", [])}
-    base = os.path.basename(DEMO_DIR.rstrip("/"))
+    in_org = None
     for t, cols in cols_of.items():
         sig = _sig(cols)
+        name = _schema_names(cols_of)[t]
         have = cp["streams"].get(t)
-        if have and have["sig"] == sig:
+        if have and have["schema"] == name:
             continue
         if have:   # columns changed: a schema can't be edited, so the table gets a new stream (the model was dropped first)
             r = org.req("DELETE", f"v62.0/ssot/data-streams/{have['stream']}?shouldDeleteDataLakeObject=true")
             print(f"  {t} columns changed: deleted stream {have['stream']} ({r.status_code})")
             cp["streams"].pop(t)
             _save(cp)
-        name = f"{base}_{t}_{sig}"
+        if in_org is None:
+            in_org = _pages(org, "v62.0/ssot/data-streams?limit=200", "dataStreams")
+        pat = re.compile(rf"_{re.escape(name)}_[0-9A-F]{{8}}$")   # streams are named {connector}_{schema}_{HASH8}
+        found = next((d for d in in_org if pat.search(d.get("name", ""))), None)
+        if found:
+            cp["streams"][t] = {"schema": name, "stream": found["name"], "dlo": found["dataLakeObjectInfo"]["name"], "sig": sig}
+            _save(cp)
+            print(f"  stream {found['name']} (already in the org)")
+            continue
         if name not in existing:   # same columns = same schema name, so a retry reuses it (schemas can't be edited)
             body = {"schemas": [{"name": name, "label": name, "schemaType": "IngestApi",
                                  "fields": [{"name": c, "label": c, "dataType": dt} for c, dt in cols]}]}
@@ -434,6 +469,15 @@ def _streams(org, cp, cols_of):
             time.sleep(10)
         else:
             raise SystemExit(f"{s['stream']} never reached ACTIVE")
+
+
+def _stale_ids(org, dlo, keep):
+    """Record_Ids in the table that the current demo didn't load (another customer's rows, or records since deleted)."""
+    r = org.req("POST", "v64.0/ssot/query-sql", {"sql": f'SELECT "Record_Id__c" FROM "{dlo}" LIMIT 500000'})
+    if not r.ok:
+        print(f"  couldn't read {dlo} to clear old rows: {r.status_code} {r.text[:200]}")
+        return []
+    return [row[0] for row in r.json().get("data", []) if row and row[0] not in keep]
 
 
 def _ingest(org, cp, paths):
@@ -475,6 +519,23 @@ def _ingest(org, cp, paths):
         time.sleep(15)
     if pending:
         print(f"  still loading after 30 min: {', '.join(pending)} (the model is built; answers fill in as rows land)")
+        return
+    # One model per org: delete what isn't this demo's (the previous customer's rows), so answers are about this team only
+    for t, path in paths.items():
+        keep = {row["Record_Id"] for row in csv.DictReader(open(path))}
+        stale = _stale_ids(org, cp["streams"][t]["dlo"], keep)
+        if not stale:
+            continue
+        r = requests.post(f"https://{ddom}/api/v1/ingest/jobs", headers=dch,
+                          json={"object": cp["streams"][t]["schema"], "sourceName": org.sf["ingestion_connector_name"],
+                                "operation": "delete"})
+        if not r.ok:
+            print(f"  {t}: couldn't clear {len(stale)} old rows ({r.status_code} {r.text[:200]})"); continue
+        jid = r.json()["id"]
+        requests.put(f"https://{ddom}/api/v1/ingest/jobs/{jid}/batches", headers={"Authorization": f"Bearer {dtok}",
+                     "Content-Type": "text/csv"}, data=("Record_Id\n" + "\n".join(stale) + "\n").encode())
+        requests.patch(f"https://{ddom}/api/v1/ingest/jobs/{jid}", headers=dch, json={"state": "UploadComplete"})
+        print(f"  {t}: clearing {len(stale)} rows that aren't this demo's")
 
 
 # ---- the semantic model ----------------------------------------------------------------------------------
@@ -580,6 +641,7 @@ def business_preferences(names):
     churn = C.PRODUCTS[C.CHURN_PRODUCT]["label"]
     lines = [
         f"This model holds only {names['leader']}'s sales team at {C.CUSTOMER_LABEL}: every rep, deal, case and account in it belongs to that team.",
+        f"The person asking is either {names['culprit']} (a rep) or {names['leader']} (the sales leader). 'My deals', 'my renewals', 'my opportunities' and 'my accounts' mean Owner = '{names['culprit']}'. 'My team' or 'our team' means everyone in this model ({names['leader']}'s whole team); 'my teams' means the Segments. Never ask who is asking.",
         "'Team' or 'segment' means Segment; 'rep', 'seller' or 'owner' means Owner. Each segment is led by one rep.",
         "'Churn' means the Renewal Churn metric: product churn ACV on won renewals plus closed-lost ATR on lost renewals. Rank teams and reps by it, highest first.",
         f"A renewal can be won and still churn: dropping a product such as {churn} at renewal shows up in Product Churn ACV, not as a lost deal.",
@@ -625,17 +687,65 @@ def _metric_body(calc, table, tfield, dims, label, sentiment):
                                  "singularNoun": "", "pluralNoun": ""}}
 
 
+def _schema_names(cols_of):
+    return {t: f"{PREFIX}_{t}_{_sig(cols)}" for t, cols in cols_of.items()}
+
+
+def _tables_tag(cols_of):
+    """Written into the model's description: which tables it reads, so a demo can tell whether the model in the org fits."""
+    # a short hash: the description has a small limit (an apostrophe counts as &#39;, so none in it)
+    return "AIO tables " + hashlib.sha1(",".join(sorted(_schema_names(cols_of).values())).encode()).hexdigest()[:8]
+
+
+def _find_model(org, cols_of):
+    """The org's shared model (by label). A model on other tables (older columns) is deleted, so it's rebuilt
+    (before the old streams go: a stream a model reads can't be deleted)."""
+    tag = _tables_tag(cols_of)
+    for m in _pages(org, f"{SEM}/ssot/semantic/models?limit=200", "items"):
+        if m.get("label") != LABEL or "revintel agent-model" not in (m.get("description") or ""):
+            continue
+        if tag in (m.get("description") or ""):
+            return {"apiName": m["apiName"], "id": m["id"], "label": LABEL}
+        r = org.req("DELETE", f"{SEM}/ssot/semantic/models/{m['apiName']}")
+        print(f"  model {m['apiName']} reads older tables: deleted to rebuild it ({r.status_code})")
+    return None
+
+
+def _workspace(org, cp):
+    """The model in its own workspace, so it's on the Tableau Next home page."""
+    ws = next((w for w in _pages(org, f"{SEM}/tableau/workspaces?limit=200", "workspaces") if w.get("label") == LABEL), None)
+    if not ws:
+        r = org.req("POST", f"{SEM}/tableau/workspaces", {"label": LABEL, "description": "Revenue Intelligence for Tableau "
+                    "Next Concierge: the current Rev Intel demo's team (AIO revintel agent-model)."})
+        if not r.ok:
+            print(f"  workspace: FAILED {r.status_code} {r.text[:200]}"); return
+        ws = r.json()
+    cp["workspace"] = {"name": ws["name"], "label": LABEL}
+    _save(cp)
+    assets = org.req("GET", f"{SEM}/tableau/workspaces/{ws['name']}/assets").json()
+    have = {a.get("name") for a in (assets.get("workspaceAssets") or assets.get("assets") or [])} if isinstance(assets, dict) else set()
+    if cp["sdm"]["apiName"] in have:
+        print(f"  workspace {ws['name']} (model already in it)"); return
+    for body in ({"assetId": cp["sdm"]["id"], "assetType": "SemanticModel", "assetUsageType": "Referenced"},   # the GET shape
+                 {"assetApiName": cp["sdm"]["apiName"], "assetType": "SemanticModel", "assetUsageType": "Referenced"}):
+        r = org.req("POST", f"{SEM}/tableau/workspaces/{ws['name']}/assets", body)
+        if r.ok:
+            print(f"  workspace {ws['name']}: model added"); return
+    print(f"  workspace {ws['name']}: couldn't add the model ({r.status_code} {r.text[:200]}); add it in the UI")
+
+
 def build(org, cp, cols_of, names):
-    label = f"{C.CUSTOMER_LABEL} Revenue Intelligence"
+    label = LABEL
     if not cp["sdm"]:
-        body = {"label": label, "description": f"{names['leader']}'s team: deals, products, cases, activities, quota and EAM "
-                                               f"account signals, for Concierge. Built by AIO (revintel agent-model).",
+        body = {"label": label, "description": "Sales team of the current Rev Intel demo, for Concierge. Reloaded per demo by AIO "
+                                               f"(revintel agent-model). {_tables_tag(cols_of)}",
                 "dataspace": "default", "semanticDataObjects": data_objects(cols_of, cp),
                 "businessPreferences": business_preferences(names)}
         r = org.req("POST", f"{SEM}/ssot/semantic/models", body)
         if not r.ok:
             raise SystemExit(f"SDM: {r.status_code} {r.text[:600]}")
         cp["sdm"] = {"apiName": r.json()["apiName"], "id": r.json()["id"], "label": label}
+        cp["semantic"] = {}
         _save(cp)
         print(f"  model {cp['sdm']['apiName']}")
     base = f"{SEM}/ssot/semantic/models/{cp['sdm']['apiName']}"
@@ -662,6 +772,12 @@ def build(org, cp, cols_of, names):
     _save(cp)
     print(f"  {sum(cp['semantic'].values())}/{len(CALCS) + len(METRICS)} calcs and metrics")
     _push_preferences(org, cp, names)
+    # Agents built in Agentforce Studio find models through the org's Data Q&A index: they need the org feature (Data Cloud
+    # Setup -> Feature Manager -> Data Q&A Indexing and Semantic Enrichments, no API) or answer error 11002 "not currently
+    # indexed". Concierge and the older Analytics and Visualization agent don't use the index. agentEnabled is set too.
+    r = org.req("PATCH", f"{SEM}/ssot/semantic/models/{cp['sdm']['apiName']}", {"agentEnabled": True})
+    print(f"  enabled for agents: {'yes' if r.ok and r.json().get('agentEnabled') else 'FAILED ' + str(r.status_code)}")
+    _workspace(org, cp)
     for k, v in fails.items():
         print(f"  FAILED {k}: {v}")
     if fails:
@@ -689,14 +805,10 @@ def load_and_build(tables, paths, profile):
     cp = _cp()
     cols_of = schema(tables)
     print(f"Loading into {org.inst} ({org.profile})")
-    changed = [t for t, cols in cols_of.items() if t in cp["streams"] and cp["streams"][t]["sig"] != _sig(cols)]
-    if changed and cp.get("sdm"):   # the model points at the old DLOs: drop it, it's rebuilt with the same label
-        r = org.req("DELETE", f"{SEM}/ssot/semantic/models/{cp['sdm']['apiName']}")
-        if not (r.ok or r.status_code == 404):
-            raise SystemExit(f"Couldn't delete the model to rebuild it: {r.status_code} {r.text[:300]}")
-        print(f"  {', '.join(changed)} changed: deleted model {cp['sdm']['apiName']} to rebuild it")
-        cp["sdm"], cp["semantic"] = None, {}
-        _save(cp)
+    cp["sdm"] = _find_model(org, cols_of)   # the org's model, if it reads these tables (else deleted first, rebuilt below)
+    if not cp["sdm"]:
+        cp["semantic"] = {}
+    _save(cp)
     _streams(org, cp, cols_of)
     _ingest(org, cp, paths)
     build(org, cp, cols_of, _names())
@@ -718,3 +830,18 @@ def reset(profile):
         if r.ok or r.status_code == 404:
             cp["streams"].pop(t)
     _save(cp)
+
+
+def refresh_after(what):
+    """Run by `roll --apply` and `refresh` when this demo has the model: reload it (CRM tables change with a roll,
+    EAM's with a refresh), then ask the questions again so the walkthrough's answers match. Never fails the caller."""
+    if not os.path.exists(CP) or not (_cp().get("sdm") or _cp().get("streams")):
+        return
+    try:
+        print(f"\nRefreshing the Concierge model after {what}")
+        tables = extract()
+        load_and_build(tables, write(tables), None)
+        from revintel import agent
+        agent.run()
+    except BaseException as ex:   # the roll / refresh already wrote: report, don't fail
+        print(f"(Concierge model refresh skipped: {str(ex)[:200]})")

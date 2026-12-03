@@ -51,7 +51,7 @@ class SchemaTest(unittest.TestCase):
         self.assertTrue(all(m[0] in calcs for m in M.METRICS))
 
     def test_business_preferences_format(self):
-        prefs = M.business_preferences({"leader": "Elliot", "counter": "Cindy"})
+        prefs = M.business_preferences({"leader": "Elliot", "counter": "Cindy", "culprit": "Ely"})
         self.assertTrue(all(l.startswith("# ") for l in prefs.splitlines()))
         self.assertIn("Elliot", prefs)
         self.assertLess(len(prefs), 30000)

@@ -584,6 +584,8 @@ def build(plan=None, categories=None):
                "Analyze monthly pipeline for the current quarter"]
     h.append("<h2>As the rep</h2><ul>" + "".join(f"<li>“{q}”</li>" for q in rep_qs if q) + "</ul>")
     h.append("<h2>As the leader</h2><ul>" + "".join(f"<li>“{q}”</li>" for q in lead_qs) + "</ul>")
+    from revintel import agent
+    h += agent.walkthrough_section(e)   # Tableau Next Concierge on the agent-model model, once `agent` has asked it
 
     # 4. Don't show / before the demo
     h.append("<h1>Don't show</h1><ul>"

@@ -68,6 +68,9 @@ def main(argv):
         import crma_refresh
         from revintel.config import C
         crma_refresh.refresh(C.ORG_ALIAS, C.REFRESH_APPS, plan_only="--plan" in argv, skip_sync="--skip-sync" in argv)
+        if "--plan" not in argv:   # EAM's account signals changed: reload the Concierge model, if this demo has one
+            from revintel import agent_model
+            agent_model.refresh_after("the refresh")
     elif cmd == "draft":
         from revintel import draft
         fb = argv[argv.index("--feedback") + 1] if "--feedback" in argv else None
