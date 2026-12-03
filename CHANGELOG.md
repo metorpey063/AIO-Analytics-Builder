@@ -46,6 +46,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — The featured deal's last touch is a logged call, not a completed task (v2.34.3)
+
+### Fixed
+- The completed task `touches` logged so the opportunity has a last activity made the Inspector's Overdue Activities read 2: Activity2 flags a Task that was completed after its due date, within about three weeks, as overdue. `touches` now logs the call as an **Event** (Events aren't flagged) and removes the earlier completed-task version.
+
+---
+
 ## 2026-12-03 — The Inspector fix patches every copy of the component (v2.34.2)
 
 ### Fixed

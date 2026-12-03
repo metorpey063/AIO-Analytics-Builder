@@ -8,9 +8,10 @@ Four things point at that deal:
   - an open task on the renewal that is overdue by more than the Command Center's 12 days, on a contact of the account
     (Sales Rep Command Center → Overdue Activities; Account Management's Inspector counts overdue activities by
     contact, so a task with no contact is dropped)
-  - a completed call on the renewal `last_touch_days` ago, so the opportunity has a last activity (Opportunity.LastActivityDate
+  - a logged call (an Event) on the renewal `last_touch_days` ago, so the opportunity has a last activity (Opportunity.LastActivityDate
     counts only closed activity, so the open overdue task alone leaves it blank, and the win-likelihood model's "Days Since
-    Last Activity" formula with it)
+    Last Activity" formula with it). An Event, not a completed Task: Activity2 flags a Task completed after its due date, in
+    the last three weeks, as overdue, so the Inspector would count it with the real overdue task
   - a blank Next Step (Revenue Insights → Opportunities Needing My Attention → No Next Step; "No Activity" counts
     activity on the opportunity, so the overdue task keeps the deal off that tab by design)
   - support cases on the demo's accounts, the featured account's escalated (`cases`)
@@ -105,15 +106,22 @@ def run(apply=False, quiet=False):
         else:
             say(f"  = overdue task already there ({t['ActivityDate']})")
 
-    # 1b. a completed touch, so the deal has a last activity (the overdue task is open, which LastActivityDate ignores)
+    # 1b. a logged call (an Event), so the deal has a last activity. Not a completed Task: Activity2 flags a Task that was
+    # completed after its due date, in the last three weeks, as overdue, and the Inspector would count it with the real one
     if int(cfg.get("last_touch_days") or 0):
         last = A.query(f"SELECT LastActivityDate FROM Opportunity WHERE Id = '{opp['Id']}'")[0]["LastActivityDate"]
-        if not last:
-            when = (date.today() - timedelta(days=int(cfg["last_touch_days"]))).isoformat()
-            say(f"  + completed call on {when} (the deal has no last activity)")
+        old_tasks = A.query("SELECT Id FROM Task WHERE IsClosed = true AND "
+                            f"WhatId = '{opp['Id']}' AND Subject = '{cfg['touch_subject']}'")   # an earlier version logged a Task
+        for t in old_tasks:
+            say("  - remove the completed-task version of the last touch (it counted as overdue)")
             if apply:
-                A.sf("data", "create", "record", "-s", "Task", "-v",
-                     f"Subject='{cfg['touch_subject']}' Status='Completed' Priority='Normal' ActivityDate={when} "
+                A.sf("data", "delete", "record", "-s", "Task", "-i", t["Id"])
+        if old_tasks or not last:
+            when = (date.today() - timedelta(days=int(cfg["last_touch_days"]))).isoformat()
+            say(f"  + logged call (event) on {when} (the deal has no last activity)")
+            if apply:
+                A.sf("data", "create", "record", "-s", "Event", "-v",
+                     f"Subject='{cfg['touch_subject']}' StartDateTime={when}T15:00:00.000Z DurationInMinutes=15 "
                      f"OwnerId={opp['OwnerId']} WhatId={opp['Id']}" + (f" WhoId={who}" if who else ""))
             done.append("last touch")
         else:
