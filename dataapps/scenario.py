@@ -449,6 +449,9 @@ EMPTY_CONTEXT_SIG = __import__("hashlib").sha1(b"[]").hexdigest()[:12]   # plans
 def describe(platform, profile, company, description, slug=None, plan_only=False, ask=""):
     """The whole flow. plan_only: design + generate + verify, no writes to the org or site."""
     slug = slug or C.slugify(f"{company} {description[:40]}")
+    if platform == "next" and not plan_only:   # before the data is designed and loaded, not after
+        from dataapps import next as N
+        N.require_data_app_tools(N.org_for(profile))
     saved = json.load(open(plan_path(slug))) if os.path.exists(plan_path(slug)) else None
     # Reuse the saved model only if nothing Claude designed it from has changed (description, ask, files)
     if saved and saved.get("description") == description and saved.get("company") == company \

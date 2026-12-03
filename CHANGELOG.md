@@ -4,6 +4,14 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — Tableau Next data apps check for the data app tools before doing any work (v2.36.2)
+
+### Fixed
+- **A "Describe it" build loaded the data, built the model and had Claude write the app, then failed at the draft with `Tool not found: create_data_app`** (Brad). The org's Tableau Next MCP server lists the data app tools only once Setup → Tableau Next Features → **Data Apps (Beta)** is on, and there's no API for that toggle. `dataapps.next.require_data_app_tools()` lists the MCP tools first and stops in seconds with that instruction: at the start of every Next build and revise, and before Describe it designs any data. The data a failed run already loaded is reused on the next run. A tools list that errors or is paged doesn't block the build.
+
+---
+
+
 ## 2026-12-03 — The data app page asks for one brief and gets out of the way once the app exists (v2.36.1)
 
 ### Changed

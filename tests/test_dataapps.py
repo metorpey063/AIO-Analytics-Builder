@@ -322,3 +322,26 @@ class ScenarioReuse(unittest.TestCase):
              mock.patch.object(common, "ask_claude", return_value=dict(SCENARIO)) as ask:
             scenario.design("Mizzou", "retention", "mz", ask="current 92.3%, goal 95%")
         self.assertIn("current 92.3%, goal 95%", ask.call_args.args[1])
+
+
+class DataAppTools(unittest.TestCase):
+    """Without Data Apps (Beta) the org's MCP server has no create_data_app: stop before any work."""
+    def check(self, listed=None, error=None):
+        client = mock.Mock()
+        client.list_tools.side_effect = RuntimeError(error) if error else None
+        client.list_tools.return_value = listed
+        org = mock.Mock(label="Brad's org")
+        with mock.patch.object(nxt, "mcp_for", return_value=client):
+            nxt.require_data_app_tools(org)
+
+    def test_missing_tool_stops(self):
+        with self.assertRaises(SystemExit) as e:
+            self.check({"tools": [{"name": "create_visualization"}]})
+        self.assertIn("Data Apps (Beta)", str(e.exception))
+
+    def test_tool_present_passes(self):
+        self.check({"tools": [{"name": "create_data_app"}, {"name": "publish_data_app"}]})
+
+    def test_unlisted_or_paged_carries_on(self):
+        self.check(error="MCP tool call failed: 500")
+        self.check({"tools": [{"name": "create_visualization"}], "nextCursor": "p2"})

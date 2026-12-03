@@ -66,6 +66,24 @@ class MCPError(RuntimeError):
     pass
 
 
+DATA_APPS_OFF = ("{org} has no data app tools on its Tableau Next MCP server, so the app can't be created. "
+                 "Turn on Setup → Tableau Next Features → Data Apps (Beta) in the org (there's no API for it), "
+                 "then build again: AIO reuses the data it already loaded.")
+
+
+def require_data_app_tools(org):
+    """Stop before any work if the org's MCP server doesn't list create_data_app: without the Data Apps (Beta)
+    toggle the call fails at the draft step with 'Tool not found: create_data_app' (after the data was loaded)."""
+    try:
+        res = mcp_for(org).list_tools() or {}
+    except RuntimeError as e:
+        print(f"  couldn't list the MCP tools ({str(e)[:200]}); carrying on", flush=True)
+        return
+    names = {t.get("name") for t in res.get("tools", []) if isinstance(t, dict)}
+    if "create_data_app" not in names and not res.get("nextCursor"):   # a later page could still hold it
+        raise SystemExit(DATA_APPS_OFF.format(org=org.label))
+
+
 def mcp_call(client, tool, args):
     """Call a data app tool and return its JSON payload; an error result raises MCPError with its text."""
     try:
@@ -536,6 +554,7 @@ def build(profile, sdm, workspace, slug=None, ask="", feedback="", repackage=Fal
             raise SystemExit(f"demos/{slug} already has a data app on {cp['sdm']}. Pick another name.")
         cp.pop("app_id", None)   # generated data that was reloaded onto a new model: same app, new model
     C.step("source", f"reading {sdm}")
+    require_data_app_tools(org)
     prof = model_profile(org, sdm)
     ws = [w for w in sources(profile)["workspaces"] if workspace in (w["name"], w["id"])]
     if not ws:
