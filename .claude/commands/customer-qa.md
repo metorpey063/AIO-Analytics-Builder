@@ -8,6 +8,11 @@ optionally, the same page as a Tableau Cloud data app to present in Tableau.
 Claude does the research and the writing; `customer_qa.py` does the brand extraction, the checks and every
 output. **Never hand-write the HTML, the dataset or the data app.**
 
+SEs who use only the Web UI run the same thing on the **Customer Q&A** page (homepage card, `/customer-qa`),
+where `python3 customer_qa.py draft` does Steps 3–4 with AIO's own Claude call (research restricted to
+help.tableau.com / help.salesforce.com). In Claude Code, follow the steps below; `draft` is also there if the SE
+wants AIO to write the first version (`--feedback "…"` revises it).
+
 ---
 
 ## Step 1 — Company and brand

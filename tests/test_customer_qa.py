@@ -123,5 +123,118 @@ class BrandTest(unittest.TestCase):
         self.assertFalse(Q._saturated(Q._rgb("#FFFFFF")))
 
 
+class DraftTest(unittest.TestCase):
+    """draft() with Claude, the search and the page reads mocked."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.patches = [mock.patch.object(Q, "demo_dir", lambda slug: self.tmp),
+                        mock.patch.object(Q, "_search", lambda q: [
+                            {"url": "https://help.tableau.com/current/online/en-us/adminview_insights.htm",
+                             "title": "Admin Insights", "snippet": "90 days by default"},
+                            {"url": "https://help.salesforce.com/s/articleView?id=1&language=en_US&type=1",
+                             "title": "Retention", "snippet": "365 days"}]),
+                        mock.patch.object(Q, "_page_text", lambda u: "" if "salesforce" in u else "Admin Insights keeps 90 days."),
+                        mock.patch.object(Q, "_rendered", lambda urls: {u: "Rendered help article text." for u in urls})]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        shutil.rmtree(self.tmp)
+
+    def _spec(self, **over):
+        s = copy.deepcopy(SPEC)
+        s.update(over)
+        for k in ("company", "exclude_names"):
+            s.pop(k, None)
+        return s
+
+    def test_draft_writes_the_spec_with_the_se_choices(self):
+        from revintel import llm
+        replies = [{"questions": [{"id": "Q1", "question": "Can we build our own admin reporting?", "searches": ["admin insights"]},
+                                  {"id": "Q2", "question": "Who controls upgrades?"}]},
+                   self._spec(company="Claude's guess", theme="light")]
+        with mock.patch.object(llm, "ask_json", side_effect=replies) as ask:
+            out = Q.draft("acme_qa", "Acme", "Pat asked about admin reporting and upgrades.",
+                          ["Tableau Server", "Tableau Cloud"], ["Pat"], "dark", progress=lambda m: None)
+        self.assertEqual(ask.call_count, 2)            # questions, then the spec: no fix round needed
+        self.assertEqual(out["errors"], [])
+        spec = json.load(open(os.path.join(self.tmp, "acme_qa_qa.json")))
+        self.assertEqual(spec["company"], "Acme")       # the SE's fields win over Claude's
+        self.assertEqual(spec["theme"], "dark")
+        self.assertEqual(spec["exclude_names"], ["Pat"])
+        self.assertEqual(spec["compare"], {"left": "Tableau Server", "right": "Tableau Cloud"})
+        research = json.load(open(os.path.join(self.tmp, "acme_qa_qa_research.json")))
+        texts = [p["text"] for p in research["Q1"]]
+        self.assertIn("Admin Insights keeps 90 days.", texts)
+        self.assertIn("Rendered help article text.", texts)   # the script-only page was read in the browser
+        prompt = ask.call_args_list[1].args[1]
+        self.assertIn("help.tableau.com", prompt)
+
+    def test_errors_get_one_fix_round(self):
+        from revintel import llm
+        bad = self._spec()
+        bad["questions"][1]["blocks"] = ["only one"]
+        replies = [{"questions": [{"id": "Q1", "question": "q"}]}, bad, self._spec()]
+        with mock.patch.object(llm, "ask_json", side_effect=replies) as ask:
+            out = Q.draft("acme_qa", "Acme", "questions", ["Tableau Server", "Tableau Cloud"], [], progress=lambda m: None)
+        self.assertEqual(ask.call_count, 3)
+        self.assertIn("Q2: 1 blocks", ask.call_args_list[2].args[1])
+        self.assertEqual(out["errors"], [])
+
+    def test_no_comparison_drops_checklists(self):
+        from revintel import llm
+        replies = [{"questions": [{"id": "Q1", "question": "q"}]}, self._spec()]
+        with mock.patch.object(llm, "ask_json", side_effect=replies):
+            out = Q.draft("acme_qa", "Acme", "questions", [], [], progress=lambda m: None)
+        self.assertNotIn("compare", out["spec"])
+        self.assertFalse(any(q.get("checklist") for q in out["spec"]["questions"]))
+        self.assertEqual(out["errors"], [])
+
+    def test_feedback_revises_without_new_research(self):
+        from revintel import llm
+        Q.save_json(os.path.join(self.tmp, "acme_qa_qa.json"), dict(copy.deepcopy(SPEC)))
+        Q.save_json(os.path.join(self.tmp, "acme_qa_qa_research.json"), {"Q1": []})
+        revised = self._spec(headline="Shorter")
+        with mock.patch.object(llm, "ask_json", return_value=revised) as ask, \
+                mock.patch.object(Q, "research", side_effect=AssertionError("no new research on a revise")):
+            out = Q.draft("acme_qa", "Acme", "", ["Tableau Server", "Tableau Cloud"], ["Pat"],
+                          feedback="Make it shorter", progress=lambda m: None)
+        self.assertEqual(ask.call_count, 1)
+        self.assertIn("Make it shorter", ask.call_args.args[1])
+        self.assertEqual(out["spec"]["headline"], "Shorter")
+
+    def test_empty_questions_stop(self):
+        with self.assertRaises(SystemExit):
+            Q.draft("acme_qa", "Acme", "  ", [], [], progress=lambda m: None)
+
+
+class WebRoutesTest(unittest.TestCase):
+    """The Customer Q&A routes in the Web UI (no jobs started)."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web-ui"))
+        import app as webapp
+        cls.client = webapp.app.test_client()
+
+    def test_page_and_bad_slug(self):
+        self.assertEqual(self.client.get("/customer-qa").status_code, 200)
+        self.assertEqual(self.client.get("/api/customer-qa/state?slug=../etc").status_code, 400)
+        self.assertEqual(self.client.get("/api/customer-qa/file/x_qa/secrets").status_code, 404)
+
+    def test_writes_need_confirmation(self):
+        for action in ("publish", "remove"):
+            r = self.client.post("/api/customer-qa/run", json={"action": action, "slug": "x_qa"})
+            self.assertEqual(r.status_code, 400)
+            self.assertIn("confirm", r.get_json()["error"])
+
+    def test_bad_color_rejected(self):
+        r = self.client.post("/api/customer-qa/brand-color", json={"slug": "x_qa", "primary": "green"})
+        self.assertEqual(r.status_code, 400)
+
+
 if __name__ == "__main__":
     unittest.main()

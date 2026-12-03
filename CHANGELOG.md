@@ -4,6 +4,15 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-04 — Customer Q&A in the Web UI (v2.38.0)
+
+### Added
+- **Customer Q&A page** (homepage card and nav, `/customer-qa`). The /customer-qa skill no longer needs Claude Code: enter the company and website (logo, color and fonts are found; pick another palette color or type one), paste or upload the questions (transcript, doc, PDF, slides), choose the comparison, the names to keep off the page and the look. **Draft** writes every card with its sources and check warnings, **Revise** changes only what you ask, **Build** shows the HTML page in the browser with Open and Download links, and **Publish** / **Remove** put the same page on Tableau Cloud or take it off (only what it published). Long steps run as background jobs, and a reload reconnects to them.
+- **`customer_qa.py draft`**: Claude pulls the questions out of whatever was pasted, AIO searches and keeps only help.tableau.com / help.salesforce.com pages, reads the top two per question (Salesforce Help pages in Chromium, since they're script-only), Claude writes the spec from those excerpts only, and the check runs with one fix round. `--feedback` revises against the saved research. The SE's company, comparison, names and look always override Claude's.
+
+### Fixed
+- The HTML picture check treated Playwright as always available (`deps.browser_ready()` returns a dict).
+
 ## 2026-12-03 — /customer-qa: answer a customer's questions on one branded page (v2.37.0)
 
 ### Added

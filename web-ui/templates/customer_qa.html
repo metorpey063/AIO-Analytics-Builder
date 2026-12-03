@@ -1,0 +1,353 @@
+{% extends "base.html" %}
+{% set active = "customer_qa" %}
+
+{% block title %}Customer Q&amp;A{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Customer Q&amp;A</h1>
+    <p class="subtitle">Answer a customer's questions on one branded page: each question is a card that opens to the answer, a side-by-side comparison and the sources. Claude researches the answers in Tableau and Salesforce help, AIO checks the wording (no names, no grading, no offers of work) and builds an HTML file anyone can open, and optionally a Tableau Cloud data app.</p>
+</div>
+
+<!-- 1. Company and brand -->
+<div class="card story-section" style="padding:16px; margin-bottom:16px">
+    <h3><span class="step-num">1</span> Company and brand</h3>
+    <div class="form-group" id="qa-existing-box" style="display:none"><label>Continue one you started</label>
+        <select id="qa-existing" onchange="qaOpen(this.value)"><option value="">— start a new one —</option></select></div>
+    <div style="display:flex; gap:12px; flex-wrap:wrap">
+        <div class="form-group" style="flex:1; min-width:220px"><label>Company *</label>
+            <input type="text" id="qa-company" placeholder="e.g. Roadsafe"></div>
+        <div class="form-group" style="flex:1; min-width:260px"><label>Website *</label>
+            <input type="text" id="qa-url" placeholder="e.g. https://www.roadsafetraffic.com"></div>
+    </div>
+    <div class="wizard-actions">
+        <button class="btn btn-secondary" id="qa-brand-btn" onclick="qaBrand()">Find brand</button>
+        <span class="form-hint">Reads the site's logo, colors and fonts. About 10–30 seconds.</span>
+    </div>
+    <div id="qa-brand-out" style="margin-top:12px"></div>
+</div>
+
+<!-- 2. Questions -->
+<div class="card story-section" style="padding:16px; margin-bottom:16px">
+    <h3><span class="step-num">2</span> Questions</h3>
+    <div class="form-group"><label>The questions *</label>
+        <textarea id="qa-questions" rows="8" placeholder="Paste the questions, notes from the call, an email or a transcript. Claude pulls out the questions the customer raised."></textarea>
+        <div style="margin-top:6px; display:flex; gap:8px; align-items:center; flex-wrap:wrap">
+            <label class="btn btn-ghost btn-sm" style="cursor:pointer">Upload a file<input type="file" id="qa-file" accept=".txt,.md,.pdf,.docx,.pptx,.csv" style="display:none" onchange="qaUpload(this)"></label>
+            <span class="form-hint" id="qa-file-note">Transcript, doc, PDF or slides: the text is added above.</span>
+        </div></div>
+    <div class="form-group"><label>What each card compares</label>
+        <div style="display:flex; gap:6px; flex-wrap:wrap" id="qa-cmp-btns">
+            <button class="btn btn-ghost btn-sm" onclick="qaCmp('Tableau Server','Tableau Cloud')">Tableau Server vs Tableau Cloud</button>
+            <button class="btn btn-ghost btn-sm" onclick="qaCmp('Power BI','Tableau')">Competitor vs Tableau</button>
+            <button class="btn btn-ghost btn-sm" onclick="qaCmp('Today','With Tableau')">Today vs With Tableau</button>
+            <button class="btn btn-ghost btn-sm" onclick="qaCmp('','')">No comparison</button>
+        </div>
+        <div style="display:flex; gap:8px; margin-top:8px; align-items:center">
+            <input type="text" id="qa-left" placeholder="Left side" style="flex:1"> <span class="form-hint">vs</span>
+            <input type="text" id="qa-right" placeholder="Right side" style="flex:1"></div>
+        <div class="form-hint">Edit the two sides as needed (e.g. the competitor's name). Leave both blank for no comparison.</div></div>
+    <div style="display:flex; gap:12px; flex-wrap:wrap">
+        <div class="form-group" style="flex:2; min-width:260px"><label>Names to keep off the page</label>
+            <input type="text" id="qa-exclude" placeholder="e.g. Stephanie, Kennedy">
+            <div class="form-hint">The people in the notes or transcript. The page usually goes back to them, so the check fails on any of these names.</div></div>
+        <div class="form-group" style="flex:1; min-width:160px"><label>Look</label>
+            <select id="qa-theme"><option value="dark">Dark (presentation)</option><option value="light">Light</option></select></div>
+        <div class="form-group" style="flex:1; min-width:200px"><label>Destination</label>
+            <select id="qa-dest" onchange="qaDest()"><option value="html">HTML file</option><option value="cloud">HTML file + Tableau Cloud</option></select></div>
+    </div>
+</div>
+
+<!-- 3. Draft -->
+<div class="card story-section" style="padding:16px; margin-bottom:16px">
+    <h3><span class="step-num">3</span> Draft</h3>
+    <div class="wizard-actions">
+        <button class="btn btn-primary" id="qa-draft-btn" onclick="qaRun('draft')">Draft the answers</button>
+        <span class="form-hint">Claude finds the questions, searches help.tableau.com and help.salesforce.com, reads the top pages and writes each card. 2–4 minutes.</span>
+    </div>
+    <pre id="qa-log" class="progress-log hidden" style="max-height:260px; overflow:auto; margin-top:12px; font-size:12px; white-space:pre-wrap"></pre>
+    <div id="qa-draft-out" style="margin-top:12px"></div>
+    <div id="qa-feedback-box" class="form-group hidden" style="margin-top:12px"><label>Change anything?</label>
+        <textarea id="qa-feedback" rows="3" placeholder="e.g. Shorter answers. Drop Q3. Say more about what Brad's role becomes."></textarea>
+        <div class="wizard-actions"><button class="btn btn-secondary" onclick="qaRun('draft', true)">Revise</button>
+            <span class="form-hint">Claude changes only what you ask, using the same research.</span></div></div>
+</div>
+
+<!-- 4. Build -->
+<div class="card story-section" style="padding:16px; margin-bottom:16px">
+    <h3><span class="step-num">4</span> Build the page</h3>
+    <div class="wizard-actions">
+        <button class="btn btn-primary" id="qa-build-btn" onclick="qaRun('build')" disabled>Build</button>
+        <span class="form-hint">The HTML file: opens in any browser, offline, with no login. Under a minute.</span>
+    </div>
+    <div id="qa-build-out" style="margin-top:12px"></div>
+</div>
+
+<!-- 5. Tableau Cloud -->
+<div class="card story-section hidden" id="qa-cloud-card" style="padding:16px; margin-bottom:16px">
+    <h3><span class="step-num">5</span> Publish to Tableau Cloud</h3>
+    <div style="display:flex; gap:12px; flex-wrap:wrap">
+        <div class="form-group" style="flex:1; min-width:240px"><label>Connection</label>
+            <select id="qa-profile" onchange="qaProjects()"><option value="">Loading…</option></select></div>
+        <div class="form-group" style="flex:1; min-width:240px"><label>Project</label>
+            <select id="qa-project"><option value="">Pick a connection first</option></select></div>
+    </div>
+    <div class="wizard-actions">
+        <button class="btn btn-primary" id="qa-publish-btn" onclick="qaRun('publish')" disabled>Publish</button>
+        <span class="form-hint">Publishes a small datasource and the page as a data app. Needs Settings → Packages → Allow Packages on the site. Won't overwrite anything of the same name it didn't create. 2–3 minutes.</span>
+    </div>
+    <div id="qa-publish-out" style="margin-top:12px"></div>
+    <div class="wizard-actions" style="margin-top:12px">
+        <button class="btn btn-ghost btn-sm" id="qa-remove-btn" onclick="qaRun('remove')" disabled>Remove from Tableau Cloud</button>
+        <span class="form-hint">Deletes only the workbook and datasource this page published. The HTML file stays.</span>
+    </div>
+</div>
+
+<style>
+.qa-swatch { width:28px; height:28px; border-radius:6px; border:2px solid transparent; cursor:pointer; display:inline-block; }
+.qa-swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg, #fff) inset; }
+.qa-card { border:1px solid var(--border, #ddd); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
+.qa-card h4 { margin:0 0 4px; font-size:15px; text-transform:none; letter-spacing:0; }
+.qa-pill { font-size:12px; font-weight:600; padding:2px 10px; border-radius:999px; background:var(--green-light, #dafbe1); color:var(--green, #1a7f37); margin-left:8px; }
+.qa-blocks { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:8px; margin:8px 0; }
+.qa-blocks div { font-size:13px; line-height:1.45; }
+.qa-blocks b { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--text-light); margin-bottom:2px; }
+.qa-check { width:100%; border-collapse:collapse; font-size:12px; margin:6px 0; }
+.qa-check td, .qa-check th { border-top:1px solid var(--border, #eee); padding:4px 6px; text-align:left; vertical-align:top; }
+.qa-warn { color: var(--orange, #bf8700); font-size:12px; }
+.qa-err { color: var(--red, #cf222e); font-size:12px; }
+</style>
+
+<script>
+const qa$ = id => document.getElementById(id);
+const qaEsc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+let qaSlug = '{{ slug }}' || localStorage.getItem('qa-slug') || '';
+let qaState = null, qaJob = null;
+
+async function qaGet(url) { return (await fetch(url)).json(); }
+async function qaPost(url, body) {
+    return (await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json();
+}
+
+async function qaList() {
+    const r = await qaGet('/api/customer-qa/list');
+    if (!r.ok || !r.items.length) return;
+    qa$('qa-existing-box').style.display = '';
+    qa$('qa-existing').innerHTML = '<option value="">— start a new one —</option>'
+        + r.items.map(i => `<option value="${qaEsc(i.slug)}">${qaEsc(i.company)}${i.title ? ' — ' + qaEsc(i.title) : ''}</option>`).join('');
+    qa$('qa-existing').value = qaSlug;
+}
+
+async function qaOpen(slug) {
+    qaSlug = slug;
+    localStorage.setItem('qa-slug', slug);
+    if (!slug) { location.href = '/customer-qa'; return; }
+    await qaLoad();
+}
+
+async function qaLoad() {
+    if (!qaSlug) return;
+    const r = await qaGet('/api/customer-qa/state?slug=' + encodeURIComponent(qaSlug));
+    if (!r.ok) return;
+    qaState = r;
+    const inp = r.input || {};
+    if (r.brand) { qa$('qa-company').value = r.brand.company || ''; qa$('qa-url').value = r.brand.site || ''; qaShowBrand(r.brand); }
+    if (inp.company) qa$('qa-company').value = inp.company;
+    if (inp.compare) { qa$('qa-left').value = inp.compare[0] || ''; qa$('qa-right').value = inp.compare[1] || ''; }
+    if (inp.exclude_names) qa$('qa-exclude').value = inp.exclude_names.join(', ');
+    if (inp.theme) qa$('qa-theme').value = inp.theme;
+    if (inp.questions_text && !qa$('qa-questions').value) qa$('qa-questions').value = inp.questions_text;
+    if (r.published && r.published.url) { qa$('qa-dest').value = 'cloud'; qaDest(); }
+    qaShowDraft(r.spec, r.check);
+    qaShowBuild(r);
+    qaShowPublished(r.published);
+    if (r.running && !qaJob) qaAttach(r.running, null);
+}
+
+// ── 1. Brand
+async function qaBrand() {
+    const company = qa$('qa-company').value.trim(), url = qa$('qa-url').value.trim();
+    qa$('qa-brand-btn').disabled = true;
+    qa$('qa-brand-out').innerHTML = '<span class="form-hint">Reading the site…</span>';
+    const r = await qaPost('/api/customer-qa/brand', {company, url, slug: qaSlug && qaState && qaState.brand && qaState.brand.company === company ? qaSlug : ''});
+    qa$('qa-brand-btn').disabled = false;
+    if (!r.ok) { qa$('qa-brand-out').innerHTML = `<div class="qa-err">✕ ${qaEsc(r.error)}</div>`; return; }
+    qaSlug = r.slug; localStorage.setItem('qa-slug', qaSlug);
+    qaShowBrand(r.brand);
+    qaList();
+}
+
+function qaShowBrand(b) {
+    const colors = [b.primary].concat((b.palette || []).filter(c => c.toUpperCase() !== String(b.primary).toUpperCase())).slice(0, 9);
+    qa$('qa-brand-out').innerHTML =
+        (b.logo_file ? `<div style="display:inline-block; background:#fff; padding:8px 12px; border-radius:8px; border:1px solid var(--border,#ddd)"><img src="/api/customer-qa/file/${qaSlug}/logo?t=${Date.now()}" style="height:40px"></div>`
+                     : '<div class="qa-warn">No logo found on the site. The page works without one.</div>')
+        + `<div style="margin-top:10px"><strong>Main color</strong> <span class="form-hint">(click another, or type one)</span></div>`
+        + `<div style="display:flex; gap:6px; align-items:center; margin-top:6px; flex-wrap:wrap">`
+        + colors.map(c => `<span class="qa-swatch${c === b.primary ? ' on' : ''}" title="${c}" style="background:${c}" onclick="qaColor('${c}')"></span>`).join('')
+        + `<input type="text" id="qa-color" value="${qaEsc(b.primary)}" style="width:110px; margin-left:8px"><button class="btn btn-ghost btn-sm" onclick="qaColor(qa$('qa-color').value)">Use</button></div>`
+        + `<div class="form-hint" style="margin-top:6px">Fonts: ${qaEsc((b.fonts || []).join(', ') || 'none found (system fonts)')}. Web fonts don't load inside Tableau, so the page falls back to system fonts there.</div>`
+        + (b.notes || []).map(n => `<div class="qa-warn">⚠ ${qaEsc(n)}</div>`).join('');
+}
+
+async function qaColor(c) {
+    const r = await qaPost('/api/customer-qa/brand-color', {slug: qaSlug, primary: c.trim()});
+    if (!r.ok) { alert(r.error); return; }
+    qaShowBrand(r.brand);
+}
+
+// ── 2. Questions
+async function qaUpload(inp) {
+    const f = inp.files[0];
+    if (!f) return;
+    qa$('qa-file-note').textContent = `Reading ${f.name}…`;
+    const fd = new FormData(); fd.append('file', f); fd.append('max_chars', '60000');
+    const r = await (await fetch('/api/build/upload', {method: 'POST', body: fd})).json();
+    inp.value = '';
+    if (!r.ok || r.type !== 'text') { qa$('qa-file-note').textContent = r.error || 'That file has no text to read.'; return; }
+    const box = qa$('qa-questions');
+    box.value = (box.value.trim() ? box.value.trim() + '\n\n' : '') + `[${r.filename}]\n` + r.text;
+    qa$('qa-file-note').textContent = `Added the text of ${r.filename}.`;
+}
+
+function qaCmp(l, r) { qa$('qa-left').value = l; qa$('qa-right').value = r; }
+function qaDest() { qa$('qa-cloud-card').classList.toggle('hidden', qa$('qa-dest').value !== 'cloud'); if (qa$('qa-dest').value === 'cloud') qaProfiles(); }
+
+// ── 3. Draft
+function qaShowDraft(spec, check) {
+    const out = qa$('qa-draft-out');
+    if (!spec) { out.innerHTML = ''; qa$('qa-build-btn').disabled = true; return; }
+    const errs = (check || {}).errors || [], warns = (check || {}).warnings || [];
+    const forQ = (list, id) => list.filter(w => w.startsWith(id + ':') || w.startsWith(id + '.'));
+    const labels = spec.block_labels || [], cmp = spec.compare || {};
+    out.innerHTML = `<div style="margin-bottom:8px"><strong>${qaEsc(spec.title)}</strong><div class="form-hint">${qaEsc(spec.headline)}</div></div>`
+        + errs.filter(e => !/^Q\d+/.test(e)).map(e => `<div class="qa-err">✕ ${qaEsc(e)}</div>`).join('')
+        + (spec.questions || []).map(q => `<div class="qa-card">
+            <h4>${qaEsc(q.id)}. ${qaEsc(q.question)}<span class="qa-pill">${qaEsc(q.badge)}</span></h4>
+            <div class="form-hint">${qaEsc(q.context)}</div>
+            <div class="qa-blocks">${(q.blocks || []).map((b, i) => `<div><b>${qaEsc(labels[i] || '')}</b>${qaEsc(b)}</div>`).join('')}</div>
+            ${(q.checklist || []).length ? `<table class="qa-check"><tr><th></th><th>${qaEsc(cmp.left)}</th><th>${qaEsc(cmp.right)}</th></tr>`
+                + q.checklist.map(c => `<tr><td>${qaEsc(c.item)}</td><td>${qaEsc(c.left)}</td><td>${qaEsc(c.right)}</td></tr>`).join('') + '</table>' : ''}
+            ${(q.charts || []).length ? `<div class="form-hint">Charts: ${q.charts.map(c => qaEsc(c.title + ' / ' + c.label + ': ' + (c.display || c.value))).join(' · ')}</div>` : ''}
+            ${q.note ? `<div class="form-hint" style="margin-top:4px"><em>${qaEsc(q.note)}</em></div>` : ''}
+            <div class="form-hint" style="margin-top:4px">Sources: ${(q.sources || []).map(u => `<a href="${qaEsc(u)}" target="_blank">${qaEsc(u.replace(/^https?:\/\//, '').slice(0, 70))}</a>`).join(' · ') || '<span class="qa-warn">none</span>'}</div>
+            ${forQ(errs, q.id).map(e => `<div class="qa-err">✕ ${qaEsc(e)}</div>`).join('')}
+            ${forQ(warns, q.id).map(w => `<div class="qa-warn">⚠ ${qaEsc(w)}</div>`).join('')}
+        </div>`).join('');
+    qa$('qa-feedback-box').classList.remove('hidden');
+    qa$('qa-build-btn').disabled = errs.length > 0;
+}
+
+// ── 4. Build
+function qaShowBuild(r) {
+    const out = qa$('qa-build-out');
+    if (!r || !r.built) { out.innerHTML = ''; qa$('qa-publish-btn').disabled = true; return; }
+    const base = `/api/customer-qa/file/${qaSlug}/html`, t = Date.now();
+    out.innerHTML = `<div style="margin-bottom:8px">✓ Built <code>${qaEsc(r.published.html)}</code> ·
+        <a href="${base}?t=${t}" target="_blank">Open in a new tab</a> · <a href="${base}?download=1">Download</a></div>
+        <iframe src="${base}?t=${t}" style="width:100%; height:820px; border:1px solid var(--border,#ddd); border-radius:10px; background:#0b0f17"></iframe>`;
+    qa$('qa-publish-btn').disabled = false;
+}
+
+// ── 5. Tableau Cloud
+async function qaProfiles() {
+    if (qa$('qa-profile').dataset.loaded) return;
+    const r = await qaGet('/api/data-apps/cloud/profiles');
+    qa$('qa-profile').dataset.loaded = '1';
+    const list = (r.profiles || []);
+    qa$('qa-profile').innerHTML = '<option value="">— pick a connection —</option>'
+        + list.map(p => `<option value="${qaEsc(p.key)}">${qaEsc(p.label)} (${qaEsc(p.instance)})</option>`).join('');
+    const saved = (qaState && qaState.published && qaState.published.profile) || localStorage.getItem('qa-profile') || (list.find(p => p.active) || {}).key;
+    if (saved) { qa$('qa-profile').value = saved; qaProjects(); }
+}
+
+async function qaProjects() {
+    const key = qa$('qa-profile').value;
+    localStorage.setItem('qa-profile', key);
+    if (!key) return;
+    qa$('qa-project').innerHTML = '<option value="">Loading projects…</option>';
+    const r = await qaGet('/api/data-apps/cloud/sources?profile=' + encodeURIComponent(key));
+    if (!r.ok) { qa$('qa-project').innerHTML = `<option value="">${qaEsc(r.error)}</option>`; return; }
+    qa$('qa-project').innerHTML = '<option value="">— pick a project —</option>'
+        + (r.projects || []).map(p => `<option value="${qaEsc(p.id)}">${qaEsc(p.name)}</option>`).join('');
+    const saved = qaState && qaState.published && qaState.published.project_id;
+    if (saved) qa$('qa-project').value = saved;
+}
+
+function qaShowPublished(p) {
+    const out = qa$('qa-publish-out');
+    qa$('qa-remove-btn').disabled = !(p && (p.created_workbooks || []).length);
+    if (!p || !p.url) { out.innerHTML = ''; return; }
+    out.innerHTML = `<div>✓ Published: <a href="${qaEsc(p.url)}" target="_blank">open in Tableau Cloud</a></div>`
+        + (p.image ? `<img src="/api/customer-qa/file/${qaSlug}/cloud_picture?t=${Date.now()}" style="max-width:100%; margin-top:8px; border-radius:10px; border:1px solid var(--border,#ddd)">` : '');
+}
+
+// ── Jobs
+async function qaRun(action, revise) {
+    if (!qaSlug) { alert('Find the brand in step 1 first: it names this Q&A.'); return; }
+    const body = {action, slug: qaSlug};
+    if (action === 'draft') {
+        Object.assign(body, {company: qa$('qa-company').value.trim(), questions: revise ? '' : qa$('qa-questions').value,
+            compare: [qa$('qa-left').value, qa$('qa-right').value], theme: qa$('qa-theme').value,
+            exclude_names: qa$('qa-exclude').value.split(',')});
+        if (revise) {
+            body.feedback = qa$('qa-feedback').value.trim();
+            if (!body.feedback) { alert('Say what to change.'); return; }
+        } else if (qaState && qaState.spec && !confirm('Draft again from the questions? This replaces the current answers (use Revise to change them instead).')) return;
+    } else if (action === 'publish') {
+        Object.assign(body, {profile: qa$('qa-profile').value, project: qa$('qa-project').value});
+        const proj = qa$('qa-project').selectedOptions[0];
+        if (!body.profile || !body.project) { alert('Pick a connection and a project.'); return; }
+        if (!confirm(`Publish to the project "${proj ? proj.textContent : ''}"?\n\nCreates (or updates) a datasource and a workbook with the page.`)) return;
+        body.confirmed = true;
+    } else if (action === 'remove') {
+        if (!confirm('Delete the workbook and datasource this page published? The HTML file stays.')) return;
+        body.confirmed = true;
+    }
+    const r = await qaPost('/api/customer-qa/run', body);
+    if (!r.ok) { alert(r.error); return; }
+    qaAttach(r.job_id, action, r.already_running);
+}
+
+function qaBusy(b) { ['qa-draft-btn', 'qa-build-btn', 'qa-publish-btn', 'qa-remove-btn'].forEach(id => { if (b) qa$(id).disabled = true; }); }
+
+function qaAttach(id, action, again) {
+    qaJob = {id, next: 0, action};
+    localStorage.setItem('qa-job', JSON.stringify({id, slug: qaSlug}));
+    const log = qa$('qa-log');
+    log.classList.remove('hidden');
+    log.textContent = again || !action ? '(reconnected to the running job)\n' : '';
+    qaBusy(true);
+    qaPoll();
+}
+
+async function qaPoll() {
+    if (!qaJob) return;
+    let r;
+    try { r = await qaGet(`/api/customer-qa/job/${qaJob.id}?since=${qaJob.next}`); }
+    catch (e) { setTimeout(qaPoll, 4000); return; }
+    const log = qa$('qa-log');
+    if (!r.ok) { log.textContent += r.error + '\n'; qaJob = null; localStorage.removeItem('qa-job'); qa$('qa-draft-btn').disabled = false; await qaLoad(); return; }
+    qaJob.action = qaJob.action || r.action;
+    for (const line of r.lines) {
+        if (line.startsWith('RESULT') ) continue;
+        log.textContent += line + '\n';
+    }
+    qaJob.next = r.next;
+    log.scrollTop = log.scrollHeight;
+    if (r.state === 'running') { setTimeout(qaPoll, 2000); return; }
+    log.textContent += r.state === 'done' ? `\n✓ ${({draft: 'Draft', build: 'Build', publish: 'Publish', remove: 'Remove'})[r.action]} finished\n`
+        : `\n✕ Stopped. See the log above.\n`;
+    log.scrollTop = log.scrollHeight;
+    qaJob = null; localStorage.removeItem('qa-job');
+    qa$('qa-draft-btn').disabled = false;
+    await qaLoad();
+}
+
+qaList();
+qaLoad().then(() => {
+    const j = JSON.parse(localStorage.getItem('qa-job') || 'null');
+    if (j && j.slug === qaSlug && !qaJob) qaAttach(j.id, null, true);
+});
+</script>
+{% endblock %}

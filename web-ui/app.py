@@ -1727,6 +1727,195 @@ def transfer_job(job_id):
                     "action": job["action"], "slug": job["slug"], "checkpoint": cp})
 
 
+# ── Customer Q&A (/customer-qa skill): a customer's questions on one branded page ──
+QA_JOBS = {}      # job id -> {action, slug, lines, state, rc}
+QA_RUNNING = {}   # slug -> job id currently running
+QA_FILES = {"logo": None, "html": "html", "picture": "picture", "cloud_picture": "image"}
+
+
+def _qa_slug(text):
+    from dataapps.common import slugify
+    s = slugify(text or "")
+    return s if s.endswith("_qa") else (s + "_qa" if s else "")
+
+
+def _qa_dir(slug):
+    if not re.fullmatch(r"[a-z0-9_]{1,80}", slug or ""):
+        abort(400)
+    return PROJECT_ROOT / "demos" / slug
+
+
+def _qa_json(p):
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+@app.route("/customer-qa")
+def customer_qa_page():
+    """Customer Q&A (/customer-qa skill): brand → questions → draft → build → publish."""
+    return render_template("customer_qa.html", slug=request.args.get("slug", ""))
+
+
+@app.route("/api/customer-qa/list")
+def customer_qa_list():
+    """The Q&A pages already started on this machine, newest first."""
+    out = []
+    for p in (PROJECT_ROOT / "demos").glob("*/*_qa_brand.json"):
+        slug = p.parent.name
+        spec = _qa_json(p.parent / f"{slug}_qa.json") or {}
+        brand = _qa_json(p) or {}
+        out.append({"slug": slug, "company": spec.get("company") or brand.get("company", slug),
+                    "title": spec.get("title", ""), "updated": max(f.stat().st_mtime for f in p.parent.glob(f"{slug}_qa*"))})
+    return jsonify({"ok": True, "items": sorted(out, key=lambda x: -x["updated"])})
+
+
+@app.route("/api/customer-qa/state")
+def customer_qa_state():
+    """Everything saved for one Q&A: brand, inputs, spec + its check, build and publish results."""
+    import customer_qa as Q
+    slug = request.args.get("slug", "")
+    d = _qa_dir(slug)
+    spec = _qa_json(d / f"{slug}_qa.json")
+    check = None
+    if spec:
+        s = dict(spec, brand=spec.get("brand") or _qa_json(d / f"{slug}_qa_brand.json") or {})
+        errors, warnings = Q.check(s)
+        check = {"errors": errors, "warnings": warnings}
+    qcp = _qa_json(d / f"{slug}_qa_checkpoint.json") or {}
+    return jsonify({"ok": True, "slug": slug, "brand": _qa_json(d / f"{slug}_qa_brand.json"),
+                    "input": _qa_json(d / f"{slug}_qa_input.json"), "spec": spec, "check": check, "published": qcp,
+                    "built": bool(qcp.get("html") and (d / qcp["html"]).exists()), "running": QA_RUNNING.get(slug)})
+
+
+@app.route("/api/customer-qa/brand", methods=["POST"])
+def customer_qa_brand():
+    """Logo, main color and fonts from the company's site (about 10-30 s; read-only on the site)."""
+    import customer_qa as Q
+    data = request.get_json() or {}
+    company, url = (data.get("company") or "").strip(), (data.get("url") or "").strip()
+    if not company or not url:
+        return jsonify({"ok": False, "error": "Enter the company name and its website."}), 400
+    if not url.startswith("http"):
+        url = "https://" + url
+    slug = data.get("slug") or _qa_slug(company)
+    _qa_dir(slug)
+    try:
+        return jsonify({"ok": True, "slug": slug, "brand": Q.brand(slug, company, url)})
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"Couldn't read {url}: {e}"}), 400
+
+
+@app.route("/api/customer-qa/brand-color", methods=["POST"])
+def customer_qa_brand_color():
+    """Save the SE's choice of primary color (one of the palette, or typed)."""
+    data = request.get_json() or {}
+    slug, color = data.get("slug", ""), (data.get("primary") or "").strip()
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", color):
+        return jsonify({"ok": False, "error": "Use a hex color like #8DC640."}), 400
+    p = _qa_dir(slug) / f"{slug}_qa_brand.json"
+    brand = _qa_json(p)
+    if brand is None:
+        return jsonify({"ok": False, "error": "Find the brand first."}), 400
+    brand["primary"] = color.upper()
+    p.write_text(json.dumps(brand, indent=2))
+    sp = _qa_dir(slug) / f"{slug}_qa.json"
+    spec = _qa_json(sp)
+    if spec and spec.get("brand"):          # a spec with its own brand block follows the new color too
+        spec["brand"]["primary"] = brand["primary"]
+        sp.write_text(json.dumps(spec, indent=2, ensure_ascii=False))
+    return jsonify({"ok": True, "brand": brand})
+
+
+@app.route("/api/customer-qa/file/<slug>/<kind>")
+def customer_qa_file(slug, kind):
+    """The logo, the HTML page (?download=1 to save it) and the pictures, from that Q&A's folder only."""
+    if kind not in QA_FILES:
+        abort(404)
+    d = _qa_dir(slug)
+    if kind == "logo":
+        hits = [d / f"data_app_logo.{e}" for e in ("png", "svg", "jpg", "webp") if (d / f"data_app_logo.{e}").exists()]
+        if not hits:
+            abort(404)
+        return send_file(hits[0])
+    name = (_qa_json(d / f"{slug}_qa_checkpoint.json") or {}).get(QA_FILES[kind]) or ""
+    f = d / os.path.basename(name)
+    if not name or not f.exists():
+        abort(404)
+    return send_file(f, as_attachment=request.args.get("download") == "1", max_age=0)
+
+
+@app.route("/api/customer-qa/run", methods=["POST"])
+def customer_qa_run():
+    """draft (Claude writes the page from the questions, ~2-4 min), build (HTML + picture), publish (also the
+    Tableau Cloud data app: writes to the site) or remove (deletes only what publish created)."""
+    import uuid as _uuid
+    data = request.get_json() or {}
+    action, slug = data.get("action"), data.get("slug", "")
+    d = _qa_dir(slug)
+    if action not in ("draft", "build", "publish", "remove"):
+        return jsonify({"ok": False, "error": f"Unknown action {action!r}"}), 400
+    if action in ("publish", "remove") and not data.get("confirmed"):
+        return jsonify({"ok": False, "error": "This writes to Tableau Cloud — confirm first."}), 400
+    cmd = [sys.executable, "-u", "customer_qa.py", "build" if action == "publish" else action, "--slug", slug]
+    if action == "draft":
+        company = (data.get("company") or "").strip()
+        text = (data.get("questions") or "").strip()
+        if not company:
+            return jsonify({"ok": False, "error": "Enter the company name in step 1."}), 400
+        if not text and not data.get("feedback"):
+            return jsonify({"ok": False, "error": "Paste the questions or upload a file in step 2."}), 400
+        qfile = d / f"{slug}_qa_questions.txt"
+        if text:
+            qfile.write_text(text)
+        cmd += ["--company", company, "--theme", data.get("theme") or "dark",
+                "--compare", "|".join(c.strip() for c in (data.get("compare") or []) if c and c.strip()),
+                "--exclude", ",".join(n.strip() for n in (data.get("exclude_names") or []) if n.strip())]
+        if qfile.exists():
+            cmd += ["--questions-file", str(qfile)]
+        if data.get("feedback"):
+            cmd += ["--feedback", data["feedback"]]
+    elif action == "publish":
+        if not data.get("profile") or not data.get("project"):
+            return jsonify({"ok": False, "error": "Pick a Tableau Cloud connection and a project."}), 400
+        cmd += ["--profile", data["profile"], "--project", data["project"]]
+    if QA_RUNNING.get(slug):
+        return jsonify({"ok": True, "job_id": QA_RUNNING[slug], "slug": slug, "already_running": True})
+    job_id = f"qa_{_uuid.uuid4().hex[:8]}"
+    _prune_jobs(QA_JOBS)
+    job = QA_JOBS[job_id] = {"action": action, "slug": slug, "lines": [], "state": "running", "rc": None}
+    QA_RUNNING[slug] = job_id
+
+    def _run():
+        job["lines"].append("$ python3 " + " ".join(c if " " not in c else repr(c) for c in cmd[2:]))
+        try:
+            with open(d / f"customer_qa_{action}.log", "a") as log:
+                env = dict(os.environ, AIO_NO_BROWSER_REAUTH="1")
+                p = subprocess.Popen(cmd, cwd=str(PROJECT_ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     text=True, bufsize=1, env=env)
+                for line in p.stdout:
+                    job["lines"].append(line.rstrip()); log.write(line); log.flush()
+                p.wait()
+            job["rc"] = p.returncode
+            job["state"] = "done" if p.returncode == 0 else "error"
+        except Exception as e:
+            job["lines"].append(f"error: {e}"); job["state"] = "error"
+        finally:
+            QA_RUNNING.pop(slug, None)
+
+    _start_job("Customer Q&A", _run)
+    return jsonify({"ok": True, "job_id": job_id, "slug": slug})
+
+
+@app.route("/api/customer-qa/job/<job_id>")
+def customer_qa_job(job_id):
+    """New log lines since ?since=N and the job state (the page reloads the Q&A's state when it ends)."""
+    job = QA_JOBS.get(job_id)
+    if not job:
+        return jsonify({"ok": False, "error": "Unknown job (the server may have restarted)."}), 404
+    since = int(request.args.get("since", 0))
+    return jsonify({"ok": True, "lines": job["lines"][since:], "next": len(job["lines"]), "state": job["state"],
+                    "action": job["action"], "slug": job["slug"]})
+
+
 # ── Data apps (/data-app skill): Tableau Next and Tableau Cloud ──────────────
 DATA_APP_PLATFORMS = {"next": {"title": "Data Apps for Tableau Next", "conn": "salesforce"},
                       "cloud": {"title": "Data Apps for Tableau Cloud", "conn": "tableau_cloud"}}

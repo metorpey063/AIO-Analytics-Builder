@@ -4,12 +4,16 @@ Claude does the creative part (reads the questions, researches the answers, writ
 does the rest the same way every time:
 
     brand    the company's logo, colors and fonts from its website -> demos/{slug}/{slug}_qa_brand.json
+    draft    (the Web UI's path) Claude pulls out the questions, AIO searches help.tableau.com / help.salesforce.com
+             and reads the top pages, Claude writes the spec, check runs with one fix round; --feedback revises
     check    the spec's structure and its tone rules (names, grading words, offers) -> errors / warnings
     build    the dataset, a standalone HTML file anyone can open, a picture of it, and (with --profile and
              --project) the same page as a Tableau Cloud data app on a published datasource
     remove   the workbook and datasource a build published (nothing else)
 
     python3 customer_qa.py brand  --slug S --company "Roadsafe" --url https://www.roadsafetraffic.com
+    python3 customer_qa.py draft  --slug S --company "Roadsafe" --questions-file notes.txt \
+                                  [--compare "Tableau Server|Tableau Cloud"] [--exclude "Name,Name"] [--feedback "..."]
     python3 customer_qa.py check  --slug S
     python3 customer_qa.py build  --slug S [--profile <tableau connection> --project <project LUID>]
     python3 customer_qa.py remove --slug S
@@ -348,6 +352,250 @@ def check(spec):
     return errors, warnings
 
 
+# ── Draft (AIO's own Claude call: what the skill's Steps 3-4 do in Claude Code) ─
+
+ALLOWED_DOCS = ("help.tableau.com", "help.salesforce.com", "docs.salesforce.com")
+PAGE_CHARS = 7000        # text kept per fetched page
+PAGES_PER_QUESTION = 2
+MAX_QUESTIONS = 10
+
+WRITING_RULES = """Writing rules (SEs asked for every one of these):
+1. No people's names anywhere on the page (the page usually goes back to the people who asked). Write each
+   question as a "we" question from the customer's team, and `context` as why it matters to the business,
+   never a quote from someone.
+2. Badges are outcomes, never grades: "Built in", "Covered", "Handled for you", "Managed for you",
+   "Yours to keep". Never "Partly true", "True", "Valid", "Myth".
+3. No offers of work (no "we'll build", workshops, calls, side-by-side rebuilds, "we recommend"). The page
+   answers the question and moves on: it should speed a decision up, not add a step.
+4. Show why the worry goes away: name what the control or habit protected ("rollbacks fixed version
+   mismatches"), then what changes so it's no longer needed. Lead with what the customer gains.
+5. Stay honest where it matters: keep real limits in the checklist or the `note` (e.g. "Raw SQL on the
+   backend tables: No"). The customer will check, and a page that admits the trade-off is believed.
+6. Short: a question under 120 characters, a block under ~90 words. Plain words. Every number and claim
+   must come from the research excerpts given; leave out what they don't support (say so in `note` if it
+   matters). Never repeat a claim from the questions text without a source."""
+
+SPEC_FORMAT = """Return one JSON object in a ```json fence:
+{"title": "<Company>: <topic>", "subtitle": "<who asked, what was checked, the date>. Click a question to open it.",
+ "headline": "<N> questions, and <what the reader gets>", "intro": "Each card shows <what the blocks are>.",
+ "block_labels": ["<panel 1>", "<panel 2>", "<panel 3, the takeaway>"],
+ "questions": [{"id": "Q1", "question": "...", "context": "why it matters to <Company>", "badge": "<outcome>",
+   "tone": "good|warn|flat", "blocks": ["...", "...", "..."],
+   "checklist": [{"item": "...", "left": "Yes: ...|No: ...|Partly: ...", "right": "Yes: ...", "source": "<url>"}],
+   "charts": [{"title": "<chart, with unit>", "label": "...", "value": 5, "display": "5 TB", "source": "<url>"}],
+   "note": "<edition / licensing caveat, or what couldn't be confirmed>", "sources": ["<url>", "..."]}]}
+- block_labels: 2-3 panels, the same for every question. With a comparison, e.g. "On <left> today",
+  "What changes on <right>", "What it means for <Company>"; without, e.g. "The short answer", "How it works",
+  "What it means for <Company>". Every question has exactly that many blocks.
+- checklist (3-6 rows) only when there's a comparison: left is the first side, right the second; every cell
+  starts Yes: / No: / Partly:. charts are optional: only for numbers in the excerpts, 2-4 bars per title.
+- sources: the excerpt URLs the question's facts came from."""
+
+
+def _allowed(url):
+    host = urlparse(url).netloc.lower()
+    return any(host == d or host.endswith("." + d) for d in ALLOWED_DOCS)
+
+
+def _page_text(url):
+    """Readable text of a docs page ('' when it can't be read, e.g. Salesforce Help's script-only pages)."""
+    try:
+        r = _get(url, timeout=30)
+    except Exception:
+        return ""
+    t = r.text
+    if "<html" in t[:2000].lower():
+        t = re.sub(r"(?is)<(script|style|nav|header|footer)[^>]*>.*?</\1>", " ", t)
+        t = htmlmod.unescape(re.sub(r"<[^>]+>", " ", t))
+    t = re.sub(r"[ \t]+", " ", re.sub(r"\n\s*\n+", "\n", t)).strip()
+    return "" if len(t) < 400 or "Sorry to interrupt" in t[:600] else t[:PAGE_CHARS]
+
+
+def _rendered(urls):
+    """{url: text} for script-only pages (Salesforce Help articles), read in Playwright's Chromium."""
+    out = {}
+    try:
+        import deps
+        if not urls or not deps.browser_ready(log=lambda m: None).get("ok"):
+            return out
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            pg = b.new_page()
+            for u in urls:
+                try:
+                    pg.goto(u, wait_until="domcontentloaded", timeout=45000)
+                    pg.wait_for_function("document.body && document.body.innerText.length > 1500", timeout=25000)
+                    pg.wait_for_timeout(1200)
+                    t = pg.evaluate("(document.querySelector('article, main, [role=main]') || document.body).innerText")
+                    i = t.find("Publish Date")          # Help articles: skip the site banners above the title
+                    t = t[max(0, t.rfind("\n", 0, max(0, i - 2))):] if i > 0 else t
+                    out[u] = re.sub(r"\n\s*\n+", "\n", t).strip()[:PAGE_CHARS]
+                except Exception:
+                    out[u] = ""
+            b.close()
+    except Exception:
+        pass
+    return out
+
+
+def _search(query):
+    """Web results on the allowed docs sites only (web-ui/researcher's DuckDuckGo search)."""
+    sys.path.insert(0, os.path.join(ROOT, "web-ui"))
+    try:
+        from researcher import _ddg_search
+    except Exception:
+        return []
+    # DuckDuckGo here returns nothing for `site:` queries, so search plainly and keep the docs results.
+    # Salesforce Help lists one article per language: keep the English one.
+    hits, seen = [], set()
+    for q in (query, f"{query} Tableau help"):
+        for h in _ddg_search(q, max_results=10):
+            url = h.get("url", "")
+            if not _allowed(url):
+                continue
+            if "help.salesforce.com" in url:
+                m = re.search(r"id=([\w.]+)", url)
+                if m and "language=en" not in url and "language=" in url:
+                    continue
+                key = m.group(1) if m else url
+            else:
+                key = url.split("#")[0]
+            if key not in seen:
+                seen.add(key)
+                hits.append(h)
+    return hits
+
+
+def research(questions, progress=print):
+    """{qid: [{url, title, snippet, text}]}: the top docs pages for each question's searches."""
+    out, cache = {}, {}
+    for q in questions:
+        hits, seen = [], set()
+        for s in (q.get("searches") or [q["question"]])[:3]:
+            progress(f"[research] {q['id']}: {s}")
+            for h in _search(s):
+                if h["url"] not in seen:
+                    seen.add(h["url"])
+                    hits.append(h)
+        pages, read = [], 0
+        for h in hits[:8]:
+            text = ""
+            if read < PAGES_PER_QUESTION:      # read the top pages that can be read; the rest stay snippets
+                if h["url"] not in cache:
+                    cache[h["url"]] = _page_text(h["url"])
+                text = cache[h["url"]]
+                read += bool(text)
+            pages.append({"url": h["url"], "title": h.get("title", ""), "snippet": h.get("snippet", ""), "text": text})
+        out[q["id"]] = pages
+    # Script-only pages (Salesforce Help) come back empty from a plain fetch: read the top ones in Chromium
+    need = []
+    for pages in out.values():
+        for pg in pages[:4]:
+            if not pg["text"] and "help.salesforce.com" in pg["url"] and pg["url"] not in need:
+                need.append(pg["url"])
+    if need:
+        progress(f"[research] reading {len(need)} Salesforce Help page(s) in the browser")
+        got = _rendered(need[:8])
+        for pages in out.values():
+            for pg in pages:
+                if not pg["text"] and got.get(pg["url"]):
+                    pg["text"] = got[pg["url"]]
+    return out
+
+
+def _excerpts(found):
+    parts = []
+    for qid, pages in found.items():
+        parts.append(f"### {qid}")
+        if not pages:
+            parts.append("(nothing found on the docs sites)")
+        for p in pages:
+            parts.append(f"- {p['title']} <{p['url']}>\n  {p['snippet']}" + (f"\n  ---\n{p['text']}\n  ---" if p["text"] else ""))
+    return "\n".join(parts)
+
+
+def _fixed(spec, inputs):
+    """The fields the SE chose (never Claude's to change)."""
+    spec["company"] = inputs["company"]
+    spec["theme"] = inputs.get("theme") or "dark"
+    spec["exclude_names"] = inputs.get("exclude_names") or []
+    spec["checked"] = date.today().isoformat()
+    left, right = ((inputs.get("compare") or []) + ["", ""])[:2]
+    if left and right:
+        spec["compare"] = {"left": left, "right": right}
+    else:
+        spec.pop("compare", None)
+        for q in spec.get("questions", []):
+            q.pop("checklist", None)
+    return spec
+
+
+def draft(slug, company, questions_text, compare=None, exclude_names=None, theme="dark", feedback="",
+          progress=print):
+    """Write demos/{slug}/{slug}_qa.json from the SE's questions: Claude pulls the questions out, AIO searches
+    help.tableau.com / help.salesforce.com and reads the top pages, Claude writes the spec, then `check` runs
+    with one fix round on errors. With `feedback`, revises the current spec against the saved research.
+    Returns {spec, errors, warnings}."""
+    sys.path.insert(0, ROOT)
+    from revintel import llm
+    compare = [c.strip() for c in (compare or []) if c and c.strip()][:2]
+    inputs = {"company": company, "questions_text": questions_text, "compare": compare,
+              "exclude_names": [n.strip() for n in (exclude_names or []) if n.strip()], "theme": theme}
+    raw = path(slug, "qa_claude.txt")
+    cmp_line = (f"Comparison shown in each card: {compare[0]} (left) vs {compare[1]} (right)." if len(compare) == 2
+                else "No comparison: leave out checklists.")
+    names = ", ".join(inputs["exclude_names"]) or "(none given; still name no one)"
+    system = ("You write customer Q&A pages for a Salesforce / Tableau solution engineer. " + WRITING_RULES
+              + "\n\n" + SPEC_FORMAT)
+    current = load_json(path(slug, "qa.json"))
+    if feedback and current:
+        found = load_json(path(slug, "qa_research.json"), {}) or {}
+        progress("[draft] revising the page with your feedback")
+        user = (f"Company: {company}\n{cmp_line}\nNames to keep off the page: {names}\n\n"
+                f"## The current page spec\n```json\n{json.dumps(current, indent=1)}\n```\n\n"
+                f"## Change requested by the SE\n{feedback}\n\n## Research excerpts (the only allowed facts)\n"
+                + _excerpts(found) + "\n\nReturn the whole revised spec (same format), changing only what the "
+                "feedback asks for.")
+        spec = llm.ask_json(system, user, raw_path=raw, effort="medium", max_tokens=32000)
+    else:
+        if not questions_text.strip():
+            raise SystemExit("Paste the questions, or upload the transcript or document they're in.")
+        progress("[questions] finding the questions in what you gave")
+        qs = llm.ask_json(
+            "You pull a customer's questions out of notes, emails or call transcripts. Keep the questions the "
+            "customer actually raised (merge repeats), in their terms, and no people's names.",
+            f"Company: {company}\n{cmp_line}\n\n## What the SE gave\n{questions_text[:60000]}\n\n"
+            f"Return ```json {{\"questions\": [{{\"id\": \"Q1\", \"question\": \"the question, as a 'we' "
+            f"question from {company}'s team\", \"searches\": [\"2-3 short web searches that would find the "
+            f"answer in Tableau / Salesforce help\"]}}]}}``` with at most {MAX_QUESTIONS} questions.",
+            raw_path=raw, effort="low", max_tokens=8000).get("questions", [])[:MAX_QUESTIONS]
+        if not qs:
+            raise SystemExit("Claude found no questions in that text. Paste the questions themselves.")
+        progress(f"[questions] done: {len(qs)} found")
+        found = research(qs, progress)
+        save_json(path(slug, "qa_research.json"), found)
+        progress(f"[research] done: {sum(1 for v in found.values() for p in v if p['text'])} pages read")
+        progress("[draft] Claude is writing the answers")
+        user = (f"Company: {company}\n{cmp_line}\nNames to keep off the page: {names}\nToday: {date.today().isoformat()}\n\n"
+                "## The questions\n" + "\n".join(f"- {q['id']}: {q['question']}" for q in qs)
+                + "\n\n## What the SE gave (for context; not a source of facts)\n" + questions_text[:20000]
+                + "\n\n## Research excerpts (the only allowed facts)\n" + _excerpts(found))
+        spec = llm.ask_json(system, user, raw_path=raw, effort="medium", max_tokens=32000)
+    spec = _fixed(spec, inputs)
+    errors, warnings = check(spec)
+    if errors:
+        progress(f"[draft] fixing {len(errors)} problem(s)")
+        fix = (f"This page spec fails these checks. Fix every one, keep everything else:\n- "
+               + "\n- ".join(errors + warnings) + f"\n\n```json\n{json.dumps(spec, indent=1)}\n```")
+        spec = _fixed(llm.ask_json(system, fix, raw_path=raw, effort="low", max_tokens=32000), inputs)
+        errors, warnings = check(spec)
+    save_json(path(slug, "qa.json"), spec)
+    save_json(path(slug, "qa_input.json"), {k: v for k, v in inputs.items()})
+    progress("[draft] done")
+    return {"spec": spec, "errors": errors, "warnings": warnings}
+
+
 # ── Dataset and page ─────────────────────────────────────────────────────────
 
 def rows(spec):
@@ -475,7 +723,7 @@ def export_html(slug, spec, data):
 def picture(html_file, png_file):
     """Picture of the HTML page with the first card open, and any page errors (Playwright's Chromium)."""
     import deps
-    if not deps.browser_ready():
+    if not deps.browser_ready(log=lambda m: None).get("ok"):
         return None, ["Playwright's Chromium isn't available, so no picture was taken"]
     from playwright.sync_api import sync_playwright
     errs = []
@@ -539,7 +787,7 @@ def publish_cloud(slug, spec, data, profile, project_id):
     qcp.setdefault("created_workbooks", [])
     if cp.get("workbook_id") and cp["workbook_id"] not in qcp["created_workbooks"]:
         qcp["created_workbooks"].append(cp["workbook_id"])
-    qcp.update({"url": cp.get("url"), "image": cp.get("image")})
+    qcp.update({"url": cp.get("url"), "image": os.path.basename(cp.get("image") or "")})
     save_json(path(slug, "qa_checkpoint.json"), qcp)
     return qcp
 
@@ -562,6 +810,10 @@ def build(slug, profile=None, project_id=None):
     html_file = export_html(slug, spec, data)
     png, errs = picture(html_file, path(slug, "qa.png"))
     result = {"html": html_file, "picture": png, "page_errors": errs, "warnings": warnings}
+    qcp = load_json(path(slug, "qa_checkpoint.json"), {})
+    qcp.update({"html": os.path.basename(html_file), "picture": os.path.basename(png) if png else "",
+                "built": date.today().isoformat()})
+    save_json(path(slug, "qa_checkpoint.json"), qcp)
     if profile and project_id:
         qcp = publish_cloud(slug, spec, data, profile, project_id)
         result.update({"url": qcp.get("url"), "cloud_picture": qcp.get("image")})
@@ -613,6 +865,15 @@ def main(argv=None):
     bd.add_argument("--slug", required=True)
     bd.add_argument("--profile")
     bd.add_argument("--project")
+    d = sub.add_parser("draft")
+    d.add_argument("--slug", required=True)
+    d.add_argument("--company", required=True)
+    d.add_argument("--questions-file", help="a text file with the questions, notes or transcript")
+    d.add_argument("--questions", default="", help="the questions as text")
+    d.add_argument("--compare", default="", help='the two sides, e.g. "Tableau Server|Tableau Cloud" (blank: none)')
+    d.add_argument("--exclude", default="", help="names to keep off the page, comma-separated")
+    d.add_argument("--theme", default="dark", choices=["dark", "light"])
+    d.add_argument("--feedback", default="", help="revise the current spec")
     r = sub.add_parser("remove")
     r.add_argument("--slug", required=True)
     a = ap.parse_args(argv)
@@ -631,6 +892,13 @@ def main(argv=None):
         if bool(a.profile) != bool(a.project):
             raise SystemExit("Tableau Cloud needs both --profile and --project (or neither for the HTML only).")
         build(a.slug, a.profile, a.project)
+    elif a.cmd == "draft":
+        text = open(a.questions_file, encoding="utf-8").read() if a.questions_file else a.questions
+        out = draft(a.slug, a.company, text, a.compare.split("|") if a.compare else [], a.exclude.split(","), a.theme,
+                    a.feedback, progress=lambda m: print(m, flush=True))
+        print("RESULT_JSON " + json.dumps({"errors": out["errors"], "warnings": out["warnings"],
+                                           "questions": len(out["spec"].get("questions", []))}), flush=True)
+        sys.exit(1 if out["errors"] else 0)
     elif a.cmd == "remove":
         remove(a.slug)
 
