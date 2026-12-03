@@ -408,6 +408,13 @@ def run(apply=False, refresh=False, on=None, force=False, close=None, close_only
         touches.run(apply=True, quiet=True)
     except BaseException as ex:   # never fail a roll that already wrote
         print(f"(featured-deal touches skipped: {str(ex)[:160]})")
+    try:   # the model's two stored counts (activities in 30 days, account wins in a year) go stale as the days pass
+        from revintel import ed_fields
+        n = ed_fields.refresh_counts(apply=True, quiet=True)
+        if n:
+            print(f"  refreshed the win-likelihood model's counts on {n} open deals")
+    except BaseException as ex:
+        print(f"(model input counts skipped: {str(ex)[:160]})")
     print("Rolled. CRM Analytics only sees this after Data Sync + the recipes: run `refresh` (about 45–60 minutes).")
     if refresh:
         import crma_refresh

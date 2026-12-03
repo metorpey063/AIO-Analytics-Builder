@@ -1491,7 +1491,8 @@ REVINTEL_WRITES = {"team-people": ["team", "people"], "apply": ["apply"], "team-
                    "team-quotas": ["team", "quotas"], "refresh": ["refresh"], "roll": ["roll", "--apply"], "add": ["add", "--apply"],
                    "account360": ["account360"], "opty360": ["opty360"], "touches": ["touches", "--apply"],
                    "cases": ["cases", "--apply"], "ed-dataset-load": ["ed-dataset", "--load"],
-                   "ed-fields": ["ed-fields", "--apply"]}
+                   "ed-fields": ["ed-fields", "--apply"], "ed-values": ["ed-fields", "--values", "--apply"],
+                   "ed-refresh": ["ed-fields", "--refresh-counts", "--apply"]}
 
 
 def _revintel_dir(slug):

@@ -8,6 +8,9 @@ Four things point at that deal:
   - an open task on the renewal that is overdue by more than the Command Center's 12 days, on a contact of the account
     (Sales Rep Command Center → Overdue Activities; Account Management's Inspector counts overdue activities by
     contact, so a task with no contact is dropped)
+  - a completed call on the renewal `last_touch_days` ago, so the opportunity has a last activity (Opportunity.LastActivityDate
+    counts only closed activity, so the open overdue task alone leaves it blank, and the win-likelihood model's "Days Since
+    Last Activity" formula with it)
   - a blank Next Step (Revenue Insights → Opportunities Needing My Attention → No Next Step; "No Activity" counts
     activity on the opportunity, so the overdue task keeps the deal off that tab by design)
   - support cases on the demo's accounts, the featured account's escalated (`cases`)
@@ -27,8 +30,9 @@ from datetime import date, timedelta
 from revintel.config import C, OUT, opt
 from revintel import apply as A
 
-DEFAULTS = {"enabled": True, "overdue_days": 19, "clear_next_step": True, "cases": True,
-            "task_subject": "Please validate opportunity: confirm the decision maker and renewal timeline"}
+DEFAULTS = {"enabled": True, "overdue_days": 19, "clear_next_step": True, "cases": True, "last_touch_days": 22,
+            "task_subject": "Please validate opportunity: confirm the decision maker and renewal timeline",
+            "touch_subject": "Call – renewal scope check-in (left voicemail)"}
 MIN_OVERDUE = 13   # the Command Center's Overdue Activities counts tasks overdue for more than 12 days
 
 
@@ -101,6 +105,20 @@ def run(apply=False, quiet=False):
         else:
             say(f"  = overdue task already there ({t['ActivityDate']})")
 
+    # 1b. a completed touch, so the deal has a last activity (the overdue task is open, which LastActivityDate ignores)
+    if int(cfg.get("last_touch_days") or 0):
+        last = A.query(f"SELECT LastActivityDate FROM Opportunity WHERE Id = '{opp['Id']}'")[0]["LastActivityDate"]
+        if not last:
+            when = (date.today() - timedelta(days=int(cfg["last_touch_days"]))).isoformat()
+            say(f"  + completed call on {when} (the deal has no last activity)")
+            if apply:
+                A.sf("data", "create", "record", "-s", "Task", "-v",
+                     f"Subject='{cfg['touch_subject']}' Status='Completed' Priority='Normal' ActivityDate={when} "
+                     f"OwnerId={opp['OwnerId']} WhatId={opp['Id']}" + (f" WhoId={who}" if who else ""))
+            done.append("last touch")
+        else:
+            say(f"  = last activity {last}")
+
     # 2. no next step
     if cfg["clear_next_step"]:
         if opp.get("NextStep"):
@@ -114,7 +132,7 @@ def run(apply=False, quiet=False):
     # 3. support cases, and the escalated checkbox
     if cfg["cases"]:
         from revintel import cases
-        have = A.query("SELECT COUNT(Id) n FROM Case WHERE Account.Demo_External_ID__c != null")
+        have = A.query(f"SELECT COUNT(Id) n FROM Case WHERE {cases.mine()}")
         if int(have[0]["n"]) == 0:
             say("  + support cases for the demo accounts")
             if apply:

@@ -46,6 +46,16 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — The win-likelihood model's inputs on the open deals, and keeping them current (v2.34.0)
+
+### Added
+- **`ed-fields --values [--apply]`** (Web UI: **Fill the fields on open deals**) writes the deployed model's inputs on every open demo deal: the fields `ed-fields` created, plus the existing SDO fields it reads (Competitor, Contract Terms, Discount %, Lead Source, Exec Meeting, Interactive Demo, Project Budgeted, ROI Analysis). Story-consistent: the featured renewal reads Dopple Ganger, compete team not engaged, an expired quote, no decision-maker meeting and an unconfirmed timeline. Without them the record-page prediction lists them under "Data Alerts".
+- **`ed-fields --refresh-counts [--apply]`** (Web UI: **Refresh model inputs**) recalculates the two counts AIO stores, Activities Last 30 Days and Account Wins Past Year, from the org's real tasks, events and closed deals. A formula can't count related records, so these go stale; **`roll --apply` runs it**. Days Since Last Activity is a formula and ages by itself.
+- `touches` logs a completed call on the featured renewal (`last_touch_days`, default 22): `Opportunity.LastActivityDate` counts only closed activity, so with only the open overdue task the deal had no last activity and the model's Days Since Last Activity was blank.
+- A "None" value on the Competitor picklist, because the training data has it as a value, so a deal with no competitor isn't "missing".
+
+---
+
 ## 2026-12-03 — Einstein Discovery: one dataset, the Opportunity fields, and the Inspector fix (v2.33.0)
 
 ### Added

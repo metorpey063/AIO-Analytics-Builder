@@ -246,6 +246,8 @@
             <button class="btn btn-secondary btn-sm" onclick="runStep('ed-dataset-load', true)" title="Creates one dataset in the AIO Account Insights app">Load into CRM Analytics</button>
             <button class="btn btn-secondary btn-sm" onclick="runStep('ed-fields-plan')" title="Shows the Opportunity fields the model needs; writes nothing">Preview Opportunity fields</button>
             <button class="btn btn-secondary btn-sm" onclick="runStep('ed-fields', true)">Create Opportunity fields</button>
+            <button class="btn btn-secondary btn-sm" onclick="runStep('ed-values', true)" title="Fills the model's inputs on the open demo deals">Fill the fields on open deals</button>
+            <button class="btn btn-secondary btn-sm" onclick="runStep('ed-refresh', true)" title="Recalculates Activities Last 30 Days and Account Wins Past Year from the org's real data">Refresh model inputs</button>
         </div>
     </div>
     <div id="ri-eam" class="hidden" style="margin-top:12px"></div>
@@ -353,6 +355,8 @@ function runStep(action, writes = false, extra = {}) {
                 ? `Creates the CRM Analytics dataset Opportunity_Win_Training in the AIO Account Insights app of ${$('ri-org').value}. Continue?`
             : action === 'ed-fields'
                 ? `Creates 7 custom fields on Opportunity in the org ${$('ri-org').value} (and adds four values to the Competitor picklist), with access through the AIO Demo Field Access permission set. Continue?`
+            : action === 'ed-values' || action === 'ed-refresh'
+                ? `Writes the win-likelihood model's input fields on the open demo deals in the org ${$('ri-org').value} (nothing else changes). Continue?`
             : action === 'cases'
                 ? `Adds about 200 support cases to the demo's accounts in the org ${$('ri-org').value} (nothing happens if they already exist). Continue?`
                 : `${what} writes to the org ${$('ri-org').value}. Backups are written first. Continue?`;

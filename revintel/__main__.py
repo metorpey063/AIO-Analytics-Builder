@@ -10,7 +10,7 @@
     python3 -m revintel <demo_folder> refresh [--plan] [--skip-sync]   # Data Sync + CRMA recipes in order
     python3 -m revintel <demo_folder> reset              # delete pool opps/contacts/activities (date refresh)
     python3 -m revintel <demo_folder> walkthrough        # write the demo click path ({slug}_demo_walkthrough.html)
-    python3 -m revintel <demo_folder> ed-fields [--apply]   # the Opportunity fields an Einstein Discovery win-likelihood model needs (dry run unless --apply)
+    python3 -m revintel <demo_folder> ed-fields [--values|--refresh-counts] [--apply]   # the Opportunity fields an ED win-likelihood model needs, or (--values) their values on the open deals (dry run unless --apply)
     python3 -m revintel <demo_folder> inspector-fix [--apply]   # name the Inspector component's days-since column (it reads "–"); dry run unless --apply
     python3 -m revintel <demo_folder> touches [--apply]    # the featured deal's overdue task, blank next step and cases (dry run unless --apply)
     python3 -m revintel <demo_folder> ed-dataset [--rows N] [--seed N] [--check|--load]   # Einstein Discovery win-likelihood training data (CSV + data dictionary)
@@ -75,7 +75,7 @@ def main(argv):
         walkthrough.run()
     elif cmd == "ed-fields":
         from revintel import ed_fields
-        ed_fields.run(apply="--apply" in argv)
+        ed_fields.run(apply="--apply" in argv, values="--values" in argv, counts="--refresh-counts" in argv)
     elif cmd == "inspector-fix":
         from revintel import inspector_fix
         inspector_fix.run(apply="--apply" in argv)
