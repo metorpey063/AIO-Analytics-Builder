@@ -4,6 +4,19 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — Deploy Service Insights to any org, and seed real service history (v2.40.0)
+
+### Added
+- **/deploy-service-insights** (`python3 -m serviceinsights check|deploy|status|reset --profile <key>`): the 3 Service Insights dashboards (Cases, Omni-Channel, My Service Performance; 46 vizzes, 95 calcs, 29 metrics) on any org with Data Cloud, backed by 14 Ingest API streams of snapshot data. Dates move to the deploy week (whole weeks, so weekdays hold), and the presenter's rows become the deploying user's, so My Service Performance shows their own numbers. First deploy to AIO Dev: every widget `Ok`, all 29 metrics return data, and the story metrics match the source org (CSAT 4.42, handle time 12.86 min, wait 0.18 h, utilization 68.1%)
+- **`python3 -m serviceinsights snapshot demos/{slug}`** (maintainer, read-only): the seeded org's DMOs → `serviceinsights/package/data/` (0.4 MB gzipped), with generic case subjects instead of the customer's product names
+- **/seed-service-insights**: the command for the seeder added in v2.34.8
+
+### Changed
+- `salesinsights/deploy.py` takes a `Product` (names, package, source-org guard, data source, viz API version), so Service Insights reuses the whole engine. Sales Insights' behaviour and checkpoints are unchanged
+- `salesinsights/capture.py` follows metric filters (Service Insights' Cost to Serve filters on a calc the trace missed). The Sales package is unchanged
+
+---
+
 ## 2026-12-03 — Rev Intel agentic demo: one shared Revenue Intelligence model per org, refreshed by every roll, prompts in the walkthrough (v2.39.0)
 
 ### Changed

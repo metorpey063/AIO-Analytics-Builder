@@ -176,6 +176,9 @@ class _Need:
             self.ref(d)
         for d in (mt.get("insightsSettings") or {}).get("insightsDimensionsReferences") or []:
             self.ref(d)
+        for f in mt.get("filters") or []:   # e.g. Cost_to_Serve_SI_mtc filters on the calc Is_Bot_SI_clc
+            obj, _, fld = f["fieldName"].rpartition(".")
+            self.field(obj or None, fld)
 
 
 def _trace_dashboard(need, comp, reqs):

@@ -3015,6 +3015,23 @@
     "_kind": "measurements"
    },
    {
+    "apiName": "Is_Bot_SI_clc",
+    "dataType": "Text",
+    "description": "Indicates that the record is not a bot.",
+    "displayCategory": "Discrete",
+    "expression": "'No'",
+    "filters": [],
+    "isOverrideBase": false,
+    "isQueryable": "Queryable",
+    "isVisible": true,
+    "label": "Is Bot?",
+    "level": "Row",
+    "overriddenProperties": [],
+    "semanticDataType": "None",
+    "sortOrder": "None",
+    "_kind": "dimensions"
+   },
+   {
     "apiName": "Is_Reassigned_SI_clc",
     "dataType": "Text",
     "description": "Indicates if the agent work was reassagned to more than one user.  Users may be customers, partners, guests, or others.",

@@ -1,0 +1,22 @@
+{
+ "capture_date": "2026-12-03",
+ "source": "tab-next-and-slack-org-yvh6i7",
+ "demo": "osmose_service",
+ "presenter_user_id": "005fj00000FaNDZAA3",
+ "rows": {
+  "Case": 3532,
+  "AgentServicePresence": 6261,
+  "AgentWork": 4069,
+  "CaseUpdate": 3618,
+  "EmailMessage": 5620,
+  "SurveyInvitation": 1727,
+  "SurveyQuestionResponse": 1727,
+  "SurveyQuestion": 1,
+  "SurveyResponse": 1727,
+  "SurveySubject": 1727,
+  "User": 6,
+  "UserGroup": 7,
+  "OperatingHours": 1,
+  "ServicePresenceStatus": 5
+ }
+}

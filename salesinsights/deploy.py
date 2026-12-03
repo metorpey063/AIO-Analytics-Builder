@@ -40,30 +40,46 @@ class DeployError(SystemExit):
     pass
 
 
+class Product:
+    """What differs between the packages this engine deploys (Sales Insights here; Service Insights in
+    serviceinsights/deploy.py): names, the package file, the source-org guard and where the rows come from.
+    write_data(data_dir, org) writes one CSV per data-contract table and returns {table: path}."""
+
+    def __init__(self, key, label, source_sdm, package_file, description, write_data, pkg_dir=PKG,
+                 viz_api=(VIZ, MINOR)):
+        self.key, self.label, self.source_sdm, self.description = key, label, source_sdm, description
+        self.package_file, self.write_data, self.pkg_dir = package_file, write_data, pkg_dir
+        self.viz, self.minor = viz_api   # vizzes + dashboards post at the API version they were captured on
+
+
+SALES = Product("sales_insights", LABEL, SOURCE_SDM, "sales_insights_package.json",
+                "Sales Insights (standalone), deployed by AIO", lambda data_dir, org: generate.write_csvs(data_dir))
+
+
 # ---- checkpoint ------------------------------------------------------------------------------
 
-def _dir(profile):
-    d = os.path.join(ROOT, "demos", "sales_insights", profile)
+def _dir(profile, key="sales_insights"):
+    d = os.path.join(ROOT, "demos", key, profile)
     os.makedirs(d, exist_ok=True)
     return d
 
 
-def _load_cp(profile):
-    p = os.path.join(_dir(profile), "checkpoint.json")
+def _load_cp(profile, key="sales_insights"):
+    p = os.path.join(_dir(profile, key), "checkpoint.json")
     if os.path.exists(p):
         return json.load(open(p))
-    return {"profile": profile, "done": [], "streams": {}, "jobs": {}, "workspace": None, "sdm": None,
+    return {"profile": profile, "product": key, "done": [], "streams": {}, "jobs": {}, "workspace": None, "sdm": None,
             "semantic": {}, "vizzes": {}, "dashboards": {}, "failures": {}}
 
 
 def _save_cp(cp):
-    with open(os.path.join(_dir(cp["profile"]), "checkpoint.json"), "w") as f:
+    with open(os.path.join(_dir(cp["profile"], cp.get("product", "sales_insights")), "checkpoint.json"), "w") as f:
         json.dump(cp, f, indent=1, default=str)
 
 
 class _Org:
-    def __init__(self, profile):
-        self.profile = profile
+    def __init__(self, profile, product=SALES):
+        self.profile, self.p = profile, product
         self.cfg = load_config(profile)
         self.sf = self.cfg["salesforce"]
         self.refresh()
@@ -105,9 +121,9 @@ def _drop_key(o, key):
     return found
 
 
-def _package():
-    return json.load(open(os.path.join(PKG, "sales_insights_package.json"))), \
-        json.load(open(os.path.join(PKG, "data_contract.json")))
+def _package(product=SALES):
+    return json.load(open(os.path.join(product.pkg_dir, product.package_file))), \
+        json.load(open(os.path.join(product.pkg_dir, "data_contract.json")))
 
 
 def _sub(obj, mapping):
@@ -120,9 +136,9 @@ def _sub(obj, mapping):
 # ---- phase 0 ---------------------------------------------------------------------------------
 
 def _preflight(org, cp):
-    r = org.req("GET", f"{SEM}/ssot/semantic/models/{SOURCE_SDM}")
+    r = org.req("GET", f"{SEM}/ssot/semantic/models/{org.p.source_sdm}")
     if r.status_code == 200:
-        raise DeployError(f"Refusing to deploy: {org.inst} is the Sales Insights source org ({SOURCE_SDM} exists). "
+        raise DeployError(f"Refusing to deploy: {org.inst} is the {org.p.label} source org ({org.p.source_sdm} exists). "
                           "Pick another profile.")
     for k in ("connector_sf_id", "connector_uuid_name", "ingestion_connector_name"):
         if not org.sf.get(k):
@@ -132,9 +148,9 @@ def _preflight(org, cp):
         raise DeployError(f"Ingest connector {org.sf['connector_sf_id']} not found on {org.inst}: {r.status_code} {r.text[:200]}")
     if not cp["workspace"]:
         r = org.req("GET", f"{SEM}/tableau/workspaces?limit=200")
-        mine = [w for w in (r.json().get("workspaces", []) if r.ok else []) if w.get("label") == LABEL]
+        mine = [w for w in (r.json().get("workspaces", []) if r.ok else []) if w.get("label") == org.p.label]
         if mine:
-            print(f"  note: a '{LABEL}' workspace already exists ({mine[0]['name']}); this deploy creates its own, "
+            print(f"  note: a '{org.p.label}' workspace already exists ({mine[0]['name']}); this deploy creates its own, "
                   "with a numbered apiName")
     print(f"  org {org.inst}, connector {org.sf['ingestion_connector_name']}")
 
@@ -142,8 +158,8 @@ def _preflight(org, cp):
 # ---- phase 1: data ---------------------------------------------------------------------------
 
 def _data(org, cp, contract):
-    data_dir = os.path.join(_dir(org.profile), "data")
-    paths = generate.write_csvs(data_dir)
+    data_dir = os.path.join(_dir(org.profile, org.p.key), "data")
+    paths = org.p.write_data(data_dir, org)
     cid, cuuid = org.sf["connector_sf_id"], org.sf["connector_uuid_name"]
     existing = {s["name"] for s in org.req("GET", f"v62.0/ssot/connections/{cid}/schema").json().get("schemas", [])}
     for table, spec in contract.items():
@@ -208,15 +224,15 @@ def _data(org, cp, contract):
 
 def _sdm(org, cp, pkg):
     if not cp["workspace"]:
-        r = org.req("POST", f"{SEM}/tableau/workspaces", {"label": LABEL, "description": "Sales Insights (standalone), deployed by AIO"})
+        r = org.req("POST", f"{SEM}/tableau/workspaces", {"label": org.p.label, "description": org.p.description})
         if not r.ok:
             raise DeployError(f"workspace: {r.status_code} {r.text[:300]}")
-        cp["workspace"] = {"name": r.json()["name"], "label": r.json().get("label", LABEL)}
+        cp["workspace"] = {"name": r.json()["name"], "label": r.json().get("label", org.p.label)}
         _save_cp(cp)
     if not cp["sdm"]:
         sm = pkg["semanticModel"]
         dlo = {f"{{{{DLO:{t}}}}}": s["dlo"] for t, s in cp["streams"].items()}
-        body = {"label": LABEL, "description": sm["description"], "dataspace": "default",
+        body = {"label": org.p.label, "description": sm["description"], "dataspace": "default",
                 "semanticDataObjects": _sub(sm["dataObjects"], dlo)}
         if sm.get("businessPreferences"):
             body["businessPreferences"] = sm["businessPreferences"]
@@ -227,7 +243,7 @@ def _sdm(org, cp, pkg):
             cp["failures"]["business_preferences"] = "SDM create rejected businessPreferences; paste them in the UI"
         if not r.ok:
             raise DeployError(f"SDM: {r.status_code} {r.text[:500]}")
-        cp["sdm"] = {"apiName": r.json()["apiName"], "id": r.json()["id"], "label": LABEL}
+        cp["sdm"] = {"apiName": r.json()["apiName"], "id": r.json()["id"], "label": org.p.label}
         _save_cp(cp)
     print(f"  workspace {cp['workspace']['name']}, SDM {cp['sdm']['apiName']} ({cp['sdm']['id']})")
 
@@ -296,7 +312,7 @@ def _create_named(org, path, body, name):
     """POST with the source name; on a name clash (another deploy in this org) retry with a suffix."""
     for i in range(0, 4):
         body["name"] = name if i == 0 else f"{name}_{i + 1}"
-        r = org.req("POST", f"{path}?{MINOR}", body)
+        r = org.req("POST", f"{path}?{org.p.minor}", body)
         if r.ok:
             return r.json().get("name", body["name"]), None
         if not re.search(r"already|duplicate|unique|in use", r.text, re.I):
@@ -310,7 +326,7 @@ def _vizzes(org, cp, pkg):
     for name, spec in pkg["visualizations"].items():
         if name in cp["vizzes"]:
             continue
-        created, err = _create_named(org, f"{VIZ}/tableau/visualizations", _sub(spec, base), name)
+        created, err = _create_named(org, f"{org.p.viz}/tableau/visualizations", _sub(spec, base), name)
         if created:
             cp["vizzes"][name] = created; fails.pop(name, None)
         else:
@@ -332,7 +348,7 @@ def _dashboards(org, cp, pkg):
         left = sorted(set(re.findall(r"\{\{[^}]+\}\}", json.dumps(body))))
         if left:
             fails[name] = f"unresolved placeholders {left[:5]}"; _save_cp(cp); continue
-        created, err = _create_named(org, f"{VIZ}/tableau/dashboards", body, name)
+        created, err = _create_named(org, f"{org.p.viz}/tableau/dashboards", body, name)
         if created:
             cp["dashboards"][name] = created; fails.pop(name, None)
         else:
@@ -377,7 +393,7 @@ def _verify(org, cp, pkg):
         if not ok:
             problems.append(f"metric {m['apiName']} returned no data")
     for name, api in cp["dashboards"].items():
-        d = org.req("GET", f"{VIZ}/tableau/dashboards/{api}?{MINOR}").json()
+        d = org.req("GET", f"{org.p.viz}/tableau/dashboards/{api}?{org.p.minor}").json()
         widgets = d.get("widgets", {})
         bad = [(w["name"], w["type"], w.get("status")) for w in widgets.values() if w.get("status") not in (None, "Ok")]
         tokens = [t for w in widgets.values() for t in (w.get("dynamicTokens") or {}).values()]
@@ -397,10 +413,10 @@ PHASES = [("preflight", _preflight), ("data", _data), ("sdm", _sdm), ("semantic"
           ("vizzes", _vizzes), ("dashboards", _dashboards), ("verify", _verify)]
 
 
-def deploy(profile):
-    pkg, contract = _package()
-    cp = _load_cp(profile)
-    org = _Org(profile)
+def deploy(profile, product=SALES):
+    pkg, contract = _package(product)
+    cp = _load_cp(profile, product.key)
+    org = _Org(profile, product)
     cp["instance"] = org.inst
     for name, fn in PHASES:
         if name in cp["done"] and name != "preflight":
@@ -419,10 +435,10 @@ def deploy(profile):
         print("Business preferences were not accepted by the API; paste package businessPreferences into the SDM in the UI.")
 
 
-def check(profile):
+def check(profile, product=SALES):
     """Read-only preflight: auth, ingest connector, source-org guard, and any earlier deploy here."""
-    cp = _load_cp(profile)
-    org = _Org(profile)
+    cp = _load_cp(profile, product.key)
+    org = _Org(profile, product)
     print("[check]")
     _preflight(org, cp)
     if cp.get("instance") and cp["instance"] != org.inst:
@@ -434,8 +450,8 @@ def check(profile):
     print("check ok: ready to deploy")
 
 
-def status(profile):
-    cp = _load_cp(profile)
+def status(profile, product=SALES):
+    cp = _load_cp(profile, product.key)
     print(json.dumps({"instance": cp.get("instance"), "done": cp["done"], "workspace": cp["workspace"], "sdm": cp["sdm"],
                       "streams": len(cp["streams"]), "ingest_jobs": len(cp["jobs"]), "semantic": sum(1 for v in cp["semantic"].values() if v),
                       "vizzes": len(cp["vizzes"]), "dashboards": cp["dashboards"],
@@ -443,20 +459,20 @@ def status(profile):
                       "verify": cp.get("verify")}, indent=1))
 
 
-def reset(profile):
+def reset(profile, product=SALES):
     """Delete only what this profile's checkpoint says the deploy created."""
-    cp = _load_cp(profile)
-    org = _Org(profile)
+    cp = _load_cp(profile, product.key)
+    org = _Org(profile, product)
     if cp.get("instance") and cp["instance"] != org.inst:
         raise DeployError(f"Checkpoint is for {cp['instance']} but the profile now points at {org.inst}; not deleting.")
     def gone(r):
         return r.status_code in (200, 204, 404)
     for name, api in list(cp["dashboards"].items()):
-        r = org.req("DELETE", f"{VIZ}/tableau/dashboards/{api}?{MINOR}")
+        r = org.req("DELETE", f"{org.p.viz}/tableau/dashboards/{api}?{org.p.minor}")
         print(f"  dashboard {api}: {r.status_code}")
         if gone(r): cp["dashboards"].pop(name); _save_cp(cp)
     for name, api in list(cp["vizzes"].items()):
-        r = org.req("DELETE", f"{VIZ}/tableau/visualizations/{api}?{MINOR}")
+        r = org.req("DELETE", f"{org.p.viz}/tableau/visualizations/{api}?{org.p.minor}")
         if gone(r): cp["vizzes"].pop(name); _save_cp(cp)
         else: print(f"  viz {api}: {r.status_code} {r.text[:150]}")
     print(f"  vizzes left: {len(cp['vizzes'])}")
