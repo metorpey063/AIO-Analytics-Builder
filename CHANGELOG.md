@@ -46,6 +46,20 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — The featured deal survives a rebuild: touches, Opportunity 360 and cases in the Web UI and the skill (v2.32.0)
+
+### Added
+- **`python3 -m revintel demos/{slug} touches [--apply]`** keeps the walkthrough's featured deal findable from every starting point: an open task on its renewal overdue by more than the Command Center's 12 days, on one of the account's contacts (the Inspector counts overdue activities by contact), a blank Next Step (Revenue Insights → No Next Step), support cases on the demo's accounts and the `IsEscalated` checkbox on the escalated ones. Idempotent. `roll --apply` runs it at its end (the roll rewrites next steps), and **Build everything** and **Roll + add deals** in the Web UI run it before the refresh. Tune with `FEATURED` in the demo config. The walkthrough records its choice in `out/featured.json`.
+- **Web UI, Update Rev Intel step 8:** Preview and Deploy **Opportunity 360** (with its record-page filter to copy), Preview and Apply **featured-deal touches**, Preview and Add **support cases**, and **Generate Einstein Discovery data**.
+- `QUOTA_OVERRIDES` and `FEATURED` in the demo config template.
+- Tests: `tests/test_revintel_touches.py`.
+
+### Changed
+- **The `/update-rev-intel` skill** now covers what this session learned: step 4's touches and why each screen needs them (what Overdue Activities, the Inspector, No Activity and No Next Step actually count), the walkthrough and screenshots (step 8), Opportunity 360 and its per-app record-page assignment (9b), the Einstein Discovery data (10), and the commands pre-approved in its header.
+- CLAUDE.md: the project-structure entries and Known Pitfalls for the above (the Inspector's contact grouping and `IsEscalated`, No Activity vs No Next Step and the current-month period, the Commit Calculator's Best Case filter, selecting a row/bar in the screenshots, and the Inspector's "Days Since Last Activity" that still reads "–").
+
+---
+
 ## 2026-12-02 — Rev Intel talk track: the Account Management flow, a leader path to the deal, and the Inspector's numbers (v2.31.0)
 
 ### Changed

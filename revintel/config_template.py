@@ -51,6 +51,9 @@ ROLES_UNDER_CEO = []        # role names to move out of the leader's roll-up (e.
 NEW_USER_PROFILE = "SDO-Sales"
 QUOTA_START, QUOTA_COUNT = (2025, 10), 18    # first quota month, number of months
 QUOTA_FLOOR = 0.3                            # monthly quota ≥ this × the rep's average month
+QUOTA_OVERRIDES = {}                         # {"<user key>": {"2026-12": 1200000}}: set one rep's month. A month whose renewal ATR
+#   spikes (e.g. one big December) otherwise gives the quarter a quota the visible pipeline can't approach, and the Sales Rep
+#   Command Center's What If slider (fixed 0-100,000) can't move it. Aim for a quarter quota near won + commit + best case
 ROLE_FORECAST_TYPES = ["OpportunityAmount"]  # role-based types to quota (Revenue Insights uses these)
 TERRITORY_FORECAST_TYPE = None               # territory forecast type developer name, if any
 
@@ -104,3 +107,9 @@ NEXT_STEPS = {}         # stage name -> next-step text ({lead} = lead product la
 COMMENTARY = {}         # secondary loss reason -> loss commentary text
 # loss_reasons.json (Primary -> valid Secondary values, from the org's dependent picklist) is
 # validated against SEGMENTS reasons when present.
+# ── Featured deal (the talk track finds it from every starting point; `touches`, run by every roll) ──────────────────
+FEATURED = {"enabled": True,        # off = leave the featured deal's data alone
+            "overdue_days": 19,     # its renewal gets an open task this many days overdue (Command Center needs > 12)
+            "clear_next_step": True,  # blank Next Step: Revenue Insights → No Next Step lists it (current month)
+            "cases": True,          # seed support cases on the demo's accounts (the featured account's escalated)
+            "task_subject": "Please validate opportunity: confirm the decision maker and renewal timeline"}

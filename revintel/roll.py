@@ -403,6 +403,11 @@ def run(apply=False, refresh=False, on=None, force=False, close=None, close_only
     if not close_only:
         cp["last_roll"], cp["roll_seeded"] = today.isoformat(), True
     A.save_cp(cp)
+    try:   # the roll rewrites next steps and logs activity: put the featured deal's touches back
+        from revintel import touches
+        touches.run(apply=True, quiet=True)
+    except BaseException as ex:   # never fail a roll that already wrote
+        print(f"(featured-deal touches skipped: {str(ex)[:160]})")
     print("Rolled. CRM Analytics only sees this after Data Sync + the recipes: run `refresh` (about 45–60 minutes).")
     if refresh:
         import crma_refresh

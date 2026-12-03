@@ -214,6 +214,37 @@
             </div>
             For the walkthrough's rep to see it, share the AIO Account Insights app with them (view) and give their app and profile that Account page.</div>
     </div>
+    <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border, #444)">
+        <strong>Opportunity 360 on the Opportunity page</strong>
+        <p class="form-hint">The same idea for the Opportunity record page, a near-copy of the Sales 360 SDO "Opportunity Embedded" dashboard: revenue and a forecast, pipeline and product whitespace, support cases and engagement for the opportunity's account. It shares Account 360's queries, goes in the same AIO Account Insights app and changes no data.</p>
+        <div class="wizard-actions" style="flex-wrap:wrap; gap:8px; margin:6px 0 10px">
+            <button class="btn btn-secondary btn-sm" onclick="runStep('opty360-plan')" title="Runs every panel's query for the walkthrough's account; writes nothing">Preview Opportunity 360</button>
+            <button class="btn btn-primary btn-sm" onclick="runStep('opty360', true)">Deploy Opportunity 360</button>
+        </div>
+        <div class="form-hint"><strong>Then put it on the page</strong>: Lightning App Builder → <b>CRM Analytics Dashboard</b> component → dashboard <b>Opportunity 360</b>, height about 360 px, title off, and this filter (it filters the <i>account</i>, so the account's other deals stay in the numbers):
+            <div style="display:flex; gap:6px; align-items:center; margin-top:4px">
+                <code id="ri-o360-filter" style="font-size:11px; word-break:break-all">{"datasets":{"AD_Accounts":[{"fields":["Id"],"filter":{"operator":"matches","values":["$AccountId"]}}]}}</code>
+                <button class="copy-btn" title="Copy" onclick="copyText($('ri-o360-filter').textContent, this)">⧉</button>
+            </div>
+            Record pages are assigned per app: a rep who opens the Opportunity in another app won't see it until that app has the page.</div>
+    </div>
+    <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border, #444)">
+        <strong>Featured deal and support cases</strong>
+        <p class="form-hint">Makes the walkthrough's featured deal findable from every starting point: an overdue task on its renewal (Sales Rep Command Center → Overdue Activities, and the Inspector's overdue count), a blank Next Step (Revenue Insights → No Next Step), and support cases on the demo's accounts, the featured account's escalated (the Support Cases cards and the Inspector). Safe to run again; Roll forward runs it for you. Needs the CRM Analytics refresh afterwards.</p>
+        <div class="wizard-actions" style="flex-wrap:wrap; gap:8px; margin:6px 0 10px">
+            <button class="btn btn-secondary btn-sm" onclick="runStep('touches-plan')" title="Shows what would change; writes nothing">Preview featured-deal touches</button>
+            <button class="btn btn-secondary btn-sm" onclick="runStep('touches', true)">Apply touches</button>
+            <button class="btn btn-secondary btn-sm" onclick="runStep('cases-plan')" title="Shows how many cases each account would get; writes nothing">Preview support cases</button>
+            <button class="btn btn-secondary btn-sm" onclick="runStep('cases', true)">Add support cases</button>
+        </div>
+    </div>
+    <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border, #444)">
+        <strong>Einstein Discovery data</strong>
+        <p class="form-hint">Writes a training file of closed opportunities (Is Won is the outcome), the org's open opportunities to score, and a data dictionary to <code>out/ed/</code> in the demo folder, for a win-likelihood model. The outcome follows a known pattern (competitor and compete-team engagement, quote status, decision-maker meeting, account win history), checked with a held-out AUC. It reads the org but writes nothing to it.</p>
+        <div class="wizard-actions" style="flex-wrap:wrap; gap:8px; margin:6px 0 10px">
+            <button class="btn btn-secondary btn-sm" onclick="runStep('ed-dataset')">Generate Einstein Discovery data</button>
+        </div>
+    </div>
     <div id="ri-eam" class="hidden" style="margin-top:12px"></div>
     <div id="ri-walkthrough" class="hidden" style="margin-top:12px">
         <button class="btn btn-secondary btn-sm" onclick="openWalkthrough()">Open demo walkthrough</button>
@@ -311,9 +342,13 @@ function runStep(action, writes = false, extra = {}) {
     if (stepRunning) { alert(`"${stepRunning}" is still running. Wait for it to finish (live output is in the log under step 8).`); return; }
     const what = action === 'build-all' ? 'Build everything (users, data, quotas, refresh)'
         : action === 'move-all' ? 'Roll forward, add deals, and refresh CRM Analytics' : `"${action}"`;
-    const ask = action === 'account360'
-        ? `Deploy Account 360 creates or updates one CRM Analytics dashboard in the org ${$('ri-org').value} (in AIO's own app; no data changes). Continue?`
-        : `${what} writes to the org ${$('ri-org').value}. Backups are written first. Continue?`;
+    const ask = (action === 'account360' || action === 'opty360')
+        ? `Deploy ${action === 'opty360' ? 'Opportunity 360' : 'Account 360'} creates or updates one CRM Analytics dashboard in the org ${$('ri-org').value} (in AIO's own app; no data changes). Continue?`
+        : action === 'touches'
+            ? `Applies the featured deal's touches in the org ${$('ri-org').value}: one overdue task, a cleared Next Step on one deal, and support cases if there are none. Continue?`
+            : action === 'cases'
+                ? `Adds about 200 support cases to the demo's accounts in the org ${$('ri-org').value} (nothing happens if they already exist). Continue?`
+                : `${what} writes to the org ${$('ri-org').value}. Backups are written first. Continue?`;
     if (writes && !confirm(ask)) return;
     stepRunning = action;
     const label = (STEP_STATUS[action] || [])[1] || action;

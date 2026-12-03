@@ -284,6 +284,12 @@ def build(plan=None, categories=None):
         candidates.append((val > 0, at_risk, val, a_id, when, prods, r))
     candidates.sort(reverse=True)
     hero = candidates[0] if candidates else None
+    if hero:   # `touches`, Account 360 and the screenshots read the featured account and deal from here
+        r_ = hero[6]
+        os.makedirs(OUT, exist_ok=True)
+        json.dump({"account": accts[hero[3]]["Name"], "account_id": hero[3], "lead": lead_c,
+                   "opp_ext": r_["Demo_External_ID__c"] if r_ else None, "opp_name": r_["Name"] if r_ else None},
+                  open(os.path.join(OUT, "featured.json"), "w"), indent=1)
 
     # Commit deal on the culprit team this month (else the nearest open Commit deal on that team)
     team_open = [o for o in opps if o["_seg"] == culprit and is_open(o) and o["_amount"] > 0]

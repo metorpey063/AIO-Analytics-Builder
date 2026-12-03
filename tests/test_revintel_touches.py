@@ -1,0 +1,86 @@
+"""revintel.touches: the featured deal's overdue task, blank next step and support cases (no org: every call is mocked)."""
+import os
+import sys
+import tempfile
+import unittest
+from datetime import date, timedelta
+from unittest import mock
+
+_DEMO = tempfile.mkdtemp(prefix="aio_touches_")
+with open(os.path.join(_DEMO, "config.json"), "w") as fh:
+    fh.write('{"ORG_ALIAS": "test-org"}')
+os.environ["REVINTEL_DEMO"] = _DEMO
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from revintel import touches  # noqa: E402
+
+FEATURED = {"account": "Acme Co-op", "account_id": "001A", "lead": "ely", "opp_ext": "X-1", "opp_name": "Acme – Renewal"}
+OPP = {"Id": "006A", "Name": "Acme – Renewal", "OwnerId": "005A", "AccountId": "001A", "NextStep": "Send the proposal", "StageName": "Negotiations"}
+
+
+def fake_query(tasks=(), cases=0, escalated=0, opp=OPP):
+    def q(soql):
+        if "FROM Opportunity WHERE Demo_External_ID__c" in soql:
+            return [dict(opp)]
+        if "FROM Task WHERE AccountId" in soql or "FROM Event WHERE AccountId" in soql:
+            return [{"WhoId": "003A"}, {"WhoId": "003A"}, {"WhoId": "003B"}]
+        if "FROM Task WHERE IsClosed" in soql:
+            return list(tasks)
+        if "COUNT(Id) n FROM Case WHERE Account.Demo_External_ID__c != null AND Status" in soql:
+            return [{"n": escalated}]
+        if "COUNT(Id) n FROM Case" in soql:
+            return [{"n": cases}]
+        raise AssertionError(soql)
+    return q
+
+
+class TouchesTest(unittest.TestCase):
+    def run_touches(self, apply, **kw):
+        with mock.patch.object(touches, "featured", return_value=FEATURED), \
+             mock.patch.object(touches.A, "query", side_effect=fake_query(**kw)), \
+             mock.patch.object(touches.A, "sf") as sf, \
+             mock.patch("revintel.cases.run") as cases_run, mock.patch("revintel.cases.sync_escalated") as sync:
+            touches.run(apply=apply, quiet=True)
+        return sf, cases_run, sync
+
+    def test_dry_run_writes_nothing(self):
+        sf, cases_run, sync = self.run_touches(False)
+        sf.assert_not_called()
+        cases_run.assert_not_called()
+        sync.assert_not_called()
+
+    def test_creates_the_task_on_the_accounts_usual_contact_and_clears_the_next_step(self):
+        sf, cases_run, _ = self.run_touches(True)
+        creates = [c for c in sf.call_args_list if c.args[:3] == ("data", "create", "record")]
+        self.assertEqual(len(creates), 1)
+        values = creates[0].args[-1]
+        self.assertIn("WhatId=006A", values)
+        self.assertIn("WhoId=003A", values)   # the contact the account's other activities name most
+        self.assertIn(f"ActivityDate={(date.today() - timedelta(days=19)).isoformat()}", values)
+        updates = [c for c in sf.call_args_list if c.args[:3] == ("data", "update", "record")]
+        self.assertTrue(any("NextStep=''" in c.args[-1] for c in updates))
+        cases_run.assert_called_once_with(apply=True)
+
+    def test_an_existing_task_overdue_enough_is_left_alone(self):
+        old = (date.today() - timedelta(days=30)).isoformat()
+        sf, _, _ = self.run_touches(True, tasks=[{"Id": "00T1", "ActivityDate": old, "WhoId": "003A"}],
+                                    opp={**OPP, "NextStep": None}, cases=5)
+        sf.assert_not_called()
+
+    def test_a_task_the_calendar_has_caught_up_with_is_re_dated_and_given_its_contact(self):
+        recent = (date.today() - timedelta(days=5)).isoformat()
+        sf, _, _ = self.run_touches(True, tasks=[{"Id": "00T1", "ActivityDate": recent, "WhoId": None}],
+                                    opp={**OPP, "NextStep": None}, cases=5)
+        (call,) = sf.call_args_list
+        self.assertEqual(call.args[:3], ("data", "update", "record"))
+        self.assertIn("WhoId=003A", call.args[-1])
+        self.assertIn("ActivityDate=", call.args[-1])
+
+    def test_escalated_cases_without_the_checkbox_are_synced(self):
+        _, _, sync = self.run_touches(True, tasks=[{"Id": "00T1", "ActivityDate": "2020-01-01", "WhoId": "003A"}],
+                                      opp={**OPP, "NextStep": None}, cases=9, escalated=3)
+        sync.assert_called_once_with(apply=True)
+
+
+if __name__ == "__main__":
+    unittest.main()
