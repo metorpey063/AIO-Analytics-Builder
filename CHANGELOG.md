@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — Long "Describe it" names no longer break the data stream (v2.34.7)
+
+### Fixed
+- **Data stream creation failed with 400 INTERNAL_ERROR "Unable to create a data-stream … Please try again"** (Brad, University of Missouri). "Describe it" slugs are the company plus 40 characters of the description (up to 48), the connector schema took the slug as is, and Data Cloud names the stream `{connector}_{schema}_{HASH8}`: here 80 characters (the longest that ever worked was 68). The retry then made the name longer. `builder.short_schema_name()` keeps slugs of up to 32 characters as they were and shortens longer ones to 25 characters + a hash of the whole slug; the retry name is capped at `SCHEMA_NAME_MAX` (40). Tests: `python3 -m unittest tests.test_schema_name`
+
+---
+
 ## 2026-12-03 — "Describe it" designs the data from step 3's text too (v2.34.6)
 
 ### Fixed

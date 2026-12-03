@@ -75,6 +75,22 @@ def _existing_field_names(schema):
                    and not str(f.get("name", "")).lower().startswith(("cdp_sys", "kq_"))})
 
 
+SCHEMA_NAME_MAX = 40   # Data Cloud names the stream {connector}_{schema}_{HASH8}; at 80 characters it fails
+
+
+def short_schema_name(slug):
+    """The connector schema name for a demo: its slug, shortened to 32 characters (+ a hash of the whole
+    slug, so two long slugs never share a schema) so the variant and retry suffixes stay under
+    SCHEMA_NAME_MAX. "Describe it" slugs run to 48 characters, and the stream name Data Cloud built from
+    one ('analytics_builder_demo_university_of_missouri_the_use_case_is_focused_o_EDD6AC7A', 80) failed
+    with 400 INTERNAL_ERROR "Unable to create a data-stream"."""
+    import hashlib
+    name = re.sub(r"[^a-z0-9_]", "", slug.replace("-", "_")).strip("_")   # as before, so short names are unchanged
+    if len(name) <= 32:
+        return name
+    return f"{name[:25].rstrip('_')}_{hashlib.sha1(name.encode()).hexdigest()[:6]}"
+
+
 def pick_schema_name(base_name, field_names, existing_schemas):
     """(schema name to use, whether it already exists on the connector).
 
@@ -2509,7 +2525,7 @@ def next_build(build_id, df, slug, company, config, metric_config, story_config,
                 "Create one in Salesforce Setup → Data Cloud → External Integrations → Ingestion API → New."
             )
 
-        schema_name = re.sub(r"[^a-z0-9_]", "", slug.replace("-", "_")).strip("_")
+        schema_name = short_schema_name(slug)
         fields = [{"name": "Record ID", "dataType": "Text", "isPrimaryKey": True}]
         fields.append({"name": "Date", "dataType": "Date"})
         fields.append({"name": "Day_Offset", "dataType": "Number"})
@@ -2609,7 +2625,7 @@ def next_build(build_id, df, slug, company, config, metric_config, story_config,
                 # but the schema registration persists. Try with a unique suffix.
                 import hashlib as _hl
                 suffix = _hl.md5(f"{schema_name}{time.time()}".encode()).hexdigest()[:8].upper()
-                unique_schema = f"{schema_name}_{suffix}"
+                unique_schema = f"{schema_name[:SCHEMA_NAME_MAX - 9].rstrip('_')}_{suffix}"   # never longer than the cap
                 progress(q, "stream", f"Retrying with unique schema name: {unique_schema}", -1)
                 new_schema = {"name": unique_schema, "label": unique_schema,
                               "schemaType": "IngestApi", "fields": schema_fields}
