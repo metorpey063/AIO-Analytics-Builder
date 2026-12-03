@@ -78,6 +78,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — The last touch sits outside the overdue window (v2.34.4)
+
+### Fixed
+- The logged call that gives the featured deal a last activity was still counted as overdue by the Inspector (Overdue Activities read 2). The dataset flags any past-dated activity from the last ~22-28 days as overdue, whether a task or an event and whether completed or not. `touches` now dates the call 31 days back (`last_touch_days`) and moves an existing, more recent one.
+
+---
+
 ## 2026-12-03 — The featured deal's last touch is a logged call, not a completed task (v2.34.3)
 
 ### Fixed

@@ -10,8 +10,9 @@ Four things point at that deal:
     contact, so a task with no contact is dropped)
   - a logged call (an Event) on the renewal `last_touch_days` ago, so the opportunity has a last activity (Opportunity.LastActivityDate
     counts only closed activity, so the open overdue task alone leaves it blank, and the win-likelihood model's "Days Since
-    Last Activity" formula with it). An Event, not a completed Task: Activity2 flags a Task completed after its due date, in
-    the last three weeks, as overdue, so the Inspector would count it with the real overdue task
+    Last Activity" formula with it). Dated beyond three weeks back (default 31 days): Activity2 flags any past-dated activity from
+    the last ~22-28 days as overdue (a completed Task, even an Event), so a more recent call would be counted by the Inspector with
+    the real overdue task
   - a blank Next Step (Revenue Insights → Opportunities Needing My Attention → No Next Step; "No Activity" counts
     activity on the opportunity, so the overdue task keeps the deal off that tab by design)
   - support cases on the demo's accounts, the featured account's escalated (`cases`)
@@ -31,7 +32,7 @@ from datetime import date, timedelta
 from revintel.config import C, OUT, opt
 from revintel import apply as A
 
-DEFAULTS = {"enabled": True, "overdue_days": 19, "clear_next_step": True, "cases": True, "last_touch_days": 22,
+DEFAULTS = {"enabled": True, "overdue_days": 19, "clear_next_step": True, "cases": True, "last_touch_days": 31,
             "task_subject": "Please validate opportunity: confirm the decision maker and renewal timeline",
             "touch_subject": "Call – renewal scope check-in (left voicemail)"}
 MIN_OVERDUE = 13   # the Command Center's Overdue Activities counts tasks overdue for more than 12 days
@@ -116,8 +117,14 @@ def run(apply=False, quiet=False):
             say("  - remove the completed-task version of the last touch (it counted as overdue)")
             if apply:
                 A.sf("data", "delete", "record", "-s", "Task", "-i", t["Id"])
-        if old_tasks or not last:
-            when = (date.today() - timedelta(days=int(cfg["last_touch_days"]))).isoformat()
+        events = A.query(f"SELECT Id, StartDateTime FROM Event WHERE WhatId = '{opp['Id']}' AND Subject = '{cfg['touch_subject']}'")
+        when = (date.today() - timedelta(days=int(cfg["last_touch_days"]))).isoformat()
+        if events and events[0]["StartDateTime"][:10] > when:   # logged too recently: it would sit inside the window Activity2 calls overdue
+            say(f"  ~ move the logged call from {events[0]['StartDateTime'][:10]} to {when} (past the overdue window)")
+            if apply:
+                A.sf("data", "update", "record", "-s", "Event", "-i", events[0]["Id"], "-v", f"StartDateTime={when}T15:00:00.000Z")
+            done.append("last touch")
+        elif old_tasks or (not last and not events):
             say(f"  + logged call (event) on {when} (the deal has no last activity)")
             if apply:
                 A.sf("data", "create", "record", "-s", "Event", "-v",

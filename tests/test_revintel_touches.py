@@ -18,12 +18,14 @@ FEATURED = {"account": "Acme Co-op", "account_id": "001A", "lead": "ely", "opp_e
 OPP = {"Id": "006A", "Name": "Acme – Renewal", "OwnerId": "005A", "AccountId": "001A", "NextStep": "Send the proposal", "StageName": "Negotiations"}
 
 
-def fake_query(tasks=(), cases=0, escalated=0, opp=OPP, last=None, service_field=False):
+def fake_query(tasks=(), cases=0, escalated=0, opp=OPP, last=None, service_field=False, events=()):
     def q(soql):
         if "FROM FieldDefinition" in soql:
             return [{"QualifiedApiName": "Demo_Case_ID__c"}] if service_field else []
         if "FROM Opportunity WHERE Demo_External_ID__c" in soql:
             return [dict(opp)]
+        if "FROM Event WHERE WhatId" in soql:
+            return list(events)
         if "SELECT LastActivityDate FROM Opportunity" in soql:
             return [{"LastActivityDate": last}]
         if "FROM Task WHERE AccountId" in soql or "FROM Event WHERE AccountId" in soql:
@@ -83,6 +85,15 @@ class TouchesTest(unittest.TestCase):
         self.assertEqual(call.args[:3], ("data", "update", "record"))
         self.assertIn("WhoId=003A", call.args[-1])
         self.assertIn("ActivityDate=", call.args[-1])
+
+    def test_a_logged_call_inside_the_overdue_window_is_moved_back(self):
+        recent = (date.today() - timedelta(days=5)).isoformat() + "T15:00:00.000+0000"
+        sf, _, _ = self.run_touches(True, tasks=[{"Id": "00T1", "ActivityDate": "2020-01-01", "WhoId": "003A"}],
+                                    opp={**OPP, "NextStep": None}, cases=5, last="2026-11-01",
+                                    events=[{"Id": "00U1", "StartDateTime": recent}])
+        (call,) = sf.call_args_list
+        self.assertEqual(call.args[:5], ("data", "update", "record", "-s", "Event"))
+        self.assertIn(f"StartDateTime={(date.today() - timedelta(days=31)).isoformat()}", call.args[-1])
 
     def test_escalated_cases_without_the_checkbox_are_synced(self):
         _, _, sync = self.run_touches(True, tasks=[{"Id": "00T1", "ActivityDate": "2020-01-01", "WhoId": "003A"}],
