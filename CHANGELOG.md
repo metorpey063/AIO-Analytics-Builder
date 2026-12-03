@@ -4,6 +4,18 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — /customer-qa: answer a customer's questions on one branded page (v2.37.0)
+
+### Added
+- **/customer-qa.** Paste, describe or upload a customer's questions (a call transcript works) and get one branded page: each question is a card that opens to the answer, a side-by-side checklist (✓ / ✕ / ◐) and optional mini charts. Output is a standalone HTML file anyone can open offline, and optionally the same page as a Tableau Cloud data app. Engine `customer_qa.py`:
+  - `brand` reads the company's site: the logo, the main color from the logo's own pixels (site CSS often leads with plugin colors), a palette and the fonts.
+  - `check` enforces the tone rules SEs asked for: no people's names on the page (`exclude_names`), outcome badges instead of grades ("Covered", not "Partly true"), no offers of work unless asked.
+  - `build` writes a fixed Q&A dataset, the HTML and a picture; with `--profile --project` it publishes a datasource and the data app, and refuses to overwrite same-named content it didn't create. `remove` deletes only what it published.
+- **Cloud data app runtime:** `app.cards` (expandable cards with a verdict badge, summary chips and Open all; `single` makes it an accordion; `quoteMarks: false`), and `AIO.start` takes `font` and `logo` (the logo is packaged from `demos/{slug}/data_app_logo.<ext>`).
+
+---
+
+
 ## 2026-12-03 — Data apps are designed fresh every time, after Claude asks about the look; CLI sign-in on intercepted output (v2.36.3)
 
 ### Changed

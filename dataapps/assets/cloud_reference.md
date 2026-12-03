@@ -70,9 +70,19 @@ AIO.start({
 
 API (nothing else exists):
 
-- `AIO.start({title, subtitle?, brand?, theme?: 'dark', filters?: [captions], render(app)})`. `render` runs again when a
-  filter changes. `theme: 'dark'` is the dark, presentation look (glowing accents on a deep slate page); `brand` is the
-  company's primary color (lifted for dark).
+- `AIO.start({title, subtitle?, brand?, font?, logo?, theme?: 'dark', filters?: [captions], render(app)})`. `render` runs
+  again when a filter changes. `theme: 'dark'` is the dark, presentation look (glowing accents on a deep slate page);
+  `brand` is the company's primary color (lifted for dark); `font` a CSS font stack (end with a system font: web fonts
+  may not load in the sandbox); `logo: 'src/logo.png'` only when the SE says a logo was supplied.
+- `app.cards(body, queryId, {id, title, quote?, quoteMarks?, single?, badge?, tone?, order?, kicker?, note?, open?, summary?, blocks,
+  checklist?, charts?})`: expandable cards, one per row of the main query (questions, objections, recommendations).
+  A card shows a number, `title`, `quote` in italics (in quotation marks unless `quoteMarks: false`) and a `badge` (verdict) colored by `tone` (a field holding
+  `good` / `warn` / `bad`); a click opens it. Open: `blocks: [{field, label, accent?}]` side by side (`accent` marks the
+  answer or next step), then `checklist: {query, match, label, left, right, leftLabel, rightLabel, order?}` (a
+  two-column comparison; values starting `Yes:` / `No:` / `Partly:` get ✓ / ✕ / ◐ marks), then
+  `charts: {query, match, group, x, y, display?, format?, order?}` (one mini bar chart per `group` value; `display` is
+  a text alias shown instead of the number). Layer rows join a card where layer `match` equals the card's `id`.
+  `summary: true` adds counts per badge and an Open all button; `open` is a card id (or `true`) to start open. `single: true` makes it an accordion: opening a card closes the others.
 - `app.kpis([{label, query, field, format?, goodDirection?: 'up'|'down', trend?: {query, x, y}, compare?, sum?}])`: 2–5
   tiles, the primary KPI first. Each shows the value, a ▲/▼ pill with the change vs `compare` months back (default 3;
   green when it moved the good way) and an area sparkline. Set `sum: true` on a Sum measure (its partial current month is

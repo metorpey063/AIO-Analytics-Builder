@@ -184,7 +184,7 @@ def check_app(site, prof, queries, app_js):
             problems.append(f"app_js must not use {bad.strip()}")
     # Query ids: `query: 'id'` (KPIs, trends) and the id before a chart's options (`'id', {x: …}`)
     refs = re.findall(r"""\bquery\s*:\s*['"]([^'"]+)['"]""", app_js)
-    refs += re.findall(r"""['"]([^'"]+)['"]\s*,\s*\{\s*['"]?(?:x|columns|from|label)['"]?\s*:""", app_js)
+    refs += re.findall(r"""['"]([^'"]+)['"]\s*,\s*\{\s*['"]?(?:x|columns|from|label|id|title)['"]?\s*:""", app_js)
     for ref in refs:
         if ref not in queries:
             problems.append(f'app_js uses query "{ref}" but `queries` has no such id')
@@ -319,6 +319,11 @@ def package(slug, title, ds_name, content_url, fields, queries, app_js, source_b
         "    <script src=\"src/queries.js\"></script>\n    <script src=\"src/app.js\"></script>\n  </body>\n</html>\n")
     for f in ("aio.js", "aio.css", "tableau.extensions.1.latest.min.js"):
         shutil.copy(os.path.join(CLOUD, f), os.path.join(content, "src", f))
+    for ext in ("png", "svg", "jpg", "webp"):   # the page shows it with AIO.start({logo: 'src/logo.<ext>'})
+        logo = os.path.join(C.app_dir(slug), f"data_app_logo.{ext}")
+        if os.path.exists(logo):
+            shutil.copy(logo, os.path.join(content, "src", f"logo.{ext}"))
+            break
     _write(os.path.join(content, "src", "queries.js"),
         "// The queries this app runs, checked against the datasource by AIO before publishing\n"
         f"window.AIO_DATASOURCE = {json.dumps(ds_name)};\nwindow.AIO_QUERIES = {json.dumps(queries, indent=2)};\n")

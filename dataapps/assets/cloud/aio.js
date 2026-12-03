@@ -189,6 +189,17 @@
     });
   };
   App.prototype.table = function (body, queryId, o) { this._draw(body, queryId, function (rows) { table(body, rows, o); }); };
+  // Expandable cards (questions, objections, findings): one card per row of the main query, opened by a click.
+  // The checklist and charts layers are their own queries, matched to a card by o.id.
+  App.prototype.cards = function (body, queryId, o) {
+    var self = this;
+    this._draw(body, queryId, function (rows) {
+      var layers = [o.checklist, o.charts];
+      Promise.all(layers.map(function (l) {
+        return l ? self.query(l.query).then(null, function () { return []; }) : Promise.resolve([]);
+      })).then(function (res) { cards(body, rows, o, res[0], res[1]); });
+    });
+  };
 
   // Draw from a query result once it arrives; any error or empty result shows in the section
   App.prototype._draw = function (body, queryId, draw) {
@@ -724,6 +735,144 @@
     body.appendChild(el('p', { 'class': 'aio-note' }, parts.join(' · ') + '.'));
   }
 
+  // A checklist cell "Yes: on the repository" -> {kind: 'yes', text: 'on the repository'}; Yes / No / Partly lead
+  function mark(v) {
+    var m = /^\s*(yes|no|partly)\b\s*:?\s*(.*)$/i.exec(String(v == null ? '' : v));
+    if (!m) return { kind: 'info', text: String(v == null ? '' : v) };
+    var kind = m[1].toLowerCase();
+    return { kind: kind, text: m[2] || (kind === 'yes' ? 'Yes' : kind === 'no' ? 'No' : 'Partly') };
+  }
+
+  // Cards: {id, title, quote?, quoteMarks?, single?, badge?, tone? (a field holding good|warn|bad), order?, kicker?, note?, open?, summary?,
+  //   blocks: [{field, label, accent?}], checklist?: {query, match, label, left, right, leftLabel?, rightLabel?, order?},
+  //   charts?: {query, match, group, x, y, display?, format?, order?}}
+  // Each row is a card: a numbered header with the title, the quote and a verdict badge; a click opens it to show the
+  // blocks side by side, a two-column checklist (Yes / No / Partly marks) and one mini bar chart per chart group.
+  function cards(body, rows, o, checks, charts) {
+    if (o.order) rows = sortBy(rows, o.order, 'asc');
+    var all = [];
+    function setOpen(card, open) {
+      card.classList.toggle('aio-open', open);
+      card.querySelector('.aio-card-head').setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    if (o.summary && o.badge) {
+      var strip = el('div', { 'class': 'aio-card-summary' }), seen = {};
+      rows.forEach(function (r) {
+        var k = r[o.badge];
+        if (!seen[k]) { seen[k] = { n: 0, tone: o.tone ? r[o.tone] : 'flat' }; }
+        seen[k].n += 1;
+      });
+      Object.keys(seen).forEach(function (k) {
+        var chip = el('span', { 'class': 'aio-card-chip aio-tone-' + seen[k].tone });
+        chip.appendChild(el('b', {}, String(seen[k].n)));
+        chip.appendChild(document.createTextNode(' ' + k));
+        strip.appendChild(chip);
+      });
+      var btn = el('button', { 'class': 'aio-card-all', type: 'button' }, 'Open all');
+      btn.addEventListener('click', function () {
+        var open = btn.textContent === 'Open all';
+        all.forEach(function (c) { setOpen(c, open); });
+        btn.textContent = open ? 'Close all' : 'Open all';
+      });
+      strip.appendChild(btn);
+      body.appendChild(strip);
+    }
+    var list = el('div', { 'class': 'aio-cards' });
+    body.appendChild(list);
+    rows.forEach(function (r, i) {
+      var tone = o.tone && /^(good|warn|bad)$/.test(r[o.tone]) ? r[o.tone] : 'flat';
+      var card = el('article', { 'class': 'aio-card aio-tone-' + tone });
+      card.style.animationDelay = (i * 80) + 'ms';
+      var head = el('button', { 'class': 'aio-card-head', type: 'button', 'aria-expanded': 'false' });
+      head.appendChild(el('span', { 'class': 'aio-card-num' }, o.kicker ? String(r[o.kicker]) : String(i + 1)));
+      var titles = el('span', { 'class': 'aio-card-titles' });
+      titles.appendChild(el('span', { 'class': 'aio-card-title' }, r[o.title]));
+      if (o.quote && r[o.quote]) {   // quoteMarks: false for a subtitle that isn't anyone's words
+        titles.appendChild(el('span', { 'class': 'aio-card-quote' }, o.quoteMarks === false ? r[o.quote] : '“' + r[o.quote] + '”'));
+      }
+      head.appendChild(titles);
+      if (o.badge) head.appendChild(el('span', { 'class': 'aio-card-badge aio-tone-' + tone }, r[o.badge]));
+      head.appendChild(el('span', { 'class': 'aio-card-chev', 'aria-hidden': 'true' }, '›'));
+      card.appendChild(head);
+
+      var panel = el('div', { 'class': 'aio-card-panel' }), inner = el('div', { 'class': 'aio-card-inner' });
+      panel.appendChild(inner);
+      card.appendChild(panel);
+      var blocks = el('div', { 'class': 'aio-card-blocks' });
+      (o.blocks || []).forEach(function (b, bi) {
+        if (!r[b.field]) return;
+        var blk = el('div', { 'class': 'aio-card-block' + (b.accent ? ' aio-accent' : '') });
+        blk.style.transitionDelay = (80 + bi * 70) + 'ms';
+        blk.appendChild(el('div', { 'class': 'aio-card-label' }, b.label || b.field));
+        blk.appendChild(el('p', {}, r[b.field]));
+        blocks.appendChild(blk);
+      });
+      inner.appendChild(blocks);
+
+      var l = o.checklist;
+      var mine = l ? checks.filter(function (c) { return String(c[l.match]) === String(r[o.id]); }) : [];
+      if (mine.length) {
+        if (l.order) mine = sortBy(mine, l.order, 'asc');
+        var t = el('div', { 'class': 'aio-check' });
+        var hr = el('div', { 'class': 'aio-check-row aio-check-head' });
+        hr.appendChild(el('span', {}, ''));
+        hr.appendChild(el('span', {}, l.leftLabel || l.left));
+        hr.appendChild(el('span', {}, l.rightLabel || l.right));
+        t.appendChild(hr);
+        mine.forEach(function (c, ci) {
+          var row = el('div', { 'class': 'aio-check-row' });
+          row.style.transitionDelay = (200 + ci * 60) + 'ms';
+          row.appendChild(el('span', { 'class': 'aio-check-item' }, c[l.label]));
+          [c[l.left], c[l.right]].forEach(function (v) {
+            var m = mark(v), cell = el('span', { 'class': 'aio-check-cell aio-mark-' + m.kind });
+            cell.appendChild(el('i', { 'aria-hidden': 'true' }, { yes: '✓', no: '✕', partly: '◐', info: '•' }[m.kind]));
+            cell.appendChild(document.createTextNode(' ' + m.text));
+            row.appendChild(cell);
+          });
+          t.appendChild(row);
+        });
+        inner.appendChild(t);
+      }
+
+      var g = o.charts;
+      var bars2 = g ? charts.filter(function (c) { return String(c[g.match]) === String(r[o.id]); }) : [];
+      if (bars2.length) {
+        if (g.order) bars2 = sortBy(bars2, g.order, 'asc');
+        var groups = [], by = {};
+        bars2.forEach(function (c) { var k = c[g.group]; if (!by[k]) { by[k] = []; groups.push(k); } by[k].push(c); });
+        var grid = el('div', { 'class': 'aio-card-charts' });
+        groups.forEach(function (k) {
+          var box = el('div', { 'class': 'aio-card-chart' });
+          box.appendChild(el('div', { 'class': 'aio-card-label' }, k));
+          var vals = by[k].map(function (c) { return num(c[g.y]) || 0; }), max = Math.max.apply(null, vals.concat([1e-9]));
+          by[k].forEach(function (c, ki) {
+            var row = el('div', { 'class': 'aio-cbar' });
+            row.appendChild(el('span', { 'class': 'aio-cbar-label', title: c[g.x] }, c[g.x]));
+            var track = el('div', { 'class': 'aio-cbar-track' }), fill = el('div', { 'class': 'aio-cbar-fill' + (vals[ki] === max ? ' aio-top' : '') });
+            fill.style.setProperty('--w', (100 * vals[ki] / max).toFixed(1) + '%');
+            fill.style.transitionDelay = (250 + ki * 90) + 'ms';
+            track.appendChild(fill);
+            row.appendChild(track);
+            row.appendChild(el('span', { 'class': 'aio-cbar-val' }, g.display && c[g.display] ? c[g.display] : fmt(vals[ki], g.format)));
+            box.appendChild(row);
+          });
+          grid.appendChild(box);
+        });
+        inner.appendChild(grid);
+      }
+      if (o.note && r[o.note]) inner.appendChild(el('p', { 'class': 'aio-card-note' }, r[o.note]));
+
+      head.addEventListener('click', function () {
+        var open = !card.classList.contains('aio-open');
+        if (open && o.single) all.forEach(function (c) { if (c !== card) setOpen(c, false); });   // accordion: one open at a time
+        setOpen(card, open);
+      });
+      if (o.open === true || (o.open != null && String(o.open) === String(r[o.id]))) setOpen(card, true);
+      all.push(card);
+      list.appendChild(card);
+    });
+  }
+
   // Table: {columns: [{field, label, format}], sort: field, dir, limit}
   function table(body, rows, o) {
     if (o.sort) rows = sortBy(rows, o.sort, o.dir || 'desc');
@@ -795,6 +944,7 @@
     function fail(msg) { root.textContent = ''; root.appendChild(el('p', { 'class': 'aio-error' }, 'Live query unavailable: ' + msg)); }
     if (!window.tableau || !tableau.extensions) { fail('Extensions API not loaded'); return; }
     if (opts.brand) document.documentElement.style.setProperty('--aio-brand', opts.brand);
+    if (opts.font) document.documentElement.style.setProperty('--aio-font', opts.font);
     if (opts.theme === 'dark') document.documentElement.classList.add('aio-dark');
     tableau.extensions.initializeAsync().then(function () {
       return tableau.extensions.workbook.getAllDataSourcesAsync();
@@ -809,7 +959,9 @@
         opts.render(app);
       }
       root.textContent = '';
-      var header = el('header', { 'class': 'aio-header' });
+      var header = el('header', { 'class': 'aio-header' + (opts.logo ? ' aio-has-logo' : '') });
+      // logo: 'src/logo.png', the file AIO packages from demos/{slug}/data_app_logo.png
+      if (opts.logo) header.appendChild(el('img', { 'class': 'aio-logo', src: opts.logo, alt: '' }));
       header.appendChild(el('h1', {}, opts.title));
       if (opts.subtitle) header.appendChild(el('p', {}, opts.subtitle));
       root.appendChild(header);
