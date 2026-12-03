@@ -46,6 +46,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — The Inspector fix patches every copy of the component (v2.34.2)
+
+### Fixed
+- `inspector-fix` patched `Account_Inspector`, but the Account Health & Upside Signals page's Inspector is a separate copy, `Account_Inspector_Leads` (and a third, `Account_Inspector_with_Predictions`), so "Days Since Last Activity" still read "–" there. It now patches every copy that has the unnamed column (the Inspector now reads 63 days for the featured account) and deploys at the API version the components were retrieved at: a rewritten `package.xml` at 62.0 rejected `useExternalFilters`.
+
+---
+
 ## 2026-12-03 — Fix: `cases.mine()` (v2.34.1)
 
 ### Fixed
