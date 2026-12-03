@@ -212,10 +212,11 @@ def _trace_dashboard(need, comp, reqs):
         need.params.add(p)
 
 
-def _connect(m, need):
+def _connect(m, need, hub=HUB, lv_bridges=False):
     """Pick the joins: shortest path from every needed object to the hub through source joins.
-    Adds bridge objects (e.g. Opportunity_Product for Product). Returns the chosen relationships."""
-    allowed = set(m.dos) | {lv for lv in m.lvs if lv in need.fields}
+    Adds bridge objects (e.g. Opportunity_Product for Product). Returns the chosen relationships.
+    lv_bridges lets logical views the dashboards don't read be bridges too (Service Insights' survey views)."""
+    allowed = set(m.dos) | {lv for lv in m.lvs if lv_bridges or lv in need.fields}
     adj = {}
     for r in m.rels:
         a, b = r["leftSemanticDefinitionApiName"], r["rightSemanticDefinitionApiName"]
@@ -223,9 +224,9 @@ def _connect(m, need):
             adj.setdefault(a, []).append((b, r))
             adj.setdefault(b, []).append((a, r))
     chosen = {}
-    nodes = set(need.fields) | {HUB}
+    nodes = set(need.fields) | {hub}
     for start in sorted(nodes):
-        if start == HUB:
+        if start == hub:
             continue
         # 0-1 BFS: stepping onto an object we already need is free, a new (bridge) object costs 1,
         # so equal-length paths never pull in tables the dashboards don't read
@@ -238,9 +239,9 @@ def _connect(m, need):
                 if c < cost.get(nb, 1 << 30):
                     cost[nb], prev[nb] = c, (n, r)
                     (q.appendleft if c == cost[n] else q.append)(nb)
-        if HUB not in prev:
-            raise SystemExit(f"capture: {start} has no join path to {HUB} in the source SDM")
-        n = HUB
+        if hub not in prev:
+            raise SystemExit(f"capture: {start} has no join path to {hub} in the source SDM")
+        n = hub
         while prev[n]:
             p, r = prev[n]
             chosen[r["apiName"]] = r

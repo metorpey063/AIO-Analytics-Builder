@@ -1,0 +1,1090 @@
+{
+ "AgentServicePresence": {
+  "schema": "svc_agentservicepresence",
+  "dmo": "ssot__AgentServicePresence__dlm",
+  "standardObject": "AgentServicePresenceDmo",
+  "fields": [
+   {
+    "name": "Record_Id",
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "dmoField": "ssot__Id__c",
+    "label": "Id",
+    "crm": [
+     {
+      "object": "UserServicePresence",
+      "field": "Id"
+     }
+    ]
+   },
+   {
+    "name": "AtCapacityDuration",
+    "dataType": "Number",
+    "label": "At Capacity Duration",
+    "dmoField": "ssot__AtCapacityDuration__c",
+    "crm": [
+     {
+      "object": "UserServicePresence",
+      "field": "AtCapacityDuration"
+     }
+    ]
+   },
+   {
+    "name": "IdleDuration",
+    "dataType": "Number",
+    "label": "Idle Duration",
+    "dmoField": "ssot__IdleDuration__c",
+    "crm": [
+     {
+      "object": "UserServicePresence",
+      "field": "IdleDuration"
+     }
+    ]
+   },
+   {
+    "name": "IsAway",
+    "dataType": "Text",
+    "label": "Away",
+    "dmoField": "ssot__IsAway__c",
+    "crm": [
+     {
+      "object": "UserServicePresence",
+      "field": "IsAway"
+     }
+    ]
+   },
+   {
+    "name": "ServicePresenceStatusId",
+    "dataType": "Text",
+    "label": "Service Presence Status",
+    "dmoField": "ssot__ServicePresenceStatusId__c",
+    "crm": [
+     {
+      "object": "UserServicePresence",
+      "field": "ServicePresenceStatusId"
+     }
+    ]
+   },
+   {
+    "name": "StatusDurationSeconds",
+    "dataType": "Number",
+    "label": "Status Duration",
+    "dmoField": "ssot__StatusDurationSeconds__c",
+    "crm": [
+     {
+      "object": "UserServicePresence",
+      "field": "StatusDuration"
+     }
+    ]
+   },
+   {
+    "name": "StatusStartDate",
+    "dataType": "DateTime",
+    "label": "Status Start Date",
+    "dmoField": "ssot__StatusStartDate__c",
+    "crm": [
+     {
+      "object": "UserServicePresence",
+      "field": "StatusStartDate"
+     }
+    ]
+   },
+   {
+    "name": "UserId",
+    "dataType": "Text",
+    "label": "User",
+    "dmoField": "ssot__UserId__c",
+    "crm": [
+     {
+      "object": "UserServicePresence",
+      "field": "UserId"
+     }
+    ]
+   }
+  ]
+ },
+ "AgentWork": {
+  "schema": "svc_agentwork",
+  "dmo": "ssot__AgentWork__dlm",
+  "standardObject": "AgentWorkDmo",
+  "fields": [
+   {
+    "name": "Record_Id",
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "dmoField": "ssot__Id__c",
+    "label": "Id",
+    "crm": [
+     {
+      "object": "AgentWork",
+      "field": "Id"
+     }
+    ]
+   },
+   {
+    "name": "AcceptDateTime",
+    "dataType": "DateTime",
+    "label": "Accept Date",
+    "dmoField": "ssot__AcceptDateTime__c",
+    "crm": [
+     {
+      "object": "AgentWork",
+      "field": "AcceptDateTime"
+     }
+    ]
+   },
+   {
+    "name": "ActiveTimeSeconds",
+    "dataType": "Number",
+    "label": "Active Time",
+    "dmoField": "ssot__ActiveTimeSeconds__c",
+    "crm": [
+     {
+      "object": "AgentWork",
+      "field": "ActiveTime"
+     }
+    ]
+   },
+   {
+    "name": "AgentWorkStatus",
+    "dataType": "Text",
+    "label": "Agent Work Status",
+    "dmoField": "ssot__AgentWorkStatus__c",
+    "crm": [
+     {
+      "object": "AgentWork",
+      "field": "Status"
+     }
+    ]
+   },
+   {
+    "name": "HandleTimeSeconds",
+    "dataType": "Number",
+    "label": "Handle Time",
+    "dmoField": "ssot__HandleTimeSeconds__c",
+    "crm": [
+     {
+      "object": "AgentWork",
+      "field": "HandleTime"
+     }
+    ]
+   },
+   {
+    "name": "Name",
+    "dataType": "Text",
+    "label": "Name",
+    "dmoField": "ssot__Name__c",
+    "crm": [
+     {
+      "object": "AgentWork",
+      "field": "Name"
+     }
+    ]
+   },
+   {
+    "name": "RelatedToId",
+    "dataType": "Text",
+    "label": "Related To",
+    "dmoField": "ssot__RelatedToId__c",
+    "crm": [
+     {
+      "object": "AgentWork",
+      "field": "WorkItemId"
+     }
+    ]
+   },
+   {
+    "name": "RelatedToObject",
+    "dataType": "Text",
+    "label": "Related To Object",
+    "dmoField": "ssot__RelatedToObject__c",
+    "crm": [
+     {
+      "object": "AgentWork",
+      "field": "RelatedToObject"
+     }
+    ]
+   },
+   {
+    "name": "RequestDateTime",
+    "dataType": "DateTime",
+    "label": "Request DateTime",
+    "dmoField": "ssot__RequestDateTime__c",
+    "crm": [
+     {
+      "object": "AgentWork",
+      "field": "RequestDateTime"
+     }
+    ]
+   },
+   {
+    "name": "SpeedToAnswerSeconds",
+    "dataType": "Number",
+    "label": "Speed To Answer",
+    "dmoField": "ssot__SpeedToAnswerSeconds__c",
+    "crm": [
+     {
+      "object": "AgentWork",
+      "field": "SpeedToAnswer"
+     }
+    ]
+   },
+   {
+    "name": "UserGroupId",
+    "dataType": "Text",
+    "label": "User Group",
+    "dmoField": "ssot__UserGroupId__c",
+    "crm": [
+     {
+      "object": "AgentWork",
+      "field": "OriginalGroupId"
+     }
+    ]
+   },
+   {
+    "name": "UserId",
+    "dataType": "Text",
+    "label": "User",
+    "dmoField": "ssot__UserId__c",
+    "crm": [
+     {
+      "object": "AgentWork",
+      "field": "UserId"
+     }
+    ]
+   }
+  ]
+ },
+ "CaseUpdate": {
+  "schema": "svc_caseupdate",
+  "dmo": "ssot__CaseUpdate__dlm",
+  "standardObject": "CaseUpdateDmo",
+  "fields": [
+   {
+    "name": "Record_Id",
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "dmoField": "ssot__Id__c",
+    "label": "Id",
+    "crm": [
+     {
+      "object": "CaseHistory2",
+      "field": "Id"
+     }
+    ]
+   },
+   {
+    "name": "CaseId",
+    "dataType": "Text",
+    "label": "Case",
+    "dmoField": "ssot__CaseId__c",
+    "crm": [
+     {
+      "object": "CaseHistory2",
+      "field": "CaseId"
+     }
+    ]
+   },
+   {
+    "name": "PreviousUpdateDateTime",
+    "dataType": "DateTime",
+    "label": "Previous Update Date",
+    "dmoField": "ssot__PreviousUpdateDateTime__c",
+    "crm": [
+     {
+      "object": "CaseHistory2",
+      "field": "PreviousUpdate"
+     }
+    ]
+   },
+   {
+    "name": "Status",
+    "dataType": "Text",
+    "label": "Status",
+    "dmoField": "ssot__Status__c",
+    "crm": [
+     {
+      "object": "CaseHistory2",
+      "field": "Status"
+     }
+    ]
+   }
+  ]
+ },
+ "Case": {
+  "schema": "svc_case",
+  "dmo": "ssot__Case__dlm",
+  "standardObject": "CaseDmo",
+  "fields": [
+   {
+    "name": "Record_Id",
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "dmoField": "ssot__Id__c",
+    "label": "Id",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "Id"
+     }
+    ]
+   },
+   {
+    "name": "AssignedUserId",
+    "dataType": "Text",
+    "label": "Assigned User",
+    "dmoField": "ssot__AssignedUserId__c",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "OwnerId"
+     }
+    ]
+   },
+   {
+    "name": "CaseClosureReasonId",
+    "dataType": "Text",
+    "label": "Case Closure Reason",
+    "dmoField": "ssot__CaseClosureReasonId__c",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "Reason"
+     }
+    ]
+   },
+   {
+    "name": "CaseComments",
+    "dataType": "Text",
+    "label": "Case Comments",
+    "dmoField": "ssot__CaseComments__c",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "Comments"
+     }
+    ]
+   },
+   {
+    "name": "CaseCreationChannelId",
+    "dataType": "Text",
+    "label": "Case Creation Channel",
+    "dmoField": "ssot__CaseCreationChannelId__c",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "Origin"
+     }
+    ]
+   },
+   {
+    "name": "CaseNumber",
+    "dataType": "Text",
+    "label": "Case Number",
+    "dmoField": "ssot__CaseNumber__c",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "CaseNumber"
+     }
+    ]
+   },
+   {
+    "name": "CasePriorityId",
+    "dataType": "Text",
+    "label": "Case Priority",
+    "dmoField": "ssot__CasePriorityId__c",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "Priority"
+     }
+    ]
+   },
+   {
+    "name": "CaseStatusId",
+    "dataType": "Text",
+    "label": "Case Status",
+    "dmoField": "ssot__CaseStatusId__c",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "Status"
+     }
+    ]
+   },
+   {
+    "name": "CaseSupportWorkHoursId",
+    "dataType": "Text",
+    "label": "Case Support Work Hours",
+    "dmoField": "ssot__CaseSupportWorkHoursId__c",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "BusinessHoursId"
+     }
+    ]
+   },
+   {
+    "name": "CaseTypeId",
+    "dataType": "Text",
+    "label": "Case Type",
+    "dmoField": "ssot__CaseTypeId__c",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "Type"
+     }
+    ]
+   },
+   {
+    "name": "ClosedDateTime",
+    "dataType": "DateTime",
+    "label": "Closed Date Time",
+    "dmoField": "ssot__ClosedDateTime__c",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "ClosedDate"
+     }
+    ]
+   },
+   {
+    "name": "CreatedDate",
+    "dataType": "DateTime",
+    "label": "Created Date",
+    "dmoField": "ssot__CreatedDate__c",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "CreatedDate"
+     }
+    ]
+   },
+   {
+    "name": "Description",
+    "dataType": "Text",
+    "label": "Description",
+    "dmoField": "ssot__Description__c",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "Description"
+     }
+    ]
+   },
+   {
+    "name": "IsClosed",
+    "dataType": "Text",
+    "label": "Closed",
+    "dmoField": "ssot__IsClosed__c",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "IsClosed"
+     }
+    ]
+   },
+   {
+    "name": "IsEscalated",
+    "dataType": "Text",
+    "label": "Escalated",
+    "dmoField": "ssot__IsEscalated__c",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "IsEscalated"
+     }
+    ]
+   },
+   {
+    "name": "Subject",
+    "dataType": "Text",
+    "label": "Subject",
+    "dmoField": "ssot__Subject__c",
+    "crm": [
+     {
+      "object": "Case",
+      "field": "Subject"
+     }
+    ]
+   }
+  ]
+ },
+ "EmailMessage": {
+  "schema": "svc_emailmessage",
+  "dmo": "ssot__EmailMessage__dlm",
+  "standardObject": "EmailMessageDmo",
+  "fields": [
+   {
+    "name": "Record_Id",
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "dmoField": "ssot__Id__c",
+    "label": "Id",
+    "crm": [
+     {
+      "object": "EmailMessage",
+      "field": "Id"
+     }
+    ]
+   },
+   {
+    "name": "CaseId",
+    "dataType": "Text",
+    "label": "Case",
+    "dmoField": "ssot__CaseId__c",
+    "crm": [
+     {
+      "object": "EmailMessage",
+      "field": "ParentId"
+     }
+    ]
+   }
+  ]
+ },
+ "OperatingHours": {
+  "schema": "svc_operatinghours",
+  "dmo": "ssot__OperatingHours__dlm",
+  "standardObject": "OperatingHoursDmo",
+  "fields": [
+   {
+    "name": "Record_Id",
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "dmoField": "ssot__Id__c",
+    "label": "Id",
+    "crm": [
+     {
+      "object": "BusinessHours",
+      "field": "Id"
+     },
+     {
+      "object": "OperatingHours",
+      "field": "Id"
+     }
+    ]
+   },
+   {
+    "name": "Friday_EndTime",
+    "dataType": "Text",
+    "label": "Friday End Time",
+    "dmoField": "ssot__Friday_EndTime__c",
+    "crm": [
+     {
+      "object": "BusinessHours",
+      "field": "FridayEndTime"
+     }
+    ]
+   },
+   {
+    "name": "Friday_StartTime",
+    "dataType": "Text",
+    "label": "Friday Start Time",
+    "dmoField": "ssot__Friday_StartTime__c",
+    "crm": [
+     {
+      "object": "BusinessHours",
+      "field": "FridayStartTime"
+     }
+    ]
+   },
+   {
+    "name": "Monday_EndTime",
+    "dataType": "Text",
+    "label": "Monday End Time",
+    "dmoField": "ssot__Monday_EndTime__c",
+    "crm": [
+     {
+      "object": "BusinessHours",
+      "field": "MondayEndTime"
+     }
+    ]
+   },
+   {
+    "name": "Monday_StartTime",
+    "dataType": "Text",
+    "label": "Monday Start Time",
+    "dmoField": "ssot__Monday_StartTime__c",
+    "crm": [
+     {
+      "object": "BusinessHours",
+      "field": "MondayStartTime"
+     }
+    ]
+   },
+   {
+    "name": "Saturday_EndTime",
+    "dataType": "Text",
+    "label": "Saturday End Time",
+    "dmoField": "ssot__Saturday_EndTime__c",
+    "crm": [
+     {
+      "object": "BusinessHours",
+      "field": "SaturdayEndTime"
+     }
+    ]
+   },
+   {
+    "name": "Saturday_StartTime",
+    "dataType": "Text",
+    "label": "Saturday Start Time",
+    "dmoField": "ssot__Saturday_StartTime__c",
+    "crm": [
+     {
+      "object": "BusinessHours",
+      "field": "SaturdayStartTime"
+     }
+    ]
+   },
+   {
+    "name": "Sunday_EndTime",
+    "dataType": "Text",
+    "label": "Sunday End Time",
+    "dmoField": "ssot__Sunday_EndTime__c",
+    "crm": [
+     {
+      "object": "BusinessHours",
+      "field": "SundayEndTime"
+     }
+    ]
+   },
+   {
+    "name": "Sunday_StartTime",
+    "dataType": "Text",
+    "label": "Sunday Start Time",
+    "dmoField": "ssot__Sunday_StartTime__c",
+    "crm": [
+     {
+      "object": "BusinessHours",
+      "field": "SundayStartTime"
+     }
+    ]
+   },
+   {
+    "name": "Thursday_EndTime",
+    "dataType": "Text",
+    "label": "Thursday End Time",
+    "dmoField": "ssot__Thursday_EndTime__c",
+    "crm": [
+     {
+      "object": "BusinessHours",
+      "field": "ThursdayEndTime"
+     }
+    ]
+   },
+   {
+    "name": "Thursday_StartTime",
+    "dataType": "Text",
+    "label": "Thursday Start Time",
+    "dmoField": "ssot__Thursday_StartTime__c",
+    "crm": [
+     {
+      "object": "BusinessHours",
+      "field": "ThursdayStartTime"
+     }
+    ]
+   },
+   {
+    "name": "Tuesday_EndTime",
+    "dataType": "Text",
+    "label": "Tuesday End Time",
+    "dmoField": "ssot__Tuesday_EndTime__c",
+    "crm": [
+     {
+      "object": "BusinessHours",
+      "field": "TuesdayEndTime"
+     }
+    ]
+   },
+   {
+    "name": "Tuesday_StartTime",
+    "dataType": "Text",
+    "label": "Tuesday Start Time",
+    "dmoField": "ssot__Tuesday_StartTime__c",
+    "crm": [
+     {
+      "object": "BusinessHours",
+      "field": "TuesdayStartTime"
+     }
+    ]
+   },
+   {
+    "name": "Wednesday_EndTime",
+    "dataType": "Text",
+    "label": "Wednesday End Time",
+    "dmoField": "ssot__Wednesday_EndTime__c",
+    "crm": [
+     {
+      "object": "BusinessHours",
+      "field": "WednesdayEndTime"
+     }
+    ]
+   },
+   {
+    "name": "Wednesday_StartTime",
+    "dataType": "Text",
+    "label": "Wednesday Start Time",
+    "dmoField": "ssot__Wednesday_StartTime__c",
+    "crm": [
+     {
+      "object": "BusinessHours",
+      "field": "WednesdayStartTime"
+     }
+    ]
+   }
+  ]
+ },
+ "ServicePresenceStatus": {
+  "schema": "svc_servicepresencestatus",
+  "dmo": "ssot__ServicePresenceStatus__dlm",
+  "standardObject": "ServicePresenceStatusDmo",
+  "fields": [
+   {
+    "name": "Record_Id",
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "dmoField": "ssot__Id__c",
+    "label": "Id",
+    "crm": [
+     {
+      "object": "ServicePresenceStatus",
+      "field": "Id"
+     }
+    ]
+   },
+   {
+    "name": "Name",
+    "dataType": "Text",
+    "label": "Name",
+    "dmoField": "ssot__Name__c",
+    "crm": [
+     {
+      "object": "ServicePresenceStatus",
+      "field": "MasterLabel"
+     }
+    ]
+   }
+  ]
+ },
+ "SurveyInvitation": {
+  "schema": "svc_surveyinvitation",
+  "dmo": "ssot__SurveyInvitation__dlm",
+  "standardObject": "SurveyInvitationDmo",
+  "fields": [
+   {
+    "name": "Record_Id",
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "dmoField": "ssot__Id__c",
+    "label": "Id",
+    "crm": [
+     {
+      "object": "SurveyInvitation",
+      "field": "Id"
+     }
+    ]
+   }
+  ]
+ },
+ "SurveyQuestionResponse": {
+  "schema": "svc_surveyquestionresponse",
+  "dmo": "ssot__SurveyQuestionResponse__dlm",
+  "standardObject": "SurveyQuestionResponseDmo",
+  "fields": [
+   {
+    "name": "Record_Id",
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "dmoField": "ssot__Id__c",
+    "label": "Id",
+    "crm": [
+     {
+      "object": "SurveyQuestionResponse",
+      "field": "Id"
+     }
+    ]
+   },
+   {
+    "name": "NumberValue",
+    "dataType": "Number",
+    "label": "Number Value",
+    "dmoField": "ssot__NumberValue__c",
+    "crm": [
+     {
+      "object": "SurveyQuestionResponse",
+      "field": "NumberValue"
+     }
+    ]
+   },
+   {
+    "name": "SurveyQuestionId",
+    "dataType": "Text",
+    "label": "Survey Question",
+    "dmoField": "ssot__SurveyQuestionId__c",
+    "crm": [
+     {
+      "object": "SurveyQuestionResponse",
+      "field": "QuestionId"
+     }
+    ]
+   },
+   {
+    "name": "SurveyResponseId",
+    "dataType": "Text",
+    "label": "Survey Response",
+    "dmoField": "ssot__SurveyResponseId__c",
+    "crm": [
+     {
+      "object": "SurveyQuestionResponse",
+      "field": "ResponseId"
+     }
+    ]
+   }
+  ]
+ },
+ "SurveyQuestion": {
+  "schema": "svc_surveyquestion",
+  "dmo": "ssot__SurveyQuestion__dlm",
+  "standardObject": "SurveyQuestionDmo",
+  "fields": [
+   {
+    "name": "Record_Id",
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "dmoField": "ssot__Id__c",
+    "label": "Id",
+    "crm": [
+     {
+      "object": "SurveyQuestion",
+      "field": "Id"
+     }
+    ]
+   },
+   {
+    "name": "SurveyQuestionType",
+    "dataType": "Text",
+    "label": "Survey Question Type",
+    "dmoField": "ssot__SurveyQuestionType__c",
+    "crm": [
+     {
+      "object": "SurveyQuestion",
+      "field": "QuestionType"
+     }
+    ]
+   }
+  ]
+ },
+ "SurveyResponse": {
+  "schema": "svc_surveyresponse",
+  "dmo": "ssot__SurveyResponse__dlm",
+  "standardObject": "SurveyResponseDmo",
+  "fields": [
+   {
+    "name": "Record_Id",
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "dmoField": "ssot__Id__c",
+    "label": "Id",
+    "crm": [
+     {
+      "object": "SurveyResponse",
+      "field": "Id"
+     }
+    ]
+   },
+   {
+    "name": "CompletionDateTime",
+    "dataType": "DateTime",
+    "label": "Completion Date",
+    "dmoField": "ssot__CompletionDateTime__c",
+    "crm": [
+     {
+      "object": "SurveyResponse",
+      "field": "CompletionDateTime"
+     }
+    ]
+   },
+   {
+    "name": "SurveyInvitationId",
+    "dataType": "Text",
+    "label": "Survey Invitation",
+    "dmoField": "ssot__SurveyInvitationId__c",
+    "crm": [
+     {
+      "object": "SurveyResponse",
+      "field": "InvitationId"
+     }
+    ]
+   }
+  ]
+ },
+ "SurveySubject": {
+  "schema": "svc_surveysubject",
+  "dmo": "ssot__SurveySubject__dlm",
+  "standardObject": "SurveySubjectDmo",
+  "fields": [
+   {
+    "name": "Record_Id",
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "dmoField": "ssot__Id__c",
+    "label": "Id",
+    "crm": [
+     {
+      "object": "SurveySubject",
+      "field": "Id"
+     }
+    ]
+   },
+   {
+    "name": "SurveyParentId",
+    "dataType": "Text",
+    "label": "Survey Parent",
+    "dmoField": "ssot__SurveyParentId__c",
+    "crm": [
+     {
+      "object": "SurveySubject",
+      "field": "ParentId"
+     }
+    ]
+   },
+   {
+    "name": "SurveySubjectId",
+    "dataType": "Text",
+    "label": "Survey Subject",
+    "dmoField": "ssot__SurveySubjectId__c",
+    "crm": [
+     {
+      "object": "SurveySubject",
+      "field": "SubjectId"
+     }
+    ]
+   }
+  ]
+ },
+ "UserGroup": {
+  "schema": "svc_usergroup",
+  "dmo": "ssot__UserGroup__dlm",
+  "standardObject": "UserGroupDmo",
+  "fields": [
+   {
+    "name": "Record_Id",
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "dmoField": "ssot__Id__c",
+    "label": "Id",
+    "crm": [
+     {
+      "object": "UserRole",
+      "field": "Id"
+     },
+     {
+      "object": "Group",
+      "field": "Id"
+     }
+    ]
+   },
+   {
+    "name": "Alias",
+    "dataType": "Text",
+    "label": "Alias",
+    "dmoField": "ssot__Alias__c",
+    "crm": [
+     {
+      "object": "UserRole",
+      "field": "Name"
+     },
+     {
+      "object": "Group",
+      "field": "Name"
+     }
+    ]
+   },
+   {
+    "name": "UserGroupId",
+    "dataType": "Text",
+    "label": "User Group",
+    "dmoField": "ssot__UserGroupId__c",
+    "crm": [
+     {
+      "object": "UserRole",
+      "field": "ParentRoleId"
+     },
+     {
+      "object": "Group",
+      "field": "RelatedId"
+     }
+    ]
+   },
+   {
+    "name": "isQueue",
+    "dataType": "Text",
+    "label": "Is Queue",
+    "dmoField": "ssot__isQueue__c",
+    "crm": [
+     {
+      "object": "Group",
+      "field": "IsQueue"
+     }
+    ]
+   }
+  ]
+ },
+ "User": {
+  "schema": "svc_user",
+  "dmo": "ssot__User__dlm",
+  "standardObject": "UserDmo",
+  "fields": [
+   {
+    "name": "Record_Id",
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "dmoField": "ssot__Id__c",
+    "label": "Id",
+    "crm": [
+     {
+      "object": "User",
+      "field": "Id"
+     }
+    ]
+   },
+   {
+    "name": "FullName",
+    "dataType": "Text",
+    "label": "Full Name",
+    "dmoField": "ssot__FullName__c",
+    "crm": [
+     {
+      "object": "User",
+      "field": "Name"
+     }
+    ]
+   },
+   {
+    "name": "UserGroupId",
+    "dataType": "Text",
+    "label": "User Group",
+    "dmoField": "ssot__UserGroupId__c",
+    "crm": [
+     {
+      "object": "User",
+      "field": "UserRoleId"
+     }
+    ]
+   },
+   {
+    "name": "Username",
+    "dataType": "Text",
+    "label": "Username",
+    "dmoField": "ssot__Username__c",
+    "crm": [
+     {
+      "object": "User",
+      "field": "Username"
+     }
+    ]
+   }
+  ]
+ }
+}
