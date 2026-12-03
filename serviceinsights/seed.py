@@ -410,14 +410,15 @@ class Seed:
         print(f"  Case: {n} demo cases in CRM ({expected.get('Case', '?')}), {dmo_cases} cases in ssot__Case__dlm")
         print(f"Monthly metrics from {SDM} (last 6 months):")
         for m in ("Average_CSAT_SI_mtc", "Escalated_Cases_Extended_V2_SI_mtc", "Avg_Wait_Time_hrs_SI_mtc",
-                  "Avg_Handle_Time_Minutes_SI_mtc", "Percent_First_Contact_Resolution_Extended_V2", "Omni_Utilization_SI_mtc"):
+                  "Avg_Handle_Time_Minutes_SI_mtc", "Percent_First_Contact_Resolution_Extended_V2_SI_mtc", "Omni_Utilization_SI_mtc"):
             st, body = self.rest("POST", "/services/data/v65.0/semantic-engine/gateway",
                                  {"semanticModelApiName": SDM, "dataspace": "default",
                                   "structuredMetricQuery": {"model_api_name": SDM, "time_grain": "Month",
                                                             "submetric_definition": {"metric_api_name": m}}})
             vals = (body or {}).get("queryResults", {}).get("queryData", {}).get("rows", []) if st < 300 else []
+            this_month = date.today().strftime("%Y-%m")   # metrics on the date dimension list months out to 2027
             shown = [(str(r["values"][0])[:7], round(r["values"][1], 3) if isinstance(r["values"][1], float) else r["values"][1])
-                     for r in vals if r["values"][0]][-7:-1]
+                     for r in vals if r["values"][0] and str(r["values"][0])[:7] < this_month][-6:]
             print(f"  {m:46} {shown if shown else f'NO DATA {st} {str(body)[:120]}'}")
         print("Dashboards:")
         st, body = self.rest("GET", "/services/data/v66.0/tableau/workspaces/Service_Insights/assets?pageSize=200")
