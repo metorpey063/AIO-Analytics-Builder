@@ -4,6 +4,29 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — Rev Intel agentic demo: the team's data as a Tableau Next model for Concierge (v2.36.0)
+
+### Added
+- **`revintel <demo> agent-model [--apply|--reset]`** builds a Tableau Next model of one sales team's Revenue Intelligence data for Concierge. It has seven Ingest API tables, read from CRM (the demo's own deals) and from EAM's `AD_Accounts` dataset:
+  - Deals, with the win-likelihood fields
+  - Deal Products, marking products dropped at a won renewal and their churn
+  - Support Cases
+  - Activities
+  - Quota Attainment
+  - Account Health: engagement, health, cluster and peer averages
+  - Account Whitespace
+
+  It also has 19 calculated measures and 8 metrics. Business preferences are written from the story and pushed through the MCP on every apply. Re-run `--apply` after `roll`; a changed column rebuilds only that stream and the model.
+- **`revintel <demo> agent [--sdm] [--only] [--list]`** asks the talk track's questions to Concierge and saves the answers to `out/agent_{sdm}.json`. The questions cover where churn is worst, the dropped product, the featured deal and its signals, peers, whitespace, the counter-trend, the forecast and win rate. Each answer is checked for the names the story expects, and refusals count as misses.
+- **Results on the Osmose demo (Tab Next & Slack org): 13 of 13 answered**, against 5 of 11 on the org's Sales Insights model. Sales Insights went wrong for three reasons:
+  - it reads every team in the org, so another demo's rep topped "lowest win rate"
+  - Data Cloud stores a blank Next Step as `''`, so "no next step" found nothing
+  - it has no EAM peer or whitespace data
+- Skill step 12 (`/update-rev-intel`), CLAUDE.md Known Pitfalls (blank CRM text is `''` in Data Cloud; what CRM Analytics Metadata Bridge does and doesn't do). Tests: `python3 -m unittest tests.test_revintel_agent`
+
+---
+
+
 ## 2026-12-03 — Service Insights: real service history in an org, and the package capture (v2.34.8)
 
 ### Added

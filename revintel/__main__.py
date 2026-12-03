@@ -17,6 +17,8 @@
     python3 -m revintel <demo_folder> cases [--apply] [--reset]    # support cases for the demo accounts (dry run unless --apply)
     python3 -m revintel <demo_folder> opty360 [--plan] [--account "Name"]   # Opportunity 360 CRMA dashboard for the Opportunity page
     python3 -m revintel <demo_folder> account360 [--plan] [--account "Name"]   # Account 360 CRMA dashboard for the Account page (its own app)
+    python3 -m revintel <demo_folder> agent [--sdm API] [--profile key] [--only 1,4] [--list]   # ask the talk track's questions to Concierge and check the answers (read-only)
+    python3 -m revintel <demo_folder> agent-model [--apply|--reset] [--profile key]   # the team's RI data as a Tableau Next semantic model for Concierge (dry run unless --apply)
     python3 -m revintel <demo_folder> screenshots [--only 1,4] [--headed] [--list] [--debug]   # capture each step's dashboard (read-only), embed in the walkthrough
 
 The demo folder holds the customer config (config.py / *_config.py / config.json), pool seed
@@ -95,6 +97,16 @@ def main(argv):
     elif cmd == "account360":
         from revintel import account360
         account360.run(plan="--plan" in argv, account=argv[argv.index("--account") + 1] if "--account" in argv else None)
+    elif cmd == "agent-model":
+        from revintel import agent_model
+        agent_model.run(apply="--apply" in argv, reset_="--reset" in argv,
+                        profile=argv[argv.index("--profile") + 1] if "--profile" in argv else None)
+    elif cmd == "agent":
+        from revintel import agent
+        agent.run(sdm=argv[argv.index("--sdm") + 1] if "--sdm" in argv else None,
+                  profile=argv[argv.index("--profile") + 1] if "--profile" in argv else None,
+                  only={int(x) for x in argv[argv.index("--only") + 1].split(",")} if "--only" in argv else None,
+                  list_only="--list" in argv)
     elif cmd == "screenshots":
         from revintel import screenshots
         screenshots.run(only=argv[argv.index("--only") + 1].split(",") if "--only" in argv else None,
