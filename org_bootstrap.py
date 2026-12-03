@@ -102,12 +102,25 @@ def _json_body(text):
     return None
 
 
+def cli_body(r):
+    """The --json object from a finished `sf` run, wherever the CLI put it (stdout, or stderr behind
+    "[stdout-intercepted]"), past any plugin warnings. None if there's none. Use this, never json.loads(r.stdout)."""
+    return _json_body(r.stdout) or _json_body(r.stderr)
+
+
+def cli_text(r):
+    """A finished `sf` run's plain output (e.g. `sf api request rest` without --json): stdout, or stderr
+    when an interceptor moved it there, with the interceptor's tag removed."""
+    out = (r.stdout or "").strip() or ((r.stderr or "") if _INTERCEPT_TAG in (r.stderr or "") else "")
+    return out.replace(_INTERCEPT_TAG, "").strip()
+
+
 def _sf(args, cwd=None, timeout=600):
     """Run an `sf` command with --json and return the parsed result (raises on failure)."""
     r = subprocess.run(["sf", *args, "--json"], cwd=cwd, capture_output=True, text=True, timeout=timeout)
     # Something on some machines intercepts the CLI's stdout and writes it to stderr
     # ("[stdout-intercepted] {...}"), so look in stderr when stdout has no answer
-    body = _json_body(r.stdout) or _json_body(r.stderr)
+    body = cli_body(r)
     if body is None:
         raise RuntimeError(f"sf {' '.join(args[:3])} failed: {(r.stderr or r.stdout)[:300]}")
     if body.get("status") != 0:

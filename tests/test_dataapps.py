@@ -345,3 +345,31 @@ class DataAppTools(unittest.TestCase):
     def test_unlisted_or_paged_carries_on(self):
         self.check(error="MCP tool call failed: 500")
         self.check({"tools": [{"name": "create_visualization"}], "nextCursor": "p2"})
+
+
+class DesignQuestions(unittest.TestCase):
+    """Claude's questions about the look, and the answers reaching the build's --ask."""
+    def test_questions_parsed_and_trimmed(self):
+        reply = '```json\n{"questions": [{"id": "colors", "question": "Which colors?", "options": ["Mizzou gold #F1B82D", "Neutral"]},' \
+                '{"id": "x", "question": "No options?", "options": []}, {"question": "Theme?", "options": ["Light", "Dark"]}]}\n```'
+        with mock.patch("revintel.llm.call", return_value=reply) as call:
+            qs = common.design_questions("Mizzou", "retention, goal 95%",
+                                         [{"name": "plan.pdf", "type": "text", "text": "Strategic plan text"}])
+        self.assertEqual([q["question"] for q in qs], ["Which colors?", "Theme?"])
+        self.assertIn("Strategic plan text", call.call_args.args[1])
+
+    def test_design_brief(self):
+        self.assertEqual(common.design_brief([]), "")
+        text = common.design_brief([{"question": "Which colors?", "answer": "Gold and black"}, {"question": "Theme?", "answer": ""}])
+        self.assertIn("- Which colors: Gold and black", text)
+        self.assertNotIn("Theme", text)
+
+
+class NoTemplates(unittest.TestCase):
+    def test_sitemap_not_shipped_or_importable(self):
+        src = Path(nxt.__file__).read_text()
+        self.assertNotIn("next_sitemap.tsx", src)
+        self.assertFalse((Path(nxt.__file__).parent / "assets" / "next_sitemap.tsx").exists())
+        ref = (Path(nxt.__file__).parent / "assets" / "next_reference.md").read_text()
+        for word in ("SiteMap", "haul", "truck", "loader"):
+            self.assertNotIn(word, ref)

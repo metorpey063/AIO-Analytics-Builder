@@ -91,7 +91,13 @@ import { Chart } from '@analytics/data-app-ui-kit/components/react/connected/Cha
 import { DumbbellChart } from '@analytics/data-app-ui-kit/components/react/connected/DumbbellChart';
 import { DataTable } from '@analytics/data-app-ui-kit/components/react/connected/DataTable';
 import { CaveatBox } from '@analytics/data-app-ui-kit/components/react/CaveatBox';
-import { SiteMap } from '../components/SiteMap';   // AIO's site map, only when the model has positions
+// Only for the page's own visuals (see "Your own visuals"):
+import { useQuery } from '@analytics/data-app-sdk/react';
+import { numericCellValue } from '@analytics/data-app-sdk';
+import { ChartCard } from '@analytics/data-app-ui-kit/components/react/ChartCard';
+import { QueryBoundary } from '@analytics/data-app-ui-kit/components/react/connected/QueryBoundary';
+import { Skeleton } from '@analytics/data-app-ui-kit/components/react/Skeleton';
+import { useContainerWidth } from '@analytics/data-app-ui-kit/charts/react/useContainerWidth';
 ```
 
 Components (props are exact; nothing else type-checks, so a wrong prop is a runtime error):
@@ -118,38 +124,20 @@ Components (props are exact; nothing else type-checks, so a wrong prop is a runt
   or `secondMeasure`), `stackedBar` (`series`), `heatmap` (`dimension` = rows, `series` = columns),
   `dualAxis` (`secondMeasure` as a line), `donut` (≤5 categories), `scatter` (`secondMeasure`, `sizeMeasure?`),
   `diverging` (signed values), `waterfall`. Props `target` / `targetLabel` draw a reference line.
-- **Site map** (when the model has `<Thing> X` / `<Thing> Y` position measures): AIO's own component, which
-  ships with every app. `import { SiteMap } from '../components/SiteMap';` then
-  `<SiteMap queryId="spot_map" label="spot" x="spot_x" y="spot_y" color="wait" size="cycles" zone="zone"
-     highlight="South Ridge Lot" colorLabel="Avg queue wait (min)"
-     markers={{queryId: 'loaders', label: 'loader', x: 'loader_x', y: 'loader_y'}}
-     routes={{queryId: 'routes', fromX: 'spot_x', fromY: 'spot_y', toX: 'loader_x', toY: 'loader_y', weight: 'cycles', color: 'wait'}}
-     trucks={{queryId: 'trucks', id: 'truck', x: 'spot_x', y: 'spot_y', date: 'last_date', noun: 'haul truck'}} />`
-  - main query: grouped by the place (and its zone), `avg` of its X and Y, the problem measure, a count/sum for size.
-  - `markers`: grouped by the equipment, `avg` of its X / Y. `routes`: grouped by place AND equipment with `avg` of
-    both positions, a `count`/`sum` weight and the problem measure (filter to the last 3 months with an inline
-    `IF [date] >= DATEADD('month', -3, TODAY())` calc, or a `relativeDate` filter). Roads are drawn for you and every
-    route follows them. `trucks`: grouped by `entity_id_field` and the place, `avg` X / Y and `max` of the date.
-  - Tooltips on hover/focus: `tooltip={[{field, label, format}]}` on the component (places), on `markers` and on
-    `routes` (format: `min`, `L`, `percent`, `number`), plus `routes.fromLabel` / `toLabel` (the route query's place
-    and equipment aliases) to name each route. A road's tooltip shows its traffic and the busiest routes on it with
-    their fields: give the audience transit/travel time, wait, cycle time, fuel and cycles. `format` sets the color
-    measure's format.
-  - `lowerIsBetter={false}` when a higher value is good. Props are aliases of those queries. Put it in a
-    `FindingSection` as the hero when the ask is about where things are; it brings its own card.
 - `DumbbellChart` `queryId`, `dimension`, `from`, `to` (two measures per category: before and after).
-- `DataTable` `queryId`, `entity` (the label column alias), `measures` (aliases), `title?`.
-- `CaveatBox` children = one sentence.
 
-Column props (`dimension`, `measure`, `series`, `from`, `to`, `entity`, `measures`) are query ALIASES.
-
-## 3. Page design rules
-
-- Lead with the answer. Order: KpiStrip → one hero FindingSection (the lead finding) → supporting sections
-  (pairs in ChartRows) → detail last. 3 to 6 sections, one per finding, nothing added to fill space.
-- Headlines state the finding with its real numbers from the probe results ("Mediterranean dropped 25 points
-  to 57.9%"), never "Overview" / "Key insights". A weak finding gets a plain descriptive title.
-- Use the story's culprit, drill-down, leading indicator and counter-trend when a story is given.
-- 2–4 filters on the dimensions the story drills into.
-- Text is plain business language. Comments are short captions a business user can read (they show in Code view).
-- No fetch, no hard-coded data, no field or object names in the page: everything comes from spec query ids.
+**Your own visuals.** Every app is designed fresh for its customer; there are no AIO templates. When the story is
+better told by something the kit's charts don't draw (a map or floor plan of the customer's place, a diagram, a
+journey), write it as a component in the page file. It must look like this customer's world, not a generic one: a
+university campus looks like a campus, a store network like a store map.
+- Data: `const q = useQuery('<queryId>')`; the rows are `(q.result as {rows?: Record<string, unknown>[]})?.rows ?? []`,
+  keyed by the query's field aliases; read numbers with `numericCellValue(row[alias])`. Wrap the visual in
+  `<ChartCard title="…"><QueryBoundary queryId="…" skeleton={<Skeleton variant="chart" height={420} />}>…</QueryBoundary></ChartCard>`.
+- Draw with inline SVG (or divs), sized from `const { ref, width } = useContainerWidth<HTMLDivElement>()` (put `ref` on the container), never a
+  fixed viewBox that scales its text. Colors from the theme (`var(--sem-danger)`, `var(--sem-success)`,
+  `color-mix(in srgb, var(--sem-danger) 40%, transparent)`, the accent), so light and dark both read.
+- Positions: measures named `<Thing> X` / `<Thing> Y` are 0-100 grid positions; query them with `avg`.
+- Hover tooltips: read the event in the handler before any state update (`const r = e.currentTarget.getBoundingClientRect();
+  setTip({…r…})`). React clears `e.currentTarget` once the handler returns, so reading it inside `setTip(t => …)` crashes.
+- Every query it uses is in the spec and is checked like the others. Keep it to one or two custom visuals; the
+  kit's charts do the rest.

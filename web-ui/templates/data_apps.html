@@ -53,6 +53,12 @@
             <span id="da-file-list" style="display:flex; gap:6px; flex-wrap:wrap"></span>
         </div>
         <div class="form-hint">Strategic plans, requirements, notes, mockups or screenshots of a layout to follow (PDF, Word, PowerPoint, text, CSV, images). Claude reads them when it designs the data and the app, and they're kept with the app, so chat changes use them too.</div></div>
+    <div id="da-questions" class="hidden da-questions">
+        <div class="da-chat-head"><strong>A few design questions from Claude</strong>
+            <span class="form-hint">Every app is designed fresh for this customer. Pick an answer or type your own, then build.</span></div>
+        <div id="da-q-list"></div>
+        <div class="form-hint" id="da-q-note"></div>
+    </div>
     <div id="da-plan-group" class="hidden">
         <div class="wizard-actions" style="flex-wrap:wrap; gap:8px">
             <button class="btn btn-ghost btn-sm" id="da-plan" onclick="daRun('plan')">Preview the data model first</button>
@@ -88,7 +94,7 @@
     <div id="da-result"></div>
     <div class="da-chat">
         <div class="da-chat-head"><strong>Adjust it with Claude</strong>
-            <span class="form-hint">Ask for a change ("lead with haul transit", "make South Ridge stand out more") or ask about the app. Each change is checked and republished.</span></div>
+            <span class="form-hint">Ask for a change ("lead with the first-year retention gap", "use our brand gold for the accent") or ask about the app. Each change is checked and republished.</span></div>
         <div id="da-thread" class="da-thread"></div>
         <div class="da-compose">
             <textarea id="da-message" rows="2" placeholder="Tell Claude what to change, or ask a question…" onkeydown="daChatKey(event)"></textarea>
@@ -123,6 +129,11 @@
 .da-msg.failed { border-color: var(--red); }
 .da-msg .da-when { display: block; font-size: 11px; opacity: 0.6; margin-top: 4px; }
 .da-msg .da-progress { margin-top: 8px; background: transparent; }
+.da-questions { margin: 14px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.da-q { margin-top: 10px; }
+.da-q-opts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
+.da-q-opts label { font-weight: normal; display: inline-flex; gap: 6px; align-items: center; }
+.da-q-other { margin-top: 6px; width: 100%; max-width: 520px; font-size: 13px; }
 .da-compose { display: flex; gap: 8px; align-items: flex-end; margin-top: 10px; }
 .da-compose textarea { flex: 1; resize: vertical; }
 </style>
@@ -280,7 +291,7 @@ let describing = false;
 const BRIEF = {
     describe: {label: 'Describe the app *',
         placeholder: 'e.g. A dashboard the provost can use to find undergraduates who look fine on grades but are about to leave. First-year retention is 92.3% today and the goal is 95%. Use University of Missouri colors.',
-        hint: 'Who uses it, the problem, and the numbers that matter (current values, goals). Claude designs the data model from this and the files, AIO generates a year of mock data with the problem built in and checks the story landed, then Claude writes the app from the same brief. Things with a place on a site get positions, so the app can draw a site map.'},
+        hint: 'Who uses it, the problem, and the numbers that matter (current values, goals). Claude designs the data model from this and the files, AIO generates a year of mock data with the problem built in and checks the story landed, then Claude designs the app from the same brief, fresh for this customer.'},
     source: {label: 'What should the app answer? (optional)',
         placeholder: 'e.g. Where is first-contact resolution slipping, and which service teams should we staff up first?',
         hint: "Leave it blank to build around the demo's story (AIO demos) or what the data shows."}};
@@ -515,21 +526,75 @@ async function daFollowChatJob(jobId) {
 
 function daSetBusy(b) { ['da-profile', 'da-dest', 'da-build', 'da-remove', 'da-plan', 'da-send', 'da-undo'].forEach(id => $(id).disabled = b); }
 
+// Design questions: Claude asks about the look before a build, tailored to the brief and the files.
+// They're asked again when the brief, the customer or the files change.
+let daQuestions = null, daQuestionsKey = '';
+const daQKey = () => JSON.stringify([describing, $('da-company').value.trim(), $('da-brief').value.trim(),
+                                     src && src.id, daFiles.map(f => f.name)]);
+
+function daRenderQuestions(qs) {
+    $('da-q-list').innerHTML = qs.map((q, i) => `<div class="da-q"><strong style="font-size:13px">${esc(q.question)}</strong>
+        <div class="da-q-opts">${q.options.map((o, j) => `<label><input type="radio" name="da-q${i}" value="${esc(o)}"${j === 0 ? ' checked' : ''}
+            onchange="$('da-q${i}-other').value = ''"> ${esc(o)}</label>`).join('')}</div>
+        <input type="text" class="da-q-other" id="da-q${i}-other" placeholder="Or type your own answer"
+            oninput="if (this.value) document.querySelectorAll('input[name=da-q${i}]').forEach(r => r.checked = false)"></div>`).join('');
+}
+
+function daAnswers() {
+    return (daQuestions || []).map((q, i) => {
+        const other = $(`da-q${i}-other`).value.trim();
+        const picked = document.querySelector(`input[name=da-q${i}]:checked`);
+        return {question: q.question, answer: other || (picked ? picked.value : '')};
+    }).filter(a => a.answer);
+}
+
+// true when the questions are answered for what's on the page now; otherwise asks them and returns false
+async function daEnsureQuestions() {
+    if (daQuestions && daQuestionsKey === daQKey()) return true;
+    const btn = $('da-build'), label = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Claude is reading the brief…';
+    $('da-q-note').textContent = '';
+    try {
+        const r = await (await fetch(`/api/data-apps/${PLATFORM}/questions`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({company: describing ? $('da-company').value.trim() : (src && src.demo ? src.demo.company : ''),
+                                  brief: $('da-brief').value.trim(), source_name: src ? src.name : '', context: daFiles})})).json();
+        daQuestions = r.ok ? r.questions : [];
+        daQuestionsKey = daQKey();
+        if (!r.ok || !daQuestions.length) {   // no questions: nothing to wait for, build straight away
+            btn.disabled = false; btn.textContent = label;
+            if (!r.ok) $('da-q-note').textContent = r.error + ' Building without them.';
+            return true;
+        }
+        daRenderQuestions(daQuestions);
+        $('da-questions').classList.remove('hidden');
+        $('da-questions').scrollIntoView({behavior: 'smooth', block: 'center'});
+        btn.disabled = false; btn.textContent = 'Build with these choices';
+        return false;
+    } catch (e) {
+        btn.disabled = false; btn.textContent = label;
+        daQuestions = []; daQuestionsKey = daQKey();
+        return true;
+    }
+}
+
 const DESCRIBE_STEPS = [['design', 'Design data'], ['data', 'Mock data'], ['load', 'Load data']];
 
 async function daRun(action, revise) {
     if (describing && action === 'build') action = 'describe';
     const body = {action, confirmed: true, slug, profile: $('da-profile').value, source: src && src.id,
                   source_name: src && src.name, dest: $('da-dest').value, ask: describing ? '' : $('da-brief').value, context: daFiles};
+    if (action === 'build' || action === 'describe') body.design = daAnswers();
     if (action === 'plan' || action === 'describe') {
         body.company = $('da-company').value.trim(); body.description = $('da-brief').value.trim();
         body.slug = '';
         if (!body.profile || !body.company || !body.description) { alert('Pick a connection, then give the customer and describe the app (step 2).'); return; }
+        if (action === 'describe' && !(await daEnsureQuestions())) return;
         if (action === 'describe' && !confirm(`Build the data and the app for ${body.company}?\n\nThis ${PLATFORM === 'next'
             ? 'creates a Data Cloud stream, a semantic model and a workspace in the org'
             : 'creates a project and a published datasource on the site'}, then publishes the data app there.`)) return;
     } else if (action === 'build') {
         if (!body.source || !body.dest) { alert('Pick the data (step 2) and where to publish (step 3).'); return; }
+        if (!(await daEnsureQuestions())) return;
         const where = $('da-dest').selectedOptions[0] ? $('da-dest').selectedOptions[0].textContent : body.dest;
         if (!confirm(`${current ? 'Rebuild' : 'Build'} the data app on ${src.name} and publish it to ${where}?` +
                      (current ? '\n\nRebuilding writes a new app from scratch. To adjust the one you have, use the chat under the app.' : ''))) return;

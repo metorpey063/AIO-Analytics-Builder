@@ -33,11 +33,10 @@ SETTINGS_XML = """<?xml version="1.0" encoding="UTF-8"?>
 
 
 def _sf(args, timeout=240, cwd=None):
+    from org_bootstrap import cli_body   # the CLI's answer can be in stderr ("[stdout-intercepted]")
     r = subprocess.run(["sf"] + args + ["--json"], capture_output=True, text=True, timeout=timeout, cwd=cwd)
-    try:
-        return json.loads(r.stdout or "{}")
-    except json.JSONDecodeError:
-        return {"status": 1, "message": (r.stderr or r.stdout)[:400]}
+    body = cli_body(r)
+    return body if body is not None else {"status": 1, "message": (r.stderr or r.stdout)[:400]}
 
 
 def cli_alias(profile):

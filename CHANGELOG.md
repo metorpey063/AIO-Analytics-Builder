@@ -4,6 +4,18 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — Data apps are designed fresh every time, after Claude asks about the look; CLI sign-in on intercepted output (v2.36.3)
+
+### Changed
+- **No more Coeur Mining in other customers' apps.** Every Tableau Next data app shipped AIO's `SiteMap` component (terrain, an open pit, waste dumps, haul roads, trucks), and a build whose data had positions was told to "include a site map section", so Brad's University of Missouri retention app drew a mine site. The component is gone (`assets/next_sitemap.tsx`), the page can't import it, and when a map suits the app Claude draws its own in the page, designed for the subject (`next_reference.md` "Your own visuals"; the page may now use the SDK's `useQuery`, `ChartCard`, `QueryBoundary`, `Skeleton`, `useContainerWidth`). The Describe it data model prompt's only worked example was the Coeur haul-truck scenario, which shaped other customers' data like a mine (halls as parking spots, "walk time" as haul transit); it's now a neutral example with "design for this customer's own world", a layout only when a map is asked for or place matters, and the SE's current values and goals as facts.
+- **Claude asks 3-4 design questions before a build** (Data Apps, Next and Cloud): Build first sends the brief and the files to Claude (`POST /api/data-apps/<platform>/questions`, `common.design_questions`, about 5 s), which asks what the brief leaves open about the look: colors (the customer's real ones), light or dark, imagery and style, what the first screen leads with. Each question has tailored options and a box for the SE's own answer; "Build with these choices" sends them as `design`, and `common.design_brief()` adds them to `--ask`, which both the data design and the app writer read. A changed brief, customer, data or file list asks again; if Claude can't be reached the build goes ahead without them.
+
+### Fixed
+- **"Load it from the org" failed with "Couldn't get a sign-in link from the Salesforce CLI (no URL)"** on Brad's machine, where the CLI's output lands on stderr behind `[stdout-intercepted]`. `dataapps/embed._sf()` (data app pictures, live preview, walkthrough pictures) parsed stdout only. It, `revintel/apply.py`, `crma_refresh.py` and the Rev Intel org list now use `org_bootstrap.cli_body()` / `cli_text()`.
+
+---
+
+
 ## 2026-12-03 — Tableau Next data apps check for the data app tools before doing any work (v2.36.2)
 
 ### Fixed

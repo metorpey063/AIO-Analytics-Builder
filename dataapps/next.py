@@ -31,6 +31,13 @@ ALLOWED_IMPORTS = {
     "@analytics/data-app-ui-kit/components/react/connected/DumbbellChart",
     "@analytics/data-app-ui-kit/components/react/connected/DataTable",
     "@analytics/data-app-ui-kit/components/react/CaveatBox",
+    # For the page's own visuals (a map, a diagram, anything the kit's charts don't draw)
+    "@analytics/data-app-sdk",
+    "@analytics/data-app-sdk/react",
+    "@analytics/data-app-ui-kit/components/react/ChartCard",
+    "@analytics/data-app-ui-kit/components/react/connected/QueryBoundary",
+    "@analytics/data-app-ui-kit/components/react/Skeleton",
+    "@analytics/data-app-ui-kit/charts/react/useContainerWidth",
 }
 AGG = {"sum": "SUM", "avg": "AVG", "min": "MIN", "max": "MAX", "count": "COUNT"}
 AGG_FN = re.compile(r"\b(SUM|AVG|COUNTD?|MIN|MAX|MEDIAN)\s*\(", re.I)
@@ -128,7 +135,7 @@ def model_profile(org, sdm):
         obj = do["apiName"]
         for d in do.get("semanticDimensions", []):
             if d.get("dataObjectFieldName") == "entity_id__c":
-                prof["entity"] = f"{obj}.{d['apiName']}"   # hidden, but a site map's trucks layer groups by it
+                prof["entity"] = f"{obj}.{d['apiName']}"   # hidden, but a page can group by it (one mark per entity)
             if not d.get("isVisible", True):
                 continue
             item = {"ref": f"{obj}.{d['apiName']}", "label": html.unescape(d.get("label", "")),
@@ -379,8 +386,11 @@ def check_app(org, prof, spec, page, app_name):
             problems.append(f'filter {flt.get("id")}: options query "{oq}" is not in the spec')
     # Page: imports, default export, and every id it names
     for imp in re.findall(r"""import\s+[^'"]*?from\s+['"]([^'"]+)['"]""", page):
-        if imp.startswith(".") and imp not in ("../components/SiteMap",):
-            problems.append(f'import "{imp}": the only local import is "../components/SiteMap"')
+        if imp == "../components/SiteMap":
+            problems.append('import "../components/SiteMap": AIO no longer ships a site map. If a map suits this app, '
+                            'draw it yourself in the page (see "Your own visuals"), designed for this subject')
+        elif imp.startswith("."):
+            problems.append(f'import "{imp}": the page has no local imports; write its own components in the page')
         elif not imp.startswith(".") and imp not in ALLOWED_IMPORTS:
             problems.append(f'import "{imp}" is not in the reference list')
     if not re.search(rf"export\s+default\s+function\s+{re.escape(page_name(app_name))}\b", page):
@@ -494,8 +504,6 @@ def write_draft(client, cp, app):
     page_path = f"src/pages/{page_name(cp['app_name'])}.tsx"
     spec = dict(app["spec"], name=cp["app_name"], label=app["label"])
     res = mcp_call(client, "edit_data_app", {"appId": cp["app_id"], "baseRevision": cp["revision"], "operations": [
-        # AIO's own components ship with every app (written before the page that imports them)
-        {"op": "write_file", "path": "src/components/SiteMap.tsx", "content": C.read_asset("next_sitemap.tsx")},
         {"op": "write_file", "path": "src/app.spec.json", "content": json.dumps(spec, indent=2) + "\n"},
         {"op": "write_file", "path": page_path, "content": app["page"]}]})
     cp["revision"] = int((res.get("dataApp") or {}).get("revision", cp["revision"] + 1))

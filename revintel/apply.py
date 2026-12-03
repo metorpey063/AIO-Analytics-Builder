@@ -15,6 +15,7 @@ import tempfile
 import time
 from datetime import date
 
+from org_bootstrap import cli_body, cli_text
 from revintel.config import C, DEMO_DIR, NB_STAGES, OUT, opt
 
 HERE = DEMO_DIR
@@ -28,9 +29,8 @@ TRANSIENT = ("fetch failed", "ECONNRESET", "ETIMEDOUT", "socket hang up")
 def sf(*args, check=True):
     for attempt in range(4):
         r = subprocess.run(["sf", *args, "-o", C.ORG_ALIAS, "--json"], capture_output=True, text=True)
-        try:
-            out = json.loads(r.stdout or "{}")
-        except json.JSONDecodeError:
+        out = cli_body(r)   # stdout, or stderr where the CLI's output is intercepted
+        if out is None:
             out = {"status": 1, "message": r.stdout[-2000:] + r.stderr[-2000:]}
         msg = str(out.get("message", ""))
         if out.get("status", 0) != 0 and any(t in msg for t in TRANSIENT) and attempt < 3:
@@ -54,7 +54,7 @@ def rest(path, method="GET", body=None):
         f.close()
         args += ["-b", "@" + f.name]
     r = subprocess.run(["sf", *args, "-o", C.ORG_ALIAS], capture_output=True, text=True)
-    txt = r.stdout.strip()
+    txt = cli_text(r)
     try:
         return json.loads(txt) if txt else {}
     except json.JSONDecodeError:

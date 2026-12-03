@@ -1930,8 +1930,9 @@ def data_apps_run(platform):
                "--company", company[:200], "--description", desc[:4000], "--slug", slug]
         if action == "plan":
             cmd.append("--plan")
-        if (data.get("ask") or "").strip():
-            cmd += ["--ask", data["ask"].strip()[:4000]]
+        ask = "\n\n".join(x for x in ((data.get("ask") or "").strip()[:4000], DA.design_brief(data.get("design"))) if x)
+        if ask:   # the brief (existing data) and the SE's answers to the design questions
+            cmd += ["--ask", ask[:6000]]
     elif action == "build":
         profile, source, dest = data.get("profile"), data.get("source"), data.get("dest")
         if not (profile and source and dest):
@@ -1941,8 +1942,9 @@ def data_apps_run(platform):
             slug = demo_slug or DA.slugify(data.get("source_name") or source)
         cmd = [sys.executable, "-u", "-m", "dataapps", platform, "build", "--profile", profile, "--source", source,
                "--dest", dest, "--slug", slug]
-        if (data.get("ask") or "").strip():
-            cmd += ["--ask", data["ask"].strip()[:4000]]
+        ask = "\n\n".join(x for x in ((data.get("ask") or "").strip()[:4000], DA.design_brief(data.get("design"))) if x)
+        if ask:   # the brief (existing data) and the SE's answers to the design questions
+            cmd += ["--ask", ask[:6000]]
         if (data.get("feedback") or "").strip():
             cmd += ["--feedback", data["feedback"].strip()[:4000]]
     elif action == "shot":   # read-only: a fresh picture of the deployed Next app
@@ -2025,6 +2027,21 @@ CHAT_SYSTEM = """You help a Salesforce SE adjust a data app they built for a dem
 Return ONE JSON object and nothing else: {"intent": "change"|"question"|"undo", "answer": "..."}.
 For a question, "answer" is 2-4 plain sentences from the app context below (never invent numbers that aren't in it).
 For a change, "answer" is one short sentence saying what you'll do. For undo, "answer" is empty."""
+
+
+@app.route("/api/data-apps/<platform>/questions", methods=["POST"])
+def data_apps_questions(platform):
+    """POST {company, brief, source_name, context}: Claude's questions about the app's look, asked before a build."""
+    from dataapps import common as DA
+    if platform not in DATA_APP_PLATFORMS:
+        return jsonify({"ok": False, "error": "Unknown platform"}), 404
+    data = request.get_json(silent=True) or {}
+    try:
+        qs = DA.design_questions((data.get("company") or "")[:200], (data.get("brief") or "")[:4000],
+                                 data.get("context"), (data.get("source_name") or "")[:200])
+    except (Exception, SystemExit) as e:   # no Claude credentials raise SystemExit
+        return jsonify({"ok": False, "error": f"Couldn't get design questions: {str(e)[:300]}"})
+    return jsonify({"ok": True, "questions": qs})
 
 
 @app.route("/api/data-apps/<platform>/chat", methods=["GET", "POST"])
@@ -2134,8 +2151,9 @@ def rev_intel_orgs():
     """Connected sf CLI orgs (the revintel engine writes through the sf CLI)."""
     import subprocess
     try:
-        out = subprocess.run(["sf", "org", "list", "--json"], capture_output=True, text=True, timeout=60).stdout
-        res = json.loads(out).get("result", {})
+        from org_bootstrap import cli_body   # the CLI's answer can be in stderr ("[stdout-intercepted]")
+        res = (cli_body(subprocess.run(["sf", "org", "list", "--json"], capture_output=True, text=True, timeout=60))
+               or {}).get("result", {})
         orgs = [{"alias": o.get("alias") or o.get("username"), "username": o.get("username"),
                  "instance": o.get("instanceUrl")}
                 for o in res.get("nonScratchOrgs", []) + res.get("scratchOrgs", [])

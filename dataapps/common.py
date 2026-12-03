@@ -216,6 +216,46 @@ def ask_claude(system, user, raw_path):
     return llm.ask_json(system, user, raw_path=raw_path, effort="high", max_tokens=48000)
 
 
+QUESTIONS_SYSTEM = """You help a Salesforce solution engineer design a data app before it is built. Every app is
+designed from scratch for its customer: there is no template. Read the brief and the files, then ask the 3-4
+questions about how the app should LOOK and FEEL that the brief leaves open and that change the design the most:
+brand colors, light or dark, imagery and visual style (e.g. photos, icons, illustration, a map or diagram of the
+place, plain and data-dense), and what the first screen leads with. Skip anything the brief or files already
+answer. Give each question 2-4 short, concrete options tailored to this customer (their real brand colors with hex
+codes when you know them, the real places or things in their story), the most likely first. The SE can also type
+their own answer, so don't add an "Other" option.
+Return ONE JSON object in a ```json fence:
+{"questions": [{"id": "colors", "question": "Which colors?", "options": ["Mizzou gold #F1B82D and black", "Neutral light gray"]}]}"""
+
+
+def design_questions(company, brief, files=None, source_name=""):
+    """3-4 questions about the app's look, tailored to the brief and the SE's files (the page asks them before a build)."""
+    from revintel import llm
+    from claude_model import pick
+    user = f"Customer: {company or 'not given'}\n"
+    if source_name:
+        user += f"Data: {source_name}\n"
+    user += f"\nThe SE's brief:\n{brief or '(none: build around what the data shows)'}"
+    for f in clean_context(files):
+        user += (f"\n\n### {f['name']}\n{f['text'][:6000]}" if f["type"] == "text"
+                 else f"\n\n(Image attached: {f['name']})")
+    text = llm.call(QUESTIONS_SYSTEM, user, effort="low", max_tokens=2000, model=pick("chat"))
+    out = json.loads(llm.extract(text))
+    qs = []
+    for q in (out.get("questions") or [])[:4]:
+        opts = [str(o)[:160] for o in (q.get("options") or []) if str(o).strip()][:4]
+        if q.get("question") and opts:
+            qs.append({"id": str(q.get("id") or len(qs))[:40], "question": str(q["question"])[:200], "options": opts})
+    return qs
+
+
+def design_brief(answers):
+    """The SE's answers to the design questions, as text for the data and app prompts."""
+    lines = [f"- {a['question'].rstrip('?')}: {a['answer']}" for a in (answers or [])
+             if isinstance(a, dict) and str(a.get("question", "")).strip() and str(a.get("answer", "")).strip()]
+    return ("Design choices the SE made (follow them):\n" + "\n".join(lines)) if lines else ""
+
+
 def quick_claude(system, user, max_tokens=2000):
     """A short, fast Claude reply (the Web UI chat's model): classifying and answering chat messages."""
     from revintel import llm

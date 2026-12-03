@@ -20,6 +20,8 @@ import sys
 import time
 from datetime import datetime, timezone
 
+from org_bootstrap import cli_text
+
 API = "/services/data/v62.0/wave"
 DONE = {"Success", "Warning", "Failure", "Failed", "Canceled", "Cancelled"}
 OK = {"Success", "Warning"}
@@ -36,7 +38,7 @@ class Org:
             args += ["-b", json.dumps(body if body is not None else {})]   # sf CLI rejects a body-less POST
         for attempt in range(4):
             r = subprocess.run(args, capture_output=True, text=True)
-            out = (r.stdout or "").strip()
+            out = cli_text(r)   # stdout, or stderr where the CLI's output is intercepted
             if any(t in out + r.stderr for t in TRANSIENT) and attempt < 3:
                 time.sleep(5 * (attempt + 1))
                 continue

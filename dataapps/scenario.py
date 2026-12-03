@@ -3,9 +3,10 @@ generates event-level mock data with the problem engineered in, checks the signa
 semantic model for Next, a published datasource for Cloud) and saves it as an AIO demo, so the data app
 build runs on it like on any other demo.
 
-The data is one fact table, one row per event (a haul cycle, a ticket, a shipment), in AIO's fact schema
-(Record ID, Date, Day_Offset, Entity ID, text dimensions, numeric measures). Things with a place on a
-site get X/Y positions (0-100 grid) as extra measures, so the app can draw a site map without joins.
+The data is one fact table, one row per event (a ticket, a shipment, a visit), in AIO's fact schema
+(Record ID, Date, Day_Offset, Entity ID, text dimensions, numeric measures). Things with a physical place
+(when the story needs one) get X/Y positions (0-100 grid) as extra measures, so the app can draw a map
+without joins.
 """
 
 import json
@@ -32,46 +33,46 @@ Shape:
  "summary": "2-3 sentences: what the customer tracks and why",
  "headline": "the story the data tells: what is wrong, where it is worst, why, and what is improving",
  "root_cause": "one sentence",
- "entity": {"name": "Haul Truck", "prefix": "HT", "count": 24},
- "events": {"name": "Haul Cycle", "per_day": 140, "days": 365},
+ "entity": {"name": "Support Agent", "prefix": "AG", "count": 60},
+ "events": {"name": "Support Ticket", "per_day": 120, "days": 365},
  "dimensions": [
-   {"name": "Truck Class", "values": ["CAT 777G", "CAT 785D"], "weights": [0.6, 0.4], "per_entity": true},
-   {"name": "Loader", "values": ["Loader L1", "Loader L2", "Loader L3"]},
-   {"name": "Mineral", "derived_from": "Loader", "map": {"Loader L1": "Silver", "Loader L2": "Silver", "Loader L3": "Gold"}},
-   {"name": "Parking Spot", "values": ["P-01", "P-02", "..."]},
-   {"name": "Parking Zone", "derived_from": "Parking Spot", "map": {"P-01": "Zone A", "...": "..."}},
-   {"name": "Shift", "values": ["Day", "Night"], "weights": [0.55, 0.45]}
+   {"name": "Agent Tier", "values": ["Tier 1", "Tier 2"], "weights": [0.7, 0.3], "per_entity": true},
+   {"name": "Product Line", "values": ["Payroll", "Benefits", "Time Tracking"]},
+   {"name": "Queue", "values": ["Payroll Tax", "Direct Deposit", "Open Enrollment", "..."]},
+   {"name": "Product Area", "derived_from": "Queue", "map": {"Payroll Tax": "Payroll", "...": "..."}},
+   {"name": "Channel", "values": ["Phone", "Chat", "Email"], "weights": [0.4, 0.35, 0.25]}
  ],
- "layout": {"Parking Spot": {"P-01": [12, 80], "...": [0, 0]}, "Loader": {"Loader L1": [70, 20], "...": [0, 0]}},
  "measures": [
-   {"label": "Queue Wait (Min)", "unit": "min", "agg": "Average", "sentiment": "up_is_bad", "base_range": [3.5, 6.0],
-    "distance": {"from": "Parking Spot", "to": "Loader", "per_unit": 0.08},
-    "description": "Minutes a truck waits at the loader before loading", "why_it_matters": "...",
-    "singular": "queue wait", "plural": "queue waits", "is_primary": true}
+   {"label": "Resolution Time (Hrs)", "unit": "hrs", "agg": "Average", "sentiment": "up_is_bad", "base_range": [3.0, 6.0],
+    "description": "Hours from ticket open to resolution", "why_it_matters": "...",
+    "singular": "resolution time", "plural": "resolution times", "is_primary": true}
  ],
- "signal": {"measure": "Queue Wait (Min)", "culprit": {"dimension": "Parking Zone", "value": "Zone C"},
-            "culprit_detail": {"dimension": "Mineral", "value": "Silver"}, "magnitude": 0.5,
-            "onset_months_ago": 3, "counter_trend_metric": "Payload Per Cycle (Tonnes)"}
+ "signal": {"measure": "Resolution Time (Hrs)", "culprit": {"dimension": "Product Line", "value": "Benefits"},
+            "culprit_detail": {"dimension": "Channel", "value": "Chat"}, "magnitude": 0.5,
+            "onset_months_ago": 3, "counter_trend_metric": "CSAT Score"}
 }
+The example only shows the shape. Design for this customer's own world: their entities, events, names and
+measures, never the example's.
 
 Rules:
-- Real, specific values for the customer's operation (equipment models, site areas, products), never
-  "Zone 1"/"Spot 1" style placeholders unless that is how the site names them (P-01 style IDs are fine for spots).
-- 4-7 dimensions with 2-20 values each. `per_entity: true` = fixed per entity (a truck's class).
-  `derived_from` + `map` = determined by another dimension (a loader serves one mineral; a spot sits in one zone);
+- Real, specific values for the customer's operation (products, programs, sites, teams), never
+  "Group 1"/"Item 1" style placeholders unless that is how the customer names them.
+- 4-7 dimensions with 2-20 values each. `per_entity: true` = fixed per entity (an agent's tier).
+  `derived_from` + `map` = determined by another dimension (a queue belongs to one product line);
   the map must cover every value of the source dimension.
-- `layout` only when things have a physical place (spots, loaders, docks, bays). Coordinates on a 0-100 grid,
-  laid out like the real site (spots grouped by zone, loaders near their pit). Omit `layout` otherwise.
+- `layout` (optional) only when the SE asks for a map or where things physically are matters to the story
+  (stores, buildings, docks, bays): {"<Dimension>": {"<value>": [x, y], ...}} on a 0-100 grid, laid out like
+  the real place. Omit it otherwise; most apps don't need one.
 - 4-7 measures. agg "Average" for times, rates, sizes; "Sum" for counts and volumes. sentiment "up_is_bad" or
   "up_is_good". base_range = realistic per-event values before the problem. Rates are decimals (0.82 not 82).
-  `distance` (optional) adds per_unit x grid distance between the row's two layout positions: this is how
-  parking far from the loader costs time. Exactly one measure has is_primary: true (the problem metric).
-  With a layout, include a travel/transit time measure driven by distance (e.g. "Haul Transit (Min)", base
-  [2.5, 4.5], distance per_unit 0.09 from the place to the equipment): the site map's route tooltips show it.
+  `distance` (optional, only with a layout) adds per_unit x grid distance between the row's two layout
+  positions, {"from": "<layout dimension>", "to": "<layout dimension>", "per_unit": 0.05}, when distance really
+  drives the measure (travel time). Exactly one measure has is_primary: true (the problem metric).
+- Current values, targets and goals the SE gives (e.g. "retention is 92.3%, the goal is 95%") are facts: set
+  base_range and the signal so the data lands on them.
 - signal: the culprit is a dimension value where the problem concentrates; culprit_detail narrows it further
   (a value of another dimension, the steepest cell); counter_trend_metric is a different measure that improves
-  (it makes the overall picture look fine). magnitude 0.4-0.6. onset_months_ago 2-4. The culprit should also
-  make physical sense with the layout (e.g. the zone farthest from its loader).
+  (it makes the overall picture look fine). magnitude 0.4-0.6. onset_months_ago 2-4.
 - events.days = 365 (a year: the signal check needs a baseline). events.per_day x events.days <= 60000.
 """
 
@@ -486,7 +487,7 @@ def describe(platform, profile, company, description, slug=None, plan_only=False
     engine = __import__(f"dataapps.{platform}", fromlist=["build"])
     brief = description + (f"\n\n{ask}" if ask else "")
     if sc.get("layout"):
-        brief += ("\n\nThe data has site positions (" + ", ".join(f"{d} X / {d} Y" for d in sc["layout"]) +
-                  "): include a site map section.")
+        brief += ("\n\nThe data has positions on a 0-100 grid (" + ", ".join(f"{d} X / {d} Y" for d in sc["layout"]) +
+                  "). If a map suits this app, draw it yourself in the page, designed for this subject.")
     engine.build(profile, source, dest, slug=slug, ask=brief)
     return slug
