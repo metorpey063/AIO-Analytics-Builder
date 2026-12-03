@@ -4,6 +4,15 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — AIO finds the Claude gateway on rollout installs that use a token helper (v2.34.5)
+
+### Fixed
+- **AIO didn't see the Salesforce Claude Code rollout on newer installs** (Brad). Those installs keep no `ANTHROPIC_AUTH_TOKEN` in `~/.claude/settings.json`: Claude Code gets a fresh token from the top-level `apiKeyHelper` command and adds `ANTHROPIC_CUSTOM_HEADERS` to each call. AIO only looked for the stored token, so it fell through to a pasted key (here a refused `sk-ant-oat…` token). `claude_credentials` now runs `apiKeyHelper` when there's a gateway URL and no stored token (cached for `CLAUDE_CODE_API_KEY_HELPER_TTL_MS`, 5 min default, like Claude Code), and every gateway call sends the custom headers (`gateway_headers(cred)`). Tests: `python3 -m unittest tests.test_claude_credentials`
+- Setup's "How to get your key" links the Salesforce Claude Code installer instead of saying "install the rollout".
+
+---
+
+
 ## 2026-12-03 — Remove a saved Claude key from the page, and no more `claude setup-token` instructions (v2.34.4)
 
 ### Fixed

@@ -244,9 +244,10 @@ Answer the question that was asked, lead with the answer, keep it short, and use
 
 def _call_gateway(cfg, body, model):
     import requests
+    from claude_credentials import gateway_headers
     payload = {"anthropic_version": "bedrock-2023-05-31", **body}
     r = requests.post(f"{cfg['base_url']}/model/{_gateway_id(model)}/invoke",
-                      headers={"x-api-key": cfg["token"], "Content-Type": "application/json"},
+                      headers=gateway_headers(cfg),
                       json=payload, verify=cfg["ca_bundle"], timeout=180)
     if r.status_code != 200:
         raise RuntimeError(f"Claude gateway error {r.status_code}: {r.text[:300]}")

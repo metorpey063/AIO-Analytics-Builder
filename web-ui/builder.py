@@ -431,7 +431,8 @@ def _claude_text(cfg, system, user_msg, max_tokens=4096):
     if cfg["mode"] == "bedrock_gateway":
         import aio_http as req
         url = f"{cfg['base_url']}/model/{gateway_id(model)}/invoke"
-        headers = {"x-api-key": cfg["token"], "Content-Type": "application/json"}
+        from claude_credentials import gateway_headers
+        headers = gateway_headers(cfg)
         body = {
             "anthropic_version": "bedrock-2023-05-31",
             "max_tokens": max_tokens,

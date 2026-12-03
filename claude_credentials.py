@@ -10,7 +10,8 @@ if the rollout changes it.
 Order (first match wins):
   1. Environment variables (the server was started inside a Claude Code session)
   2. Claude Code settings files ("env": ANTHROPIC_BEDROCK_BASE_URL + ANTHROPIC_AUTH_TOKEN,
-     or ANTHROPIC_API_KEY)
+     or + the top-level "apiKeyHelper" command that newer rollout installs use instead of a
+     stored token; or ANTHROPIC_API_KEY). ANTHROPIC_CUSTOM_HEADERS go on every gateway call
   3. config.json "bedrock" (pasted gateway token)
   4. ANTHROPIC_API_KEY environment variable
   5. config.json "anthropic.api_key" (pasted key; `sk-ant-oat` subscription tokens are refused on save)
@@ -18,12 +19,16 @@ If config.json has "ai_preference": "saved" (the user chose "Use a different key
 3 and 5 move ahead of everything else.
 
 Returned dicts:
-  {"mode": "bedrock_gateway", "base_url", "token", "ca_bundle", "source"}
+  {"mode": "bedrock_gateway", "base_url", "token", "ca_bundle", "source", "headers"}
+Send gateway calls with gateway_headers(cred).
   {"mode": "anthropic_sdk", "api_key", "source"}
 """
 
 import json
 import os
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -74,10 +79,61 @@ def claude_code_env():
     return env
 
 
-def _gateway(url, token, ca, source):
+def claude_code_settings():
+    """Merged top-level Claude Code settings (later files win), for keys outside "env"."""
+    out = {}
+    for f in SETTINGS_FILES:
+        out.update(_read_json(f))
+    return out
+
+
+_helper_cache = {}   # command -> (token, expires_at)
+
+
+def _helper_token(cmd, env):
+    """Run Claude Code's apiKeyHelper (newer rollout installs keep no token in the file) and cache
+    its output for the same TTL Claude Code uses (CLAUDE_CODE_API_KEY_HELPER_TTL_MS, 5 min default)."""
+    if not cmd:
+        return None
+    hit = _helper_cache.get(cmd)
+    if hit and hit[1] > time.time():
+        return hit[0]
+    try:
+        r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=60, cwd=str(Path.home()))
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"[claude_credentials] apiKeyHelper failed: {e}", file=sys.stderr)
+        return None
+    token = (r.stdout or "").strip()
+    if r.returncode != 0 or not token:
+        print(f"[claude_credentials] apiKeyHelper exited {r.returncode}: {(r.stderr or '')[:200]}", file=sys.stderr)
+        return None
+    try:
+        ttl = int(env.get("CLAUDE_CODE_API_KEY_HELPER_TTL_MS") or 300000) / 1000
+    except ValueError:
+        ttl = 300
+    _helper_cache[cmd] = (token, time.time() + ttl)
+    return token
+
+
+def _custom_headers(raw):
+    """ANTHROPIC_CUSTOM_HEADERS: one "Name: Value" per line."""
+    out = {}
+    for line in (raw or "").splitlines():
+        name, sep, value = line.partition(":")
+        if sep and name.strip():
+            out[name.strip()] = value.strip()
+    return out
+
+
+def gateway_headers(cred):
+    """Headers for a call to the Salesforce Bedrock gateway."""
+    return {**(cred.get("headers") or {}), "x-api-key": cred["token"], "Content-Type": "application/json"}
+
+
+def _gateway(url, token, ca, source, headers=None):
     if url and token:
         return {"mode": "bedrock_gateway", "base_url": url.rstrip("/"), "token": token,
-                "ca_bundle": ca or True, "source": source}
+                "ca_bundle": ca or True, "source": source, "headers": headers or {}}
     return None
 
 
@@ -89,6 +145,7 @@ def resolve(full_config=None):
     """Return the credentials AIO should use, or None if nothing is configured."""
     full = full_config if full_config is not None else _read_json(CONFIG_PATH)
     cc = claude_code_env()
+    helper = claude_code_settings().get("apiKeyHelper")
     saved_bedrock = full.get("bedrock") or {}
     # A pasted gateway token has no CA bundle; borrow Claude Code's (the corporate proxy needs it)
     saved_ca = saved_bedrock.get("ca_bundle") or os.environ.get("NODE_EXTRA_CA_CERTS") or cc.get("NODE_EXTRA_CA_CERTS")
@@ -97,8 +154,11 @@ def resolve(full_config=None):
         "claude_code_session": lambda: _gateway(os.environ.get("ANTHROPIC_BEDROCK_BASE_URL"),
                                                 os.environ.get("ANTHROPIC_AUTH_TOKEN"),
                                                 os.environ.get("NODE_EXTRA_CA_CERTS"), "claude_code_session"),
-        "claude_code_settings": lambda: (_gateway(cc.get("ANTHROPIC_BEDROCK_BASE_URL"), cc.get("ANTHROPIC_AUTH_TOKEN"),
-                                                  cc.get("NODE_EXTRA_CA_CERTS"), "claude_code_settings")
+        "claude_code_settings": lambda: (_gateway(cc.get("ANTHROPIC_BEDROCK_BASE_URL"),
+                                                  cc.get("ANTHROPIC_AUTH_TOKEN")
+                                                  or (cc.get("ANTHROPIC_BEDROCK_BASE_URL") and _helper_token(helper, cc)),
+                                                  cc.get("NODE_EXTRA_CA_CERTS"), "claude_code_settings",
+                                                  _custom_headers(cc.get("ANTHROPIC_CUSTOM_HEADERS")))
                                          or _api_key(cc.get("ANTHROPIC_API_KEY"), "claude_code_settings")),
         "saved_gateway": lambda: _gateway(saved_bedrock.get("base_url"), saved_bedrock.get("auth_token"),
                                           saved_ca, "saved_gateway"),
@@ -119,7 +179,8 @@ def claude_code_available():
     """True if Claude Code's session or settings hold usable credentials."""
     cc = claude_code_env()
     return bool((os.environ.get("ANTHROPIC_BEDROCK_BASE_URL") and os.environ.get("ANTHROPIC_AUTH_TOKEN"))
-                or (cc.get("ANTHROPIC_BEDROCK_BASE_URL") and cc.get("ANTHROPIC_AUTH_TOKEN"))
+                or (cc.get("ANTHROPIC_BEDROCK_BASE_URL")
+                    and (cc.get("ANTHROPIC_AUTH_TOKEN") or claude_code_settings().get("apiKeyHelper")))
                 or cc.get("ANTHROPIC_API_KEY"))
 
 
@@ -144,7 +205,7 @@ def test(cred, model="claude-haiku-4-5-20251001"):
     try:
         if cred["mode"] == "bedrock_gateway":
             r = requests.post(f"{cred['base_url']}/model/{model}/invoke",
-                              headers={"x-api-key": cred["token"], "Content-Type": "application/json"},
+                              headers=gateway_headers(cred),
                               json={"anthropic_version": "bedrock-2023-05-31", "max_tokens": 5, "messages": msg},
                               verify=cred["ca_bundle"], timeout=30)
         else:

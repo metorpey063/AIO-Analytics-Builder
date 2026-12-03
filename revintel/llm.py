@@ -32,7 +32,8 @@ def credentials():
         raise SystemExit("No Claude credentials found. Run inside Claude Code, or connect Claude in "
                          "Setup → AI Configuration.")
     if cred["mode"] == "bedrock_gateway":
-        return {"mode": "gateway", "base_url": cred["base_url"], "token": cred["token"], "ca_bundle": cred["ca_bundle"]}
+        return {"mode": "gateway", "base_url": cred["base_url"], "token": cred["token"], "ca_bundle": cred["ca_bundle"],
+                "headers": cred.get("headers") or {}}
     return {"mode": "sdk", "key": cred["api_key"]}
 
 
@@ -95,7 +96,7 @@ def _call_once(system, user, effort, max_tokens, model):
         # SDK's Bedrock client (SigV4) can't send — same raw call the web UI's chat uses for this gateway.
         import requests
         r = requests.post(f"{cred['base_url']}/model/{gateway_id(model)}/invoke",
-                          headers={"x-api-key": cred["token"], "Content-Type": "application/json"},
+                          headers={**cred["headers"], "x-api-key": cred["token"], "Content-Type": "application/json"},
                           json={"anthropic_version": "bedrock-2023-05-31", "max_tokens": max_tokens,
                                 "thinking": {"type": "adaptive"}, "output_config": {"effort": effort},
                                 "system": system, "messages": [{"role": "user", "content": user}]},
