@@ -2497,6 +2497,19 @@ def chat_use_claude_code():
     return jsonify({"ok": True, **describe(_get_chat_config())})
 
 
+@app.route("/api/chat/remove-key", methods=["POST"])
+@_config_txn
+def chat_remove_key():
+    """Delete the saved API key / gateway token, so AIO falls back to Claude Code's credentials (if any)."""
+    from connections import load_full_config, save_full_config
+    from claude_credentials import describe
+    full = load_full_config()
+    for k in ("anthropic", "bedrock", "ai_preference"):
+        full.pop(k, None)
+    save_full_config(full)
+    return jsonify({"ok": True, **describe(_get_chat_config())})
+
+
 @app.route("/api/chat/save-key", methods=["POST"])
 @_config_txn
 def chat_save_key():

@@ -13,7 +13,7 @@ Order (first match wins):
      or ANTHROPIC_API_KEY)
   3. config.json "bedrock" (pasted gateway token)
   4. ANTHROPIC_API_KEY environment variable
-  5. config.json "anthropic.api_key" (pasted key or `claude setup-token` token)
+  5. config.json "anthropic.api_key" (pasted key; `sk-ant-oat` subscription tokens are refused on save)
 If config.json has "ai_preference": "saved" (the user chose "Use a different key"),
 3 and 5 move ahead of everything else.
 

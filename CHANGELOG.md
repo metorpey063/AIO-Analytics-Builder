@@ -4,6 +4,14 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — Remove a saved Claude key from the page, and no more `claude setup-token` instructions (v2.34.4)
+
+### Fixed
+- **A saved Claude key couldn't be removed or replaced.** The Claude box offered "Use a different key" only when the credentials came from Claude Code, so an SE stuck on a saved subscription token (`sk-ant-oat…`, Brad) saw the warning and only a Test button. A saved key now shows **Use a different key** and **Remove saved key** (`POST /api/chat/remove-key` deletes `anthropic`, `bedrock` and `ai_preference`, and AIO falls back to Claude Code's credentials if this Mac has them).
+- **Setup told SEs to run `claude setup-token`,** which makes exactly the subscription token v2.30.5 refuses. Setup (wizard and AI card), Connections and QUICK_START now say: use the Salesforce Claude Code rollout (nothing to paste), or an Anthropic API key (`sk-ant-api…`) from console.anthropic.com.
+
+---
+
 ## 2026-12-02 — Claude subscription tokens are caught instead of retried (v2.30.5)
 
 ### Fixed

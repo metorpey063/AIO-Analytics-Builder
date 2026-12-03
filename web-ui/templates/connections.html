@@ -212,10 +212,10 @@
             <div class="form-group" style="margin-bottom:8px">
                 <label style="font-size:12px">Claude API Key</label>
                 <div style="display:flex; gap:4px">
-                    <input type="password" id="conn-ai-key" placeholder="sk-ant-..." style="flex:1; font-size:13px">
+                    <input type="password" id="conn-ai-key" placeholder="sk-ant-api..." style="flex:1; font-size:13px">
                     <button type="button" class="btn btn-ghost btn-sm" onclick="togglePwdVis('conn-ai-key', this)" style="padding:4px 8px; font-size:16px">👁</button>
                 </div>
-                <span class="form-hint">Run <code>claude setup-token</code> in Terminal to get a key</span>
+                <span class="form-hint">An Anthropic API key (<code>sk-ant-api…</code>) from console.anthropic.com. Not needed with the Salesforce Claude Code rollout</span>
             </div>
             <button class="btn btn-primary btn-sm" onclick="saveConnAiKey()">Save</button>
             <span id="ai-save-result" class="test-result" style="margin-left:8px"></span>

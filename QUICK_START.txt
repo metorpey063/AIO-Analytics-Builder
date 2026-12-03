@@ -88,7 +88,8 @@
   2. Enter a connection name (e.g. "My Demo Org")
   3. Choose your platforms (Tableau Cloud, Tableau Next)
   4. Set up your Claude AI key:
-     Open Terminal → run "claude setup-token" → paste the key
+     With the Salesforce Claude Code rollout, nothing to do (AIO
+     finds it). Otherwise paste an Anthropic API key (sk-ant-api…)
   5. Follow the guide to create your Salesforce External
      Client App and run the OAuth flow
 

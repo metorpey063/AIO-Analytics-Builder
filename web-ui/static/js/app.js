@@ -214,7 +214,9 @@ async function renderClaudeStatus(box, onManual) {
     if (!j.available) { box.innerHTML = ''; return j; }
     const switchBack = (!j.auto && j.claude_code_available)
         ? `<button class="btn btn-ghost btn-sm" onclick="useClaudeCodeCreds(this)">Use Claude Code credentials instead</button>` : '';
-    const other = j.auto ? `<button class="btn btn-ghost btn-sm" data-act="manual">Use a different key</button>` : '';
+    const saved = (j.source || '').startsWith('saved_');
+    const other = (j.auto || saved) ? `<button class="btn btn-ghost btn-sm" data-act="manual">Use a different key</button>` : '';
+    const remove = saved ? `<button class="btn btn-ghost btn-sm" onclick="removeSavedClaudeKey(this)">Remove saved key</button>` : '';
     // A direct Anthropic key often has per-minute limits below what Describe it / Rev Intel drafting ask for
     const apiNote = j.warning
         ? `<p style="font-size:12px; margin:0 0 8px; color:#C0392B"><strong>⚠ ${j.warning}</strong></p>`
@@ -227,7 +229,7 @@ async function renderClaudeStatus(box, onManual) {
             ${apiNote}
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
                 <button class="btn btn-secondary btn-sm" onclick="testClaudeCreds(this)">Test</button>
-                ${other}${switchBack}
+                ${other}${remove}${switchBack}
                 <span class="test-result" data-role="claude-test"></span>
             </div>
         </div>`;
@@ -244,6 +246,13 @@ async function testClaudeCreds(btn) {
         out.textContent = j.ok ? '✓ ' + j.message : (j.message || j.error);
         out.className = 'test-result ' + (j.ok ? 'ok' : 'err');
     } catch (e) { out.textContent = e.message; out.className = 'test-result err'; }
+}
+
+async function removeSavedClaudeKey(btn) {
+    if (!confirm('Remove the Claude key saved in AIO? AIO will use Claude Code\'s credentials if this Mac has them.')) return;
+    btn.disabled = true;
+    await fetch('/api/chat/remove-key', {method: 'POST'});
+    location.reload();
 }
 
 async function useClaudeCodeCreds(btn) {
