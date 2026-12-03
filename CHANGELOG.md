@@ -4,6 +4,14 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — "Describe it" designs the data from step 3's text too (v2.34.6)
+
+### Fixed
+- **Step 3's "What should the app answer" only reached the app, not the data.** Brad wrote "retention is 92.3%, the goal is 95%", but the data model was designed from the description and files alone, so the app could draw a 95% goal over a rate that wasn't 92.3%. `scenario.design()` now gets that text too, with its current values and goals as facts the data must match. The saved data model is reused only when the description, the step 3 text and the attached files (`context_sig`) are all unchanged; before, new text or files on a rerun reused the old model.
+
+---
+
+
 ## 2026-12-03 — AIO finds the Claude gateway on rollout installs that use a token helper (v2.34.5)
 
 ### Fixed

@@ -291,3 +291,34 @@ class Scenario(unittest.TestCase):
             return df[z & recent]["Queue Wait (Min)"].mean() / df[z & early]["Queue Wait (Min)"].mean() - 1
         self.assertGreater(change("South Ridge Lot"), 0.2)
         self.assertLess(abs(change("Central Lot")), 0.1)
+
+
+class ScenarioReuse(unittest.TestCase):
+    """Step 3's text and the attached files reach the data model design, and changing them redesigns it."""
+    def test_ask_and_files_count(self):
+        from dataapps import scenario
+        root = tempfile.mkdtemp()
+        with mock.patch.object(common, "ROOT", root), \
+             mock.patch.object(scenario, "build_data", return_value=([], "", True)), \
+             mock.patch.object(scenario, "summary_text", return_value=""):
+            calls = []
+            def fake_design(c, d, s, a=""):
+                common.app_dir(s)
+                calls.append(a)
+                return {**SCENARIO, "company": c, "description": d, "ask": a, "context_sig": scenario.context_sig(s)}
+            with mock.patch.object(scenario, "design", side_effect=fake_design):
+                go = lambda ask: scenario.describe("next", "p", "Mizzou", "retention", slug="mz", plan_only=True, ask=ask)
+                go("goal 95%")
+                go("goal 95%")                       # nothing changed: reused
+                go("goal 95%, now 92.3%")            # new step 3 text: redesigned
+                common.save_context("mz", [{"name": "plan.pdf", "type": "text", "text": "Strategic plan"}])
+                go("goal 95%, now 92.3%")            # new file: redesigned
+            self.assertEqual(calls, ["goal 95%", "goal 95%, now 92.3%", "goal 95%, now 92.3%"])
+
+    def test_ask_reaches_design_prompt(self):
+        from dataapps import scenario
+        root = tempfile.mkdtemp()
+        with mock.patch.object(common, "ROOT", root), \
+             mock.patch.object(common, "ask_claude", return_value=dict(SCENARIO)) as ask:
+            scenario.design("Mizzou", "retention", "mz", ask="current 92.3%, goal 95%")
+        self.assertIn("current 92.3%, goal 95%", ask.call_args.args[1])

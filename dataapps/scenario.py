@@ -163,9 +163,19 @@ def design_problems(sc):
     return p
 
 
-def design(company, description, slug):
+def context_sig(slug):
+    """Fingerprint of the SE's attached files, so new or changed files mean a new data model."""
+    import hashlib
+    return hashlib.sha1(json.dumps(C.load_context(slug), sort_keys=True).encode()).hexdigest()[:12]
+
+
+def design(company, description, slug, ask=""):
     """Claude designs the scenario; AIO checks it and asks once for a fix."""
     user = f"Customer: {company}\n\nWhat the SE wants the data app to show:\n{description}"
+    if ask:
+        # Step 3's "What should the app answer": its numbers (a current rate, a goal) must hold in the data
+        user += ("\n\nWhat the app should answer (treat any current values, targets or goals here as facts "
+                 f"the data must match):\n{ask}")
     raw = os.path.join(C.app_dir(slug), "data_app_scenario_claude.txt")
     sc = C.ask_claude(DESIGN_SYSTEM, C.with_context(slug, user), raw)   # + the SE's attached files
     for attempt in range(MAX_DESIGN_TRIES):
@@ -173,6 +183,8 @@ def design(company, description, slug):
         if not problems:
             sc["company"] = company
             sc["description"] = description
+            sc["ask"] = ask
+            sc["context_sig"] = context_sig(slug)
             return sc
         print(f"  the data model has {len(problems)} problem(s), asking Claude to fix them:", flush=True)
         for x in problems:
@@ -431,16 +443,21 @@ def plan_path(slug):
     return os.path.join(C.ROOT, "demos", slug, f"{slug}_data_app_scenario.json")
 
 
+EMPTY_CONTEXT_SIG = __import__("hashlib").sha1(b"[]").hexdigest()[:12]   # plans saved before files counted
+
+
 def describe(platform, profile, company, description, slug=None, plan_only=False, ask=""):
     """The whole flow. plan_only: design + generate + verify, no writes to the org or site."""
     slug = slug or C.slugify(f"{company} {description[:40]}")
     saved = json.load(open(plan_path(slug))) if os.path.exists(plan_path(slug)) else None
-    if saved and saved.get("description") == description and saved.get("company") == company:
+    # Reuse the saved model only if nothing Claude designed it from has changed (description, ask, files)
+    if saved and saved.get("description") == description and saved.get("company") == company \
+            and saved.get("ask", "") == ask and saved.get("context_sig", EMPTY_CONTEXT_SIG) == context_sig(slug):
         sc = saved
         C.step("design", "using the saved data model")
     else:
         C.step("design", "Claude is designing the data model")
-        sc = design(company, description, slug)
+        sc = design(company, description, slug, ask)
         json.dump(sc, open(plan_path(slug), "w"), indent=2)
     C.step("design", "done")
     C.step("data", "generating the data and checking the story landed")
