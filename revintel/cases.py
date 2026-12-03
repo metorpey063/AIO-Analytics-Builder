@@ -8,7 +8,8 @@ Open cases follow the story: the culprit segments carry more of them and a bigge
 segment has few and none escalated, and every account has a little closed history. The featured account (the
 walkthrough's hero) is forced to a clear picture: two escalated, one working, one new. Cases are created through the Bulk
 API with CreatedDate in the last 90 days (the CRM Analytics Case recipe reads them on the next `refresh`). A re-run finds them as the cases on the demo's accounts
-(Account.Demo_External_ID__c != null), since a Case's Description can't be filtered; TAG marks them for people.
+(Account.Demo_External_ID__c != null) that a Service Insights demo didn't add (mine()), since a Case's Description
+can't be filtered; TAG marks them for people.
 """
 
 import json
@@ -34,6 +35,16 @@ ESCALATED = [
     ("SLA missed on priority 1 ticket", "The customer's priority 1 ticket passed its response target; their VP of operations has asked for a call."),
     ("Customer asking to review contract before renewal", "Their procurement team has raised the unresolved tickets as a reason to reopen pricing."),
 ]
+
+
+def mine():
+    """WHERE clause for this command's cases: those on the demo's accounts, minus any a Service Insights demo
+    added to the same accounts (serviceinsights tags those with Case.Demo_Case_ID__c; orgs without the field
+    have no service demo cases)."""
+    base = "Account.Demo_External_ID__c != null"
+    has = A.query("SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Case' "
+                  "AND QualifiedApiName = 'Demo_Case_ID__c'")
+    return base + " AND Demo_Case_ID__c = null" if has else base
 
 
 def _dt(days_ago, rng):
@@ -98,7 +109,7 @@ def sync_escalated(apply=False):
 def run(apply=False, reset=False, escalated=False):
     if escalated:
         return sync_escalated(apply)
-    existing = A.query("SELECT Id FROM Case WHERE Account.Demo_External_ID__c != null")   # Description can't be filtered
+    existing = A.query(f"SELECT Id FROM Case WHERE {mine()}")   # Description can't be filtered
     if existing and not reset:
         print(f"{len(existing)} demo cases already exist; nothing to do (use --reset --apply to rebuild).")
         return

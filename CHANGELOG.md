@@ -46,6 +46,12 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — Fix: `cases.mine()` (v2.34.1)
+
+### Fixed
+- `touches` and `cases` count only the cases they created: a Service Insights demo that adds cases to the same accounts tags them with `Case.Demo_Case_ID__c`, and `cases.mine()` leaves those out. The v2.33 and v2.34 commits called it without including the function, so `touches` failed on a clean checkout; this adds it.
+
+
 ## 2026-12-03 — The win-likelihood model's inputs on the open deals, and keeping them current (v2.34.0)
 
 ### Added
