@@ -4,6 +4,16 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-03 — The data app page asks for one brief and gets out of the way once the app exists (v2.36.1)
+
+### Changed
+- **Data Apps (Next and Cloud): one text box instead of two.** "What should the app show?" (Describe it) and "What should the app answer?" (step 3) asked nearly the same thing, and SEs put their goals in the second one. Step 2 "What to build" now has the data, one brief (required for Describe it: who uses it, the problem, the numbers that matter; optional on existing data) and the files right under it, so they're attached before the data model is designed. Describe it's preview is a secondary "Preview the data model first".
+- **Step 3 "Publish"** holds the workspace or project and the Build button (Describe it says AIO creates the workspace).
+- **Once the app exists, steps 1-3 fold into one line** ("Built from: connection · data · workspace", with "Change the setup or rebuild"), so the app and the chat are at the top. It stays open if the SE unfolds it, until the next build finishes.
+
+---
+
+
 ## 2026-12-03 — Rev Intel agentic demo: the team's data as a Tableau Next model for Concierge (v2.36.0)
 
 ### Added

@@ -13,6 +13,14 @@
     {% endif %}
 </div>
 
+<!-- Steps 1-3, folded into one line once the app exists (the chat in step 4 is where changes happen) -->
+<div class="card hidden" id="da-summary" style="padding:12px 16px; margin-bottom:16px">
+    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap">
+        <span id="da-summary-text" class="form-hint" style="flex:1; min-width:240px"></span>
+        <button class="btn btn-ghost btn-sm" onclick="daFoldSetup(false, true)">Change the setup or rebuild</button>
+    </div>
+</div>
+<div id="da-setup">
 <!-- 1. Connection -->
 <div class="card story-section" style="padding:16px; margin-bottom:16px">
     <h3><span class="step-num">1</span> Connection</h3>
@@ -24,45 +32,45 @@
             <select id="da-existing" onchange="$('da-show').disabled = !this.value" style="flex:1; min-width:260px"></select>
             <button class="btn btn-secondary" id="da-show" onclick="daShowExisting()" disabled>Show app</button>
         </div>
-        <div class="form-hint">Opens it in step 4 with its link{{ ", how it renders" if platform == "cloud" else "" }} and the chat to adjust it.</div></div>
+        <div class="form-hint">Opens it with its link{{ ", how it renders" if platform == "cloud" else "" }} and the chat to adjust it.</div></div>
 </div>
 
-<!-- 2. Data -->
+<!-- 2. What to build: the data, one brief, the files -->
 <div class="card story-section" style="padding:16px; margin-bottom:16px">
-    <h3><span class="step-num">2</span> Data</h3>
+    <h3><span class="step-num">2</span> What to build</h3>
     <div id="da-sources" class="form-hint">Pick a connection to list its data.</div>
     <div id="da-describe" class="hidden" style="margin-top:12px">
         <div class="form-group"><label>Customer *</label>
-            <input type="text" id="da-company" placeholder="e.g. Coeur Mining"></div>
-        <div class="form-group"><label>What should the app show? *</label>
-            <textarea id="da-description" rows="4" placeholder="e.g. Track haul trucks at the Palmarejo site in relation to parking spots and the loaders for each mineral (silver, gold), so they can optimize where trucks park between cycles."></textarea>
-            <div class="form-hint">Claude designs the data model, AIO generates a year of mock data with the problem built in and checks the story landed. Things with a place on a site get positions, so the app can draw a site map.</div></div>
-        <div class="wizard-actions" style="flex-wrap:wrap; gap:8px">
-            <button class="btn btn-secondary" id="da-plan" onclick="daRun('plan')">Design the data</button>
-            <span class="form-hint">Read-only, about a minute: shows the data model and the story before anything is loaded.</span>
-        </div>
-        <pre id="da-plan-out" class="progress-log hidden" style="margin-top:10px; font-size:12px; white-space:pre-wrap"></pre>
+            <input type="text" id="da-company" placeholder="e.g. University of Missouri"></div>
     </div>
-    <div class="form-group" id="da-dest-group" style="margin-top:12px"><label>{{ "Workspace to publish into" if platform == "next" else "Project to publish into" }} *</label>
-        <select id="da-dest"><option value="">—</option></select></div>
-</div>
-
-<!-- 3. Build -->
-<div class="card story-section" style="padding:16px; margin-bottom:16px">
-    <h3><span class="step-num">3</span> Build</h3>
-    <div class="form-group"><label>What should the app answer? (optional)</label>
-        <textarea id="da-ask" rows="3" placeholder="e.g. Where is first-contact resolution slipping, and which service teams should we staff up first?"></textarea>
-        <div class="form-hint">Leave it blank to build around the demo's story (AIO demos) or what the data shows.</div></div>
+    <div class="form-group" id="da-brief-group" style="margin-top:12px"><label id="da-brief-label">What should the app answer? (optional)</label>
+        <textarea id="da-brief" rows="4"></textarea>
+        <div class="form-hint" id="da-brief-hint"></div></div>
     <div class="form-group"><label>Requirements and context files (optional)</label>
         <input type="file" id="da-files" multiple class="hidden" accept=".pdf,.docx,.pptx,.txt,.md,.csv,.png,.jpg,.jpeg,.gif,.webp" onchange="daAddFiles(this.files); this.value = ''">
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
             <button class="btn btn-secondary btn-sm" type="button" id="da-add-files" onclick="$('da-files').click()">Add files</button>
             <span id="da-file-list" style="display:flex; gap:6px; flex-wrap:wrap"></span>
         </div>
-        <div class="form-hint">Requirements docs, notes, mockups or screenshots of a layout to follow. Claude reads them when it designs or changes the app (PDF, Word, PowerPoint, text, CSV, images). They're kept with the app, so chat changes use them too.</div></div>
+        <div class="form-hint">Strategic plans, requirements, notes, mockups or screenshots of a layout to follow (PDF, Word, PowerPoint, text, CSV, images). Claude reads them when it designs the data and the app, and they're kept with the app, so chat changes use them too.</div></div>
+    <div id="da-plan-group" class="hidden">
+        <div class="wizard-actions" style="flex-wrap:wrap; gap:8px">
+            <button class="btn btn-ghost btn-sm" id="da-plan" onclick="daRun('plan')">Preview the data model first</button>
+            <span class="form-hint">Optional, read-only, about a minute: the data model and the story before anything is loaded.</span>
+        </div>
+        <pre id="da-plan-out" class="progress-log hidden" style="margin-top:10px; font-size:12px; white-space:pre-wrap"></pre>
+    </div>
+</div>
+
+<!-- 3. Publish -->
+<div class="card story-section" style="padding:16px; margin-bottom:16px">
+    <h3><span class="step-num">3</span> Publish</h3>
+    <div class="form-group" id="da-dest-group"><label>{{ "Workspace to publish into" if platform == "next" else "Project to publish into" }} *</label>
+        <select id="da-dest"><option value="">—</option></select></div>
+    <p class="form-hint hidden" id="da-dest-auto">AIO creates {{ "a workspace" if platform == "next" else "a project" }} for the new data and publishes the app there.</p>
     <div class="wizard-actions" style="flex-wrap:wrap; gap:8px">
         <button class="btn btn-primary" id="da-build" onclick="daRun('build')" disabled>Build data app</button>
-        <span class="form-hint">3–8 minutes: Claude writes the app, AIO checks every query, then {{ "publishes and deploys it" if platform == "next" else "publishes the workbook and renders it" }}.</span>
+        <span class="form-hint" id="da-build-hint">3–8 minutes: Claude writes the app, AIO checks every query, then {{ "publishes and deploys it" if platform == "next" else "publishes the workbook and renders it" }}.</span>
     </div>
     <div id="da-progress" class="da-progress hidden">
         <div class="da-progress-head"><span class="da-spinner"></span><span id="da-progress-text">Starting…</span><span id="da-progress-time" class="da-progress-time"></span></div>
@@ -72,10 +80,11 @@
             <pre id="da-log" class="progress-log" style="max-height:360px; overflow:auto; margin-top:8px; font-size:12px; white-space:pre-wrap"></pre></details>
     </div>
 </div>
+</div><!-- end da-setup -->
 
 <!-- 4. The app -->
 <div class="card story-section hidden" id="da-result-card" style="padding:16px; margin-bottom:16px">
-    <h3><span class="step-num">4</span> Your data app</h3>
+    <h3>Your data app</h3>
     <div id="da-result"></div>
     <div class="da-chat">
         <div class="da-chat-head"><strong>Adjust it with Claude</strong>
@@ -268,10 +277,44 @@ async function daLoadFiles() {
 
 let describing = false;
 
+const BRIEF = {
+    describe: {label: 'Describe the app *',
+        placeholder: 'e.g. A dashboard the provost can use to find undergraduates who look fine on grades but are about to leave. First-year retention is 92.3% today and the goal is 95%. Use University of Missouri colors.',
+        hint: 'Who uses it, the problem, and the numbers that matter (current values, goals). Claude designs the data model from this and the files, AIO generates a year of mock data with the problem built in and checks the story landed, then Claude writes the app from the same brief. Things with a place on a site get positions, so the app can draw a site map.'},
+    source: {label: 'What should the app answer? (optional)',
+        placeholder: 'e.g. Where is first-contact resolution slipping, and which service teams should we staff up first?',
+        hint: "Leave it blank to build around the demo's story (AIO demos) or what the data shows."}};
+
+function daSetMode(desc) {
+    describing = desc;
+    $('da-describe').classList.toggle('hidden', !desc);
+    $('da-plan-group').classList.toggle('hidden', !desc);
+    $('da-dest-group').classList.toggle('hidden', desc);
+    $('da-dest-auto').classList.toggle('hidden', !desc);
+    const b = BRIEF[desc ? 'describe' : 'source'];
+    $('da-brief-label').textContent = b.label; $('da-brief').placeholder = b.placeholder; $('da-brief-hint').textContent = b.hint;
+    $('da-build-hint').textContent = desc
+        ? `About 10 minutes: Claude designs the data, AIO loads it ${PLATFORM === 'next' ? 'into Data Cloud with a semantic model' : 'to the site'}, then Claude writes the app and AIO checks every query before publishing.`
+        : `3–8 minutes: Claude writes the app, AIO checks every query, then ${PLATFORM === 'next' ? 'publishes and deploys it' : 'publishes the workbook and renders it'}.`;
+}
+
+// Once the app exists, steps 1-3 fold into one line so the app and the chat are at the top
+let daSetupOpened = false;   // the SE unfolded it: leave it open until the next build finishes
+function daFoldSetup(fold, byHand) {
+    if (byHand) daSetupOpened = true;
+    $('da-setup').classList.toggle('hidden', fold);
+    $('da-summary').classList.toggle('hidden', !fold);
+    if (fold) {
+        const opt = sel => sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : '';
+        const parts = [opt($('da-profile')).split(' — ')[0], src ? src.name : '', opt($('da-dest'))].filter(x => x && x !== '—' && !x.startsWith('— '));
+        $('da-summary-text').textContent = 'Built from: ' + parts.join(' · ');
+    } else if (byHand) {
+        $('da-setup').scrollIntoView({behavior: 'smooth', block: 'start'});
+    }
+}
+
 async function daPickSource(id) {
-    describing = id === '__describe__';
-    $('da-describe').classList.toggle('hidden', !describing);
-    $('da-dest-group').classList.toggle('hidden', describing);
+    daSetMode(id === '__describe__');
     if (describing) {
         document.querySelectorAll('input[name=da-src]').forEach(b => { if (b.value !== id) b.checked = false; });
         if ($('da-other')) $('da-other').value = '';
@@ -303,8 +346,9 @@ function daSetSource(s, app) {
 }
 
 function daShowResult(app) {
-    if (!app || !app.url) { $('da-result-card').classList.add('hidden'); return; }
+    if (!app || !app.url) { $('da-result-card').classList.add('hidden'); daFoldSetup(false); return; }
     $('da-result-card').classList.remove('hidden');
+    if (!daSetupOpened) daFoldSetup(true);
     const a = app.app || {};
     let html = `<p><a class="btn btn-primary btn-sm" href="${esc(app.url)}" target="_blank" rel="noopener">Open ${esc(app.label || app.title || 'app')} ↗</a>
         <span class="form-hint" style="margin-left:8px">${PLATFORM === 'next' ? 'Revision ' + esc(app.revision) + ' in ' + esc(app.workspace) : 'Workbook in ' + esc(app.datasource)} · published ${esc(app.published || '')}</span></p>`;
@@ -476,19 +520,19 @@ const DESCRIBE_STEPS = [['design', 'Design data'], ['data', 'Mock data'], ['load
 async function daRun(action, revise) {
     if (describing && action === 'build') action = 'describe';
     const body = {action, confirmed: true, slug, profile: $('da-profile').value, source: src && src.id,
-                  source_name: src && src.name, dest: $('da-dest').value, ask: $('da-ask').value, context: daFiles};
+                  source_name: src && src.name, dest: $('da-dest').value, ask: describing ? '' : $('da-brief').value, context: daFiles};
     if (action === 'plan' || action === 'describe') {
-        body.company = $('da-company').value.trim(); body.description = $('da-description').value.trim();
+        body.company = $('da-company').value.trim(); body.description = $('da-brief').value.trim();
         body.slug = '';
-        if (!body.profile || !body.company || !body.description) { alert('Pick a connection, then give the customer and describe the app.'); return; }
+        if (!body.profile || !body.company || !body.description) { alert('Pick a connection, then give the customer and describe the app (step 2).'); return; }
         if (action === 'describe' && !confirm(`Build the data and the app for ${body.company}?\n\nThis ${PLATFORM === 'next'
             ? 'creates a Data Cloud stream, a semantic model and a workspace in the org'
             : 'creates a project and a published datasource on the site'}, then publishes the data app there.`)) return;
     } else if (action === 'build') {
-        if (!body.source || !body.dest) { alert('Pick the data and where to publish (step 2).'); return; }
+        if (!body.source || !body.dest) { alert('Pick the data (step 2) and where to publish (step 3).'); return; }
         const where = $('da-dest').selectedOptions[0] ? $('da-dest').selectedOptions[0].textContent : body.dest;
         if (!confirm(`${current ? 'Rebuild' : 'Build'} the data app on ${src.name} and publish it to ${where}?` +
-                     (current ? '\n\nRebuilding writes a new app from scratch. To adjust the one you have, use the chat in step 4.' : ''))) return;
+                     (current ? '\n\nRebuilding writes a new app from scratch. To adjust the one you have, use the chat under the app.' : ''))) return;
     } else if (!confirm('Delete this data app? Only the app is removed; the data stays.')) return;
     daSetBusy(true);
     $('da-log').textContent = '';
@@ -528,13 +572,14 @@ async function daAfterJob(r) {
     }
     if (r.action === 'describe' && r.state === 'done' && r.source) {
         // The new data is an AIO demo now: list it and select it like the others
-        describing = false; $('da-describe').classList.add('hidden'); $('da-dest-group').classList.remove('hidden');
+        daSetMode(false); daSetupOpened = false;
         await daOnProfile(r.source);
         return;
     }
-    if (r.state === 'done') { current = r.app; $('da-build').textContent = 'Rebuild data app'; daShowResult(r.app); }
+    if (r.state === 'done') { current = r.app; $('da-build').textContent = 'Rebuild data app'; daSetupOpened = false; daShowResult(r.app); }
 }
 
+daSetMode(false);
 daLoadProfiles();
 </script>
 {% endblock %}
