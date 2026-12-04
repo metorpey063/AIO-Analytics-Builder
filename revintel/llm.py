@@ -63,6 +63,63 @@ def _output_limit(headers):
         return None
 
 
+STREAM_IDLE = 600   # seconds a gateway stream may stay silent (long thinking) before it counts as dropped
+
+
+def _eventstream_frames(chunks):
+    """Bedrock's binary event stream (application/vnd.amazon.eventstream) as (headers, payload) pairs.
+    Frame: total length, headers length, prelude CRC (4 bytes each), headers, payload, message CRC (4)."""
+    import struct
+    buf = b""
+    for chunk in chunks:
+        buf += chunk
+        while len(buf) >= 12:
+            total, hlen = struct.unpack(">II", buf[:8])
+            if len(buf) < total:
+                break
+            frame, buf = buf[:total], buf[total:]
+            raw, headers, i = frame[12:12 + hlen], {}, 0
+            while i < len(raw):
+                name = raw[i + 1:i + 1 + raw[i]].decode()
+                i += 1 + raw[i]
+                kind = raw[i]
+                i += 1
+                if kind in (6, 7):   # bytes / string: 2-byte length
+                    n = struct.unpack(">H", raw[i:i + 2])[0]
+                    value = raw[i + 2:i + 2 + n]
+                    headers[name] = value.decode() if kind == 7 else value
+                    i += 2 + n
+                else:                # fixed-size values: bool, byte, short, int, long, timestamp, uuid
+                    i += {0: 0, 1: 0, 2: 1, 3: 2, 4: 4, 5: 8, 8: 8, 9: 16}[kind]
+            yield headers, frame[12 + hlen:total - 4]
+
+
+def _read_gateway_stream(resp):
+    """The reply text and stop reason from a gateway stream: each chunk carries one Messages API stream event."""
+    import base64
+    text, stop = [], None
+    for headers, payload in _eventstream_frames(resp.iter_content(65536)):
+        if headers.get(":message-type") == "exception":
+            kind = headers.get(":exception-type", "error")
+            detail = payload.decode(errors="replace")[:500]
+            if "throttl" in kind.lower():
+                raise _Busy("rate", None, detail)
+            if "unavailable" in kind.lower() or "overload" in detail.lower():
+                raise _Busy("overloaded", None, detail)
+            raise SystemExit(f"Claude call failed mid-reply ({kind}): {detail}")
+        event = json.loads(base64.b64decode(json.loads(payload)["bytes"]))
+        if event.get("type") == "content_block_delta" and event["delta"].get("type") == "text_delta":
+            text.append(event["delta"]["text"])
+        elif event.get("type") == "message_delta":
+            stop = event["delta"].get("stop_reason") or stop
+        elif event.get("type") == "error":
+            err = event.get("error") or {}
+            if err.get("type") == "overloaded_error":
+                raise _Busy("overloaded", None, str(err.get("message", ""))[:500])
+            raise SystemExit(f"Claude call failed mid-reply: {str(err)[:500]}")
+    return "".join(text), stop
+
+
 class CutOff(SystemExit):
     """Claude's reply hit max_tokens. A SystemExit, so callers that don't retry stop with the message."""
     def __init__(self, max_tokens):
@@ -101,23 +158,28 @@ def _call_once(system, user, effort, max_tokens, model):
     if cred["mode"] == "gateway":
         # The internal Bedrock gateway speaks Bedrock's /invoke format with an x-api-key header, which the
         # SDK's Bedrock client (SigV4) can't send — same raw call the web UI's chat uses for this gateway.
+        # Streamed (invoke-with-response-stream): a big app revision takes 30+ minutes to write, longer than any
+        # timeout on one waiting request, while a stream only has to keep sending.
         import requests
-        r = requests.post(f"{cred['base_url']}/model/{gateway_id(model)}/invoke",
+        r = requests.post(f"{cred['base_url']}/model/{gateway_id(model)}/invoke-with-response-stream",
                           headers={**cred["headers"], "x-api-key": cred["token"], "Content-Type": "application/json"},
                           json={"anthropic_version": "bedrock-2023-05-31", "max_tokens": max_tokens,
-                                "thinking": {"type": "adaptive"}, "output_config": {"effort": effort},
+                                # summarized: thinking streams as it goes (omitted sends nothing until it ends,
+                                # which a long think can stretch past STREAM_IDLE); only the text is kept
+                                "thinking": {"type": "adaptive", "display": "summarized"},
+                                "output_config": {"effort": effort},
                                 "system": system, "messages": [{"role": "user", "content": user}]},
-                          verify=cred["ca_bundle"], timeout=1800)   # not streamed: a 96K reply takes a while
+                          verify=cred["ca_bundle"], timeout=(30, STREAM_IDLE), stream=True)
         if r.status_code in (429, 503, 529):
             raise _Busy("rate" if r.status_code == 429 else "overloaded", _retry_after(r.headers), r.text[:500])
         if r.status_code != 200:
             raise SystemExit(f"Claude call failed ({r.status_code}): {r.text[:500]}")
-        body = r.json()
-        if body.get("stop_reason") == "refusal":
+        text, stop = _read_gateway_stream(r)
+        if stop == "refusal":
             raise SystemExit("Claude declined this request — rephrase the answers and try again.")
-        if body.get("stop_reason") == "max_tokens":
+        if stop == "max_tokens":
             raise CutOff(max_tokens)
-        return "".join(b.get("text", "") for b in body.get("content", []) if b.get("type") == "text")
+        return text
 
     import anthropic
     key = cred["key"]

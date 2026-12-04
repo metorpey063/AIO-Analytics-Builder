@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-04 — Claude calls over the Salesforce gateway are streamed (v2.43.1)
+
+### Fixed
+- A big data app change (Brad's pop-up book spread) failed after 38 minutes with `ReadTimeout … (read timeout=1800)`: the 48K reply was cut off and the 96K retry was still being written when the single waiting request gave up. `revintel/llm` now calls the gateway's `invoke-with-response-stream` and reads Bedrock's event stream itself (no AWS library), so a long reply only has to keep arriving, not finish within a fixed time. Thinking streams as summaries (`display: "summarized"`), because hidden thinking sends nothing until it ends; only the reply text is kept. A stream silent for 10 minutes counts as dropped. Throttling and overload mid-reply are waited out like before. Tests: `python3 -m unittest tests.test_llm_stream`
+
+---
+
 ## 2026-12-04 — Full Refresh from AIO, and service volume you can measure per hour (v2.43.0)
 
 ### Added
