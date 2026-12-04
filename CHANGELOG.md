@@ -4,6 +4,16 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-04 — Roll ahead to a demo date (v2.41.1)
+
+### Added
+- **`python3 -m revintel demos/{slug} roll --date YYYY-MM-DD --allow-future --apply`** plays the days up to a demo date ahead of time (run it the day before). Deals due by then close now with their future close dates and activities are dated up to the demo, so until then the numbers run ahead of the calendar. The dry run adds a "lands after today" line (closes, close-date moves, activities). Without `--allow-future`, a future `--apply` is still refused. Tests: `python3 -m unittest tests.test_revintel_roll`
+
+### Changed
+- `.gitignore` covers local tool files (`.claude/settings.json`, `.vscode/`, `.sfdx/`, `.playwright-mcp/`, `aio_launcher.log`, `mcp-servers/`) and the Tableau Knowledge SE kit
+
+---
+
 ## 2026-12-03 — Service Insights in the Web UI: Deploy and Configure (Advanced) (v2.41.0)
 
 ### Added

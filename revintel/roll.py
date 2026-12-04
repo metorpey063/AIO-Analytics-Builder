@@ -1,4 +1,4 @@
-"""Roll the demo forward in time: `python3 -m revintel <demo> roll [--apply] [--date YYYY-MM-DD] [--force] [--refresh]`.
+"""Roll the demo forward in time: `python3 -m revintel <demo> roll [--apply] [--date YYYY-MM-DD [--allow-future]] [--force] [--refresh]`.
 
 A full `reset` + `apply --today` re-dates everything but throws the history away, and a fresh load
 has no week-over-week movement: Revenue Insights' "last 7 days" deltas and its Opportunity Changes
@@ -18,6 +18,13 @@ writes out/roll_plan.json, and touches nothing. `--apply` backs up the before-va
 and writes. Draws are seeded per (opportunity, day), so a plan is repeatable, and `last_roll` in the
 checkpoint stops a second run on the same day from applying the same edits twice. Run
 `refresh` (or add --refresh) afterwards: the dashboards only see changes after Data Sync + the recipes.
+
+`--date` in the future with `--allow-future` plays the days up to a demo date ahead of time (run it the day
+before: `--date 2026-12-10 --allow-future --apply --refresh`). Deals due by then close now, with their real
+(future) close dates, and activities are dated up to that day, so until the demo the numbers run ahead of
+the calendar (December's Closed Won includes them, Days Since Last Activity can read negative). The dry run
+lists what lands after today. Revenue Insights' "last 7 days" tiles read when the edits were made, so run it
+no more than a day or two before the demo.
 Tune with a ROLL = {...} dict in the config (see DEFAULTS).
 """
 
@@ -327,13 +334,15 @@ def month_effect(states, lines, today, cats):
 
 
 # ── command ─────────────────────────────────────────────────────────────────
-def run(apply=False, refresh=False, on=None, force=False, close=None, close_only=False, keep=None, max_deal=None):
+def run(apply=False, refresh=False, on=None, force=False, close=None, close_only=False, keep=None, max_deal=None,
+        allow_future=False):
     today = date.fromisoformat(on) if on else date.today()
     specs = parse_close(close, today)
     if max_deal:
         R["close_max_amount"] = max_deal
-    if apply and today > date.today():
-        raise SystemExit("--apply won't write future-dated changes. Use --date with a past or current date.")
+    if apply and today > date.today() and not allow_future:
+        raise SystemExit("--apply won't write future-dated changes. Use --date with a past or current date, or add "
+                         "--allow-future to play the days up to a demo date ahead of time (see `roll` in the docs).")
     cp = A.load_cp()
     last = date.fromisoformat(cp.get("last_roll") or cp.get("build_date") or (today - timedelta(days=1)).isoformat())
     if apply and cp.get("last_roll") == today.isoformat() and not force and not close_only:
@@ -385,6 +394,14 @@ def run(apply=False, refresh=False, on=None, force=False, close=None, close_only
             sc = "" if s.get("score") is None else f" score {s['score'] * 100:.0f}"
             print(f"    {s['close']}  {s['name'][:50]:<50} {s['seg'] or '?':<9} {money(s['amount']):>11}{sc}"
                   f"{'  (drops ' + product_name(CHURN_PRODUCT) + ')' if s['drop'] else ''}")
+    real = date.today()
+    if today > real:   # --date in the future: say exactly what will sit ahead of the calendar until then
+        ahead = [(s, e) for s, e in ev if e[0] > real]
+        closes = [s for s, e in ahead if e[1] in ("won", "lost")]
+        acts = [t for t in task_rows if str(t.get("ActivityDate", "")) > real.isoformat()]
+        print(f"  lands after today ({real}), visible now but dated up to {today}: {len(closes)} closes "
+              f"({money(sum(s['amount'] for s in closes))}), {sum(1 for _, e in ahead if e[1] == 'close-date')} close-date moves, "
+              f"{len(acts)} activities")
     print("  examples:")
     for s, e in sorted(ev, key=lambda x: (x[1][0], x[0]["name"]))[-12:]:
         print(f"    {e[0]}  {s['name'][:48]:<48} {e[1]} {e[2]}")

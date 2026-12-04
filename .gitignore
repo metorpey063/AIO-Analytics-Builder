@@ -36,3 +36,15 @@ roadmap/roadmap_dashboard_checkpoint.json
 # Config write lock and temp files
 config.json.lock
 .config.json.*.tmp
+
+# Local tool files and big reference material (never commit; .claude/settings.json can hold MCP tokens)
+.claude/settings.json
+.vscode/
+.sfdx/
+.forceignore
+/sfdx-project.json
+.playwright-mcp/
+aio_launcher.log
+mcp-servers/
+Tableau Knowledge SE Kit/
+Tableau Knowledge Sample Files.zip
