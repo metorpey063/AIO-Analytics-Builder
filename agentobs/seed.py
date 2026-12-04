@@ -7,6 +7,7 @@ Analytics and Optimization dashboards show a deliberate story for one deployed a
     python3 -m agentobs demos/{slug} apply      # insert the rows (tagged Demo_Identifier__c = demo_tag), then sync
     python3 -m agentobs demos/{slug} refresh    # run the QBrix data streams
     python3 -m agentobs demos/{slug} redate     # the day before a demo: re-time the rows to today, then sync
+    python3 -m agentobs demos/{slug} full-refresh   # Full Refresh every QBrix stream through the Data Cloud UI (drops deleted rows)
     python3 -m agentobs demos/{slug} verify     # rows in the STDM DMOs for this agent, and the Bot row
     python3 -m agentobs demos/{slug} reset      # delete this demo's rows only (Demo_Identifier__c)
 
@@ -113,6 +114,49 @@ class ObsSeed(Seed):
             st, body = self.rest("POST", f"/services/data/v62.0/ssot/data-streams/{n}/actions/run", {})
             print(f"  sync {n}: {'started' if st < 300 else f'{st} {str(body)[:120]}'}")
 
+    def full_refresh(self):
+        """Full Refresh each SDO_Analytics_* stream from the Data Cloud UI. An API-started run is incremental (it never
+        drops deleted rows) and ignores refreshMode; the full refresh only runs from an interactive session. This opens
+        one in Playwright's bundled Chromium (managed Chrome can block remote debugging) through a CLI login URL.
+        A new full refresh cancels one already running (which then reads FAILURE), so busy streams are skipped."""
+        import subprocess
+        import deps
+        if not deps.browser_ready().get("ok"):
+            raise SystemExit("Playwright's Chromium isn't installed (python3 deps.py).")
+        from playwright.sync_api import sync_playwright
+        rows = self.query("SELECT Id, Name, ImportRunStatus FROM DataStream WHERE Name LIKE 'SDO_Analytics_%' ORDER BY Name")
+        app = self.query("SELECT DurableId FROM AppDefinition WHERE DeveloperName = 'Audience360'")   # the Data Cloud app
+        if not app:
+            raise SystemExit("Data Cloud app (Audience360) not found")
+        r = subprocess.run(["sf", "org", "open", "-o", self.alias, "--url-only", "--path", f"/lightning/app/{app[0]['DurableId']}", "--json"],
+                           capture_output=True, text=True)
+        url = json.loads(r.stdout[r.stdout.find("{"):])["result"]["url"]
+        with sync_playwright() as p:
+            b = p.chromium.launch(headless=True)
+            pg = b.new_page(viewport={"width": 1500, "height": 950})
+            pg.goto(url, wait_until="domcontentloaded")
+            pg.wait_for_timeout(8000)
+            base = pg.url.split("/lightning/")[0]
+            for row in rows:
+                if row["ImportRunStatus"] in ("PENDING", "IN_PROGRESS", "PROCESSING"):
+                    print(f"  {row['Name']:44} skipped: a refresh is already {row['ImportRunStatus'].lower()}")
+                    continue
+                try:
+                    pg.goto(f"{base}/lightning/r/DataStream/{row['Id']}/view", wait_until="domcontentloaded")
+                    pg.wait_for_timeout(14000)
+                    pg.get_by_role("button", name="Refresh Now").first.click(timeout=15000)
+                    pg.wait_for_timeout(2500)
+                    dlg = pg.locator("[role=dialog]").filter(has_text="Select the update type")
+                    dlg.get_by_text("Full Refresh", exact=True).click(timeout=8000)
+                    pg.wait_for_timeout(800)
+                    dlg.get_by_role("button", name="Refresh Now").click(timeout=8000)
+                    pg.wait_for_timeout(4000)
+                    print(f"  {row['Name']:44} full refresh queued")
+                except Exception as e:
+                    print(f"  {row['Name']:44} FAILED: {str(e)[:120]}")
+            b.close()
+        print("Full refreshes take a few minutes; then run `verify`.")
+
     def redate(self):
         """The *_Timestamp__c formulas add TODAY to Start_Days, but End_Timestamp__c is a stored value written at
         load time: days later, sessions would end before they start and Agentforce Studio hides them. Rewrite the
@@ -170,5 +214,7 @@ def main(argv):
         print(json.dumps(s.facts(), indent=1))
     elif cmd in ("plan", "apply", "refresh", "redate", "verify", "reset"):
         getattr(s, cmd)()
+    elif cmd == "full-refresh":
+        s.full_refresh()
     else:
         sys.exit(f"Unknown command {cmd!r}.\n{__doc__}")

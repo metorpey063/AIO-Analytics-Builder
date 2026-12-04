@@ -319,12 +319,16 @@ def _presence(tables, c, facts, start, today, slug, rng, sig, scale):
                 main = a["channels"][0]
                 load = ramp * scale * (c["channels"][cul]["mult"] if cul in a["channels"] else 0.2)
                 begin = datetime.combine(d, time(rng.choice([7, 8, 8, 8, 9]), rng.randint(0, 50)), tzinfo=timezone.utc)
-                online = rng.uniform(6.8, 8.2) * 3600
+                lo, hi = c.get("online_hours", [6.8, 8.2])   # hours a day on this queue (part-time on it: shorter)
+                online = rng.uniform(lo, hi) * 3600
                 idle = online * max(0.05, rng.uniform(0.28, 0.38) * (1 - 0.6 * load))
                 cap = online * min(0.6, rng.uniform(0.06, 0.12) + 0.32 * load)
-                blocks = [(c["presence"][main], begin, online, idle, cap, "false"),
-                          (c["presence"]["lunch"], begin + timedelta(hours=4), rng.uniform(30, 55) * 60, 0, 0, "true"),
-                          (c["presence"]["break"], begin + timedelta(hours=6.5), rng.uniform(10, 20) * 60, 0, 0, "true")]
+                blocks = [(c["presence"][main], begin, online, idle, cap, "false")]
+                if online > 5 * 3600:   # a full shift: lunch and a break; a short block: one break
+                    blocks += [(c["presence"]["lunch"], begin + timedelta(hours=4), rng.uniform(30, 55) * 60, 0, 0, "true"),
+                               (c["presence"]["break"], begin + timedelta(hours=6.5), rng.uniform(10, 20) * 60, 0, 0, "true")]
+                else:
+                    blocks.append((c["presence"]["break"], begin + timedelta(seconds=online * 0.55), rng.uniform(10, 20) * 60, 0, 0, "true"))
                 for label, s, dur, idl, cp, away in blocks:
                     k += 1
                     tables["Presence"].append({

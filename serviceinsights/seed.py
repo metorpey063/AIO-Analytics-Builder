@@ -240,7 +240,7 @@ class Seed:
                 self.restore_flows()
         self.step("cases", lambda: self._cases(tables["Case"]))
         self.step("service rows", lambda: self._children(tables))
-        self.step("survey links", self._links)
+        self._links()   # every apply: links only rows still holding keys (a step would be skipped after a reset)
         self.step("streams", self._streams)
         self.step("mappings", self._mappings)
         self.refresh()
@@ -445,7 +445,7 @@ class Seed:
             self.bulk("delete", O.api(obj), [{"Id": r["Id"]} for r in rows])
         ids = list(self._case_ids().values())
         self.bulk("delete", "Case", [{"Id": i} for i in ids])
-        self.cp["done"] = [d for d in self.cp["done"] if d not in ("cases", "service rows")]
+        self.cp["done"] = [d for d in self.cp["done"] if d not in ("cases", "service rows", "survey links")]
         self.save()
         print("Deleted this demo's rows. Run `refresh` so Data Cloud drops them.")
 

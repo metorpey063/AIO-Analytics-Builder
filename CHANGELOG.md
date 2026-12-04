@@ -4,6 +4,21 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-04 — Full Refresh from AIO, and service volume you can measure per hour (v2.43.0)
+
+### Added
+- **`python3 -m agentobs demos/{slug} full-refresh`**: Full Refresh of every SDO Agentforce Observability stream through the Data Cloud UI (the only way deleted rows leave the DMOs). Run after `redate` the day before a demo
+- `serviceinsights` config `online_hours` (e.g. `[3, 4]`): hours a day each rep is online on this queue, so work items per online hour come out realistic at demo volumes (short blocks get one break instead of lunch + break)
+
+### Fixed
+- **A reload after `seed reset` skipped relinking the CSAT surveys**, so Average CSAT came out empty: the survey-link step now runs on every `apply` (it only touches rows still holding keys) and `reset` clears it
+- `agentobs verify`: the session date range query no longer fails on an ambiguous column
+
+### Changed
+- CLAUDE.md Known Pitfalls: Full Refresh through the UI (and a second request cancels the first), the v68 viz filter shape, managed Chrome blocking the Playwright MCP browser
+
+---
+
 ## 2026-12-04 — Data apps: a cut-off Claude reply is asked again with more room (v2.42.3)
 
 ### Fixed
