@@ -1,16 +1,10 @@
 """revintel.agent + agent_model: answer checks, column types, model payloads (no org)."""
-import json
 import os
 import sys
-import tempfile
 import unittest
 
-_DEMO = tempfile.mkdtemp(prefix="aio_agent_")
-with open(os.path.join(_DEMO, "config.json"), "w") as fh:
-    json.dump({"ORG_ALIAS": "test-org", "CUSTOMER_LABEL": "Acme", "CHURN_PRODUCT": "SW",
-               "PRODUCTS": {"SW": {"name": "Acme Software", "label": "Software", "family": "Software"}}}, fh)
-os.environ["REVINTEL_DEMO"] = _DEMO
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import revintel_demo  # noqa: E402,F401  (one shared demo config for every revintel test; see the module)
 
 from revintel import agent, agent_model as M  # noqa: E402
 

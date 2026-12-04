@@ -1,16 +1,12 @@
 """revintel.touches: the featured deal's overdue task, blank next step and support cases (no org: every call is mocked)."""
 import os
 import sys
-import tempfile
 import unittest
 from datetime import date, timedelta
 from unittest import mock
 
-_DEMO = tempfile.mkdtemp(prefix="aio_touches_")
-with open(os.path.join(_DEMO, "config.json"), "w") as fh:
-    fh.write('{"ORG_ALIAS": "test-org"}')
-os.environ["REVINTEL_DEMO"] = _DEMO
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import revintel_demo  # noqa: E402,F401  (one shared demo config for every revintel test; see the module)
 
 from revintel import touches  # noqa: E402
 

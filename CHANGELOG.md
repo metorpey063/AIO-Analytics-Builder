@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-04 — The Rev Intel tests run together (v2.41.3)
+
+### Fixed
+- **The Rev Intel test files broke each other in one run.** `revintel.config` reads `REVINTEL_DEMO` once, at its first import, and each test file wrote its own temp config and set the variable, so whichever imported first won (all 18 test files in one process crashed while loading: `roll` saw a config without `SEGMENTS`). They now share one fixture, `tests/revintel_demo.py`, imported before `revintel`. All 247 tests pass in one process, and each file still passes alone
+
+---
+
 ## 2026-12-04 — Rev Intel works on a fresh clone (v2.41.2)
 
 ### Fixed
