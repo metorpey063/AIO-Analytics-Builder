@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-04 — Brad's theme: every button is the same red (v2.42.2)
+
+### Changed
+- Brad's theme: secondary and ghost buttons (Test, Edit, Log, Refresh from the org, Full screen, Add files, …) now look like the primary ones, red with cream text. The cream secondary and bare ghost buttons were hard to see. The colours are `!important` so buttons that colour themselves inline (Delete's red text, Close the Loop's gradient) match too, and link buttons get the same height as the rest. Light and dark themes are unchanged
+
+---
+
 ## 2026-12-04 — Next data apps: QueryBoundary children must be a function (v2.42.1)
 
 ### Fixed

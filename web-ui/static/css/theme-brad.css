@@ -132,10 +132,16 @@ body.brad-theme input:focus, body.brad-theme textarea:focus, body.brad-theme sel
 }
 
 /* ---- Buttons ---- */
-body.brad-theme .btn-primary { background: var(--blue); color: #FCF8F1; }
-body.brad-theme .btn-primary:hover { background: #941F18; }
-body.brad-theme .btn-secondary { background: #F1E7DA; color: var(--text); border-color: var(--border); }
-body.brad-theme .btn-secondary:hover { background: #E9DCCB; }
+/* Every button is the same red: the cream secondary and bare ghost buttons were hard to see.
+   !important because a few buttons colour themselves inline (Delete's red text, Close the Loop's gradient). */
+body.brad-theme .btn-primary, body.brad-theme .btn-secondary, body.brad-theme .btn-ghost {
+    background: var(--blue) !important; color: #FCF8F1 !important; border: 1px solid var(--blue); text-decoration: none;
+}
+body.brad-theme .btn-primary:hover, body.brad-theme .btn-secondary:hover, body.brad-theme .btn-ghost:hover {
+    background: #941F18 !important; border-color: #941F18; color: #FCF8F1 !important;
+}
+body.brad-theme a.btn { line-height: normal; }   /* links inherit the body's taller line height */
+body.brad-theme .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 body.brad-theme .chat-fab { background: var(--blue); }
 body.brad-theme .chat-fab-label { background: var(--surface); color: var(--text); border-color: var(--border); }
 
