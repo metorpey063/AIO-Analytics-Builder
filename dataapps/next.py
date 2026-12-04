@@ -359,6 +359,28 @@ def author_prompt(prof, probe_text, story, ask, app_name, label, current=None, f
     return "\n\n".join(parts)
 
 
+def _boundary_problems(page):
+    """QueryBoundary calls its children (`children()`), so `<QueryBoundary …><Visual /></QueryBoundary>` passes
+    the build check and then crashes in the org with "f is not a function". Children must be `{() => …}`."""
+    problems = []
+    for m in re.finditer(r"<QueryBoundary\b", page):
+        depth, i = 0, m.end()
+        while i < len(page):   # the end of the opening tag: a `>` outside any {…} (skeleton={<Skeleton />})
+            ch = page[i]
+            depth += (ch == "{") - (ch == "}")
+            if ch == ">" and depth == 0:
+                break
+            i += 1
+        if i >= len(page) or page[i - 1] == "/":
+            continue
+        if not re.match(r"\s*\{\s*\([^)]*\)\s*=>", page[i + 1:]):
+            qid = re.search(r"""queryId\s*=\s*['"]([^'"]+)['"]""", page[m.end():i])
+            problems.append(f'<QueryBoundary queryId="{qid.group(1) if qid else "?"}">: its children must be a function, '
+                            '`{() => <YourVisual />}`. QueryBoundary calls them once the data is ready; an element '
+                            'there crashes the page in the org ("f is not a function")')
+    return problems
+
+
 def check_app(org, prof, spec, page, app_name):
     """Every problem with Claude's app, or []: spec shape, page imports and ids, and each query's rows."""
     problems, notes = [], []
@@ -400,6 +422,7 @@ def check_app(org, prof, spec, page, app_name):
         for ref in re.findall(rf"""\b{prop}\s*[=:]\s*\{{?\s*['"]([^'"]+)['"]""", page):
             if ref not in pool:
                 problems.append(f'page uses {prop} "{ref}" but the spec has no {what} with that id')
+    problems += _boundary_problems(page)
     if "fetch(" in page or "dangerouslySetInnerHTML" in page:
         problems.append("the page must not call fetch or set raw HTML")
     # Queries: each must run and return rows

@@ -132,7 +132,9 @@ journey), write it as a component in the page file. It must look like this custo
 university campus looks like a campus, a store network like a store map.
 - Data: `const q = useQuery('<queryId>')`; the rows are `(q.result as {rows?: Record<string, unknown>[]})?.rows ?? []`,
   keyed by the query's field aliases; read numbers with `numericCellValue(row[alias])`. Wrap the visual in
-  `<ChartCard title="…"><QueryBoundary queryId="…" skeleton={<Skeleton variant="chart" height={420} />}>…</QueryBoundary></ChartCard>`.
+  `<ChartCard title="…"><QueryBoundary queryId="…" skeleton={<Skeleton variant="chart" height={420} />}>{() => <YourVisual />}</QueryBoundary></ChartCard>`.
+  QueryBoundary's children must be a function (it calls them once the data is ready); `<YourVisual />` on its own
+  crashes the page in the org with "f is not a function".
 - Draw with inline SVG (or divs), sized from `const { ref, width } = useContainerWidth<HTMLDivElement>()` (put `ref` on the container), never a
   fixed viewBox that scales its text. Colors from the theme (`var(--sem-danger)`, `var(--sem-success)`,
   `color-mix(in srgb, var(--sem-danger) 40%, transparent)`, the accent), so light and dark both read.

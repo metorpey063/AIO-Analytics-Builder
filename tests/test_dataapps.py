@@ -107,6 +107,14 @@ class NextChecks(unittest.TestCase):
         self.assertTrue(any("sourceName" in p for p in problems))
         self.assertTrue(any("no rows" in p for p in problems))
 
+    def test_query_boundary_children_must_be_a_function(self):
+        bad = ('<QueryBoundary queryId="trend" skeleton={<Skeleton variant="chart" height={420} />}>\n'
+               '  <Visual />\n</QueryBoundary>')
+        good = bad.replace("<Visual />", "{() => <Visual />}")
+        self.assertTrue(any("must be a function" in p for p in nxt._boundary_problems(bad)))
+        self.assertEqual(nxt._boundary_problems(good), [])
+        self.assertEqual(nxt._boundary_problems('<QueryBoundary queryId="trend" />'), [])
+
     def test_query_error_is_reported(self):
         problems = self.check(spec("kpi", "trend"), GOOD_PAGE, rows=([], "Missing reference x", []))
         self.assertTrue(any("Missing reference" in p for p in problems))

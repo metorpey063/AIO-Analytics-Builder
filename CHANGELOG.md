@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-04 — Next data apps: QueryBoundary children must be a function (v2.42.1)
+
+### Fixed
+- A Tableau Next data app could publish and then show "This app failed to render. f is not a function", in the org and in AIO's live view (Brad's Mizzou retention app). The page passed `<QueryBoundary …><Visual /></QueryBoundary>`, but QueryBoundary calls its children, so they must be `{() => <Visual />}`. The server's build check doesn't render the page, so nothing caught it. AIO's reference only showed `…` there; it now shows the function form, and `check_app` flags an element child, so Claude fixes it before publishing. Revising an app that has the problem (any feedback in the page's chat) fixes it the same way
+
+---
+
 ## 2026-12-04 — Agentforce observability demo data, and service demos without accounts (v2.42.0)
 
 ### Added
