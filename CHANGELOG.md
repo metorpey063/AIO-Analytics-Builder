@@ -4,6 +4,14 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-04 — Data apps: a cut-off Claude reply is asked again with more room (v2.42.3)
+
+### Fixed
+- A big data app change (Brad's "redesign it as a pop-up book") failed with "Claude's reply was cut off (max tokens)". The page and the spec come back whole in one reply, and the thinking for a redesign shares the 48,000-token budget. A cut-off reply is now asked again once with 96,000 (the models allow 128K). `revintel/llm` raises `CutOff` (still a SystemExit, so other callers behave as before), and the gateway call waits up to 30 minutes, since it isn't streamed
+- The chat's "That change didn't go through" message showed the job's last three log lines run together and cut mid-word, which included the echoed request. It now shows only the error line
+
+---
+
 ## 2026-12-04 — Brad's theme: every button is the same red (v2.42.2)
 
 ### Changed

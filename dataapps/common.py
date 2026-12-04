@@ -209,11 +209,19 @@ def with_context(slug, prompt):
     return blocks if images else prompt + note
 
 
+CUTOFF_RETRY_TOKENS = 96000
+
+
 def ask_claude(system, user, raw_path):
     """Claude writes the app as JSON. Same credentials and model as Rev Intel drafting (the strongest
     model: the page has to build and run on the first publish)."""
     from revintel import llm
-    return llm.ask_json(system, user, raw_path=raw_path, effort="high", max_tokens=48000)
+    try:
+        return llm.ask_json(system, user, raw_path=raw_path, effort="high", max_tokens=48000)
+    except llm.CutOff:   # a whole-page redesign plus the thinking for it can outgrow 48K; the models allow 128K
+        print(f"  Claude's reply was cut off at 48,000 tokens — asking again with room for {CUTOFF_RETRY_TOKENS:,}…",
+              flush=True)
+        return llm.ask_json(system, user, raw_path=raw_path, effort="high", max_tokens=CUTOFF_RETRY_TOKENS)
 
 
 QUESTIONS_SYSTEM = """You help a Salesforce solution engineer design a data app before it is built. Every app is

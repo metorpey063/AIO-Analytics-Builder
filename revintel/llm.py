@@ -63,6 +63,13 @@ def _output_limit(headers):
         return None
 
 
+class CutOff(SystemExit):
+    """Claude's reply hit max_tokens. A SystemExit, so callers that don't retry stop with the message."""
+    def __init__(self, max_tokens):
+        super().__init__(f"Claude's reply was cut off ({max_tokens:,} max tokens) — simplify the request and try again.")
+        self.max_tokens = max_tokens
+
+
 def call(system, user, effort="high", max_tokens=64000, model=None):
     """One Claude call; returns the response text. `model` overrides the task default (e.g. the faster chat model).
     A rate limit or overload is waited out (the server's retry-after, else 15 s, 30 s, 60 s…) up to RETRIES
@@ -100,7 +107,7 @@ def _call_once(system, user, effort, max_tokens, model):
                           json={"anthropic_version": "bedrock-2023-05-31", "max_tokens": max_tokens,
                                 "thinking": {"type": "adaptive"}, "output_config": {"effort": effort},
                                 "system": system, "messages": [{"role": "user", "content": user}]},
-                          verify=cred["ca_bundle"], timeout=900)
+                          verify=cred["ca_bundle"], timeout=1800)   # not streamed: a 96K reply takes a while
         if r.status_code in (429, 503, 529):
             raise _Busy("rate" if r.status_code == 429 else "overloaded", _retry_after(r.headers), r.text[:500])
         if r.status_code != 200:
@@ -109,7 +116,7 @@ def _call_once(system, user, effort, max_tokens, model):
         if body.get("stop_reason") == "refusal":
             raise SystemExit("Claude declined this request — rephrase the answers and try again.")
         if body.get("stop_reason") == "max_tokens":
-            raise SystemExit("Claude's reply was cut off (max tokens) — simplify the request and try again.")
+            raise CutOff(max_tokens)
         return "".join(b.get("text", "") for b in body.get("content", []) if b.get("type") == "text")
 
     import anthropic
@@ -150,7 +157,7 @@ def _call_once(system, user, effort, max_tokens, model):
     if msg.stop_reason == "refusal":
         raise SystemExit("Claude declined this request — rephrase the answers and try again.")
     if msg.stop_reason == "max_tokens":
-        raise SystemExit("Claude's reply was cut off (max tokens) — simplify the request and try again.")
+        raise CutOff(max_tokens)
     return "".join(b.text for b in msg.content if b.type == "text")
 
 

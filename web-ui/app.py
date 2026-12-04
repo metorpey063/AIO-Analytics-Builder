@@ -2348,9 +2348,10 @@ def _da_chat_outcome(platform, slug, job):
         ver = f" (revision {cp.get('revision')})" if platform == "next" and cp.get("revision") else ""
         msg = {"role": "assistant", "text": text + ver, "url": cp.get("url"), "ok": True}
     else:
-        tail = [l for l in job["lines"] if l.strip() and not l.startswith("  note") and not l.startswith("[")][-3:]
+        # The error is the job's last line; earlier ones can be the echoed request, so don't join them
+        tail = [l for l in job["lines"] if l.strip() and not l.startswith("  note") and not l.startswith("[")][-1:]
         msg = {"role": "assistant", "ok": False,
-               "text": "That change didn't go through, and the app is unchanged. " + (" ".join(tail)[-400:] if tail else "")}
+               "text": "That change didn't go through, and the app is unchanged. " + (tail[0].strip()[:400] if tail else "")}
     msg["at"] = time.strftime("%Y-%m-%d %H:%M")
     cp.setdefault("chat", []).append(msg)
     DA.save_cp(slug, platform, cp)

@@ -381,3 +381,26 @@ class NoTemplates(unittest.TestCase):
         ref = (Path(nxt.__file__).parent / "assets" / "next_reference.md").read_text()
         for word in ("SiteMap", "haul", "truck", "loader"):
             self.assertNotIn(word, ref)
+
+
+class CutOffRetry(unittest.TestCase):
+    def test_cut_off_reply_is_asked_again_with_more_room(self):
+        from revintel import llm
+        sizes = []
+
+        def fake(system, user, raw_path=None, effort="high", max_tokens=64000):
+            sizes.append(max_tokens)
+            if max_tokens < common.CUTOFF_RETRY_TOKENS:
+                raise llm.CutOff(max_tokens)
+            return {"page": "ok"}
+
+        with mock.patch.object(llm, "ask_json", side_effect=fake):
+            self.assertEqual(common.ask_claude("s", "u", None), {"page": "ok"})
+        self.assertEqual(sizes, [48000, common.CUTOFF_RETRY_TOKENS])
+
+    def test_cut_off_twice_stops_with_the_message(self):
+        from revintel import llm
+        with mock.patch.object(llm, "ask_json", side_effect=lambda *a, **k: (_ for _ in ()).throw(llm.CutOff(k["max_tokens"]))):
+            with self.assertRaises(SystemExit) as e:
+                common.ask_claude("s", "u", None)
+        self.assertIn("96,000", str(e.exception))
