@@ -14,7 +14,7 @@ import os
 import sys
 import time
 
-from revintel.config import C, DEMO_DIR
+from revintel.config import C, DEMO_DIR, opt
 from revintel import apply as A
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -63,6 +63,15 @@ def questions(n):
         (f"{lead} — Forecast", "What are my team's commit and best case forecasts this quarter?", []),
         (f"{lead} — Win rate", "Which rep on my team has the lowest win rate this year?", []),
     ]
+    cp_path = os.path.join(DEMO_DIR, "out", "agent_model.json")
+    streams = (json.load(open(cp_path)) if os.path.exists(cp_path) else {}).get("streams") or {}
+    if "lifecycle" in streams:   # the deal-to-project lifecycle (revintel lifecycle) is in the model
+        q += [(f"{rep} — Coming up", "What's coming up in the next 45 days?", [("Project", "Contract", "Proposal")]),
+              (f"{rep} — Stale proposals", "Which of my proposals have been out more than 90 days?", ["Proposal"]),
+              (f"{rep} — Quiet accounts", "Which of my accounts haven't been touched in 90 days?", [])]
+    if opt("BUSINESS_UNITS", None):
+        top = (opt("BUSINESS_UNITS", {}).get("units") or [""])[0]
+        q.append((f"{lead} — Business unit", "What is my team's open pipeline by business unit?", [top]))
     # A name the demo doesn't have (no featured deal yet) is dropped from the check, not the question
     return [(t, ask, [e for e in exp if e and (not isinstance(e, tuple) or all(e))]) for t, ask, exp in q]
 

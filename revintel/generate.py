@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from revintel.names import FIRST_NAMES, LAST_NAMES  # noqa: E402
 
-from revintel.config import C, DEMO_DIR, FIELDS, NB_STAGES, OPP_TYPES, RENEWAL_STAGES, opt  # noqa: E402
+from revintel.config import C, DEMO_DIR, FIELDS, NB_STAGES, OPP_TYPES, RENEWAL_STAGES, opt, renewal_stage  # noqa: E402
 
 _lr = os.path.join(DEMO_DIR, "loss_reasons.json")
 LOSS_REASONS = json.load(open(_lr)) if os.path.exists(_lr) else {}   # Primary -> valid Secondary values
@@ -462,9 +462,7 @@ def generate(pool, today=None):
                             close = min(close, window_end)
                 else:
                     stage = (RENEWAL_STAGES["past_due"] if days <= 0 else
-                             RENEWAL_STAGES["confirmed"] if days < 25 and draw(acct["Id"], k, "confirm") < .6 else
-                             RENEWAL_STAGES["late"] if days < 55 else
-                             RENEWAL_STAGES["mid"] if days < 80 else RENEWAL_STAGES["early"])
+                             renewal_stage(days, draw(acct["Id"], k, "confirm")))
                     # Amount differs from ATR: seat growth on some, uplift on the rest
                     if draw(acct["Id"], k, "upsell") < C.FOCUS["upsell_p"]:
                         lines = [(p, r100(v * (rng.uniform(1.1, 1.3) if p == CORE else 1.0)), e,

@@ -7,7 +7,7 @@ forward with small, story-consistent edits to the demo's open opportunities:
 
   - deals reach their close date and close (won / lost) or slip, culprit segments slipping and
     dropping a product more often, counter-trend segments less
-  - stages advance as the close date nears (Created -> Discovery -> Negotiations -> Confirmed), and
+  - stages advance as the close date nears (RENEWAL_LADDER: Created -> Discovery -> [proposal] -> Negotiations -> Confirmed), and
     healthy deals sometimes turn At Risk (culprit segments more often) or recover (counter-trend)
   - amounts and close dates drift a little (culprit segments mostly down and later)
   - activity is logged against the opportunities themselves (RI's "No Activity" reads that); at-risk
@@ -34,7 +34,7 @@ import random
 from datetime import date, timedelta
 
 from revintel import apply as A
-from revintel.config import C, FIELDS, OPP_TYPES, OUT, RENEWAL_STAGES, opt
+from revintel.config import C, FIELDS, OPP_TYPES, OUT, RENEWAL_LADDER, RENEWAL_STAGES, opt, renewal_stage
 from revintel.generate import COMMENTARY, TASK_SUBJECTS, fx, pick_reason
 
 DEFAULTS = {"nudge_p": 0.05,        # per open deal per day: an amount or close-date drift
@@ -52,7 +52,7 @@ R = {**DEFAULTS, **opt("ROLL", {})}
 
 RISK = {"contraction": RENEWAL_STAGES.get("risk_contraction"), "timing": RENEWAL_STAGES.get("risk_timing"),
         "churn": next((k for s in C.SEGMENTS.values() for k in s.get("risk_mix", {}) if "churn" in k.lower()), None)}
-LADDER = [RENEWAL_STAGES["early"], RENEWAL_STAGES["mid"], RENEWAL_STAGES["late"], RENEWAL_STAGES["confirmed"]]
+LADDER = RENEWAL_LADDER
 TERR_SEG = {v.get("territory"): k for k, v in C.SEGMENTS.items()}
 CORE = opt("CORE_PRODUCT", None)
 CHURN_PRODUCT = opt("CHURN_PRODUCT", None)
@@ -178,7 +178,7 @@ def day_step(s, d):
         return
     days_left = (s["close"] - d).days
     if s["renewal"] and k is None:
-        want = 3 if days_left < 25 and rnd(rid, "confirm") < 0.6 else 2 if days_left < 55 else 1 if days_left < 80 else 0
+        want = LADDER.index(renewal_stage(days_left, rnd(rid, "confirm")))
         cur = LADDER.index(s["stage"]) if s["stage"] in LADDER else None
         if cur is not None and want > cur:
             s["stage"] = LADDER[want]

@@ -16,10 +16,12 @@ from datetime import date
 from revintel.config import C, DEMO_DIR, OUT, opt
 
 e = html.escape
-STAGE_CATEGORY = {"Closed Won": "Closed", "Closed Lost": "Omitted", "Confirmed Renewal": "Commit",
-                  "Negotiations": "Commit", "Proposal": "Commit", "Initial Renewal Discovery": "BestCase",
-                  "Needs Analysis": "BestCase", "At Risk (Timing)": "Pipeline", "At Risk (Contraction)": "Pipeline",
-                  "At Risk (Full Churn)": "Pipeline", "Created": "Pipeline", "Targeting": "Pipeline"}
+STAGE_CATEGORY = {"Closed Won": "Closed", "Closed Lost": "Omitted", "Confirmed Renewal": "Commit",   # fallback only:
+                  "Negotiations": "BestCase", "Proposal": "Commit", "Initial Renewal Discovery": "Pipeline",  # the org's
+                  "Needs Analysis": "BestCase", "At Risk (Timing)": "Pipeline", "At Risk (Contraction)": "BestCase",  # own
+                  "At Risk (Full Churn)": "Pipeline", "Created": "Pipeline", "Targeting": "Pipeline",  # categories win
+                  "Qualification": "Pipeline", "Discovery": "Pipeline", "Proposal Sent": "BestCase",
+                  "Negotiation": "BestCase", "Verbal Commitment": "Commit"}
 
 CSS = """:root{--bg:#fff;--text:#1a1a2e;--muted:#555;--accent:#1565c0;--border:#e0e0e0;--card-bg:#fafafa;--warn:#b26b00}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1117;--text:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--border:#30363d;--card-bg:#161b22;--warn:#e3b341}}

@@ -26,7 +26,7 @@ import re
 from collections import Counter, defaultdict
 from datetime import date
 
-from revintel.config import C, DEMO_DIR
+from revintel.config import C, DEMO_DIR, opt
 from revintel import apply as A
 
 OUT = os.path.join(DEMO_DIR, "out", "agent_model")
@@ -57,6 +57,10 @@ def _segments():
     return by_terr, by_owner
 
 
+BU = bool(opt("BUSINESS_UNITS", None))   # the deal's business unit (revintel business-unit), when the demo has them
+BU_DIM = ("Business_Unit",) if BU else ()
+
+
 def _outcome(o):
     if o.get("IsWon"):
         return "Won"
@@ -73,7 +77,7 @@ def extract():
         "HasOverdueTask, PushCount, Territory2.DeveloperName, Primary_Loss_Reason__c, Secondary_Loss_Reason__c, "
         "Loss_Commentary__c, ATR__c, Product_Churn_ACV__c, Closed_Lost_ATR__c, SDO_Sales_Competitor__c, "
         "Compete_Team_Engaged__c, Quote_Status__c, Decision_Maker_Met__c, Exec_Meeting__c, Timeline_Confirmed__c, "
-        "Account_Wins_Past_Year__c, Activities_Last_30_Days__c "
+        "Account_Wins_Past_Year__c, Activities_Last_30_Days__c" + (", Business_Unit__c " if BU else " ") +
         f"FROM Opportunity WHERE Demo_External_ID__c LIKE '{pre}%'")
     if not opps:
         raise SystemExit(f"No opportunities with Demo_External_ID__c LIKE '{pre}%' — run apply first.")
@@ -119,6 +123,7 @@ def extract():
             "Account_Wins_Past_Year": _num(o.get("Account_Wins_Past_Year__c")),
             "Activities_Last_30_Days": _num(o.get("Activities_Last_30_Days__c")),
             "Primary_Product": ps[0][0] if ps else "", "Products": "; ".join(p for p, _ in ps),
+            **({"Business_Unit": o.get("Business_Unit__c") or ""} if BU else {}),
             "Won_Flag": int(out == "Won"), "Lost_Flag": int(out == "Lost"), "Closed_Flag": int(out != "Open"),
             "Open_Flag": int(out == "Open"), "_owner_id": o["OwnerId"],
         })
@@ -147,7 +152,32 @@ def extract():
             last[key] = amt
 
     return {"deals": deals, "deal_products": deal_products, **_service(acct_ids, seg_of_acct, opp_ids, deal_of),
-            **_quota(deals), **_eam(acct_ids, seg_of_acct, deals, deal_products)}
+            **_quota(deals), **_eam(acct_ids, seg_of_acct, deals, deal_products), **_lifecycle(seg_of_acct)}
+
+
+LIFECYCLE_STAGE = {"0 Account": "Account", "1 Opportunity": "Deal", "2 Quote": "Proposal", "3 Contract": "Contract", "4 Project": "Project"}
+
+
+def _lifecycle(seg_of_acct):
+    """The account lifecycle (revintel lifecycle): open deals, proposals, contracts and projects with each one's key
+    date and alert, so "what's coming up in the next 45 days?" has an answer. Empty when the demo has no lifecycle."""
+    from revintel import lifecycle
+    try:
+        if not A.query(f"SELECT Id FROM Contract WHERE Demo_External_ID__c LIKE '{C.EXT_PREFIX}-LC-%' LIMIT 1"):
+            return {}
+    except RuntimeError:   # no Demo_External_ID__c on Contract: lifecycle never ran in this org
+        return {}
+    rows = []
+    for r in lifecycle.dataset_rows(TODAY):
+        stage = LIFECYCLE_STAGE.get(r["Stage"], r["Stage"])
+        if stage == "Account" and not r["Alert"]:
+            continue
+        rows.append({"Record_Id": r["Record_Id"], "Account_Name": r["Account"], "Segment": seg_of_acct.get(r["AccountId"], "Other"),
+                     **({"Business_Unit": r.get("Business_Unit", "")} if BU else {}), "Owner": r["Owner"],
+                     "Lifecycle_Stage": stage, "Item": r["Item"], "Status": r["Status"], "Key_Date": r["Key_Date"],
+                     "Days_Out": r["Days_Out"], "Amount": r["Amount"], "Alert": r["Alert"] or "None",
+                     "Has_Alert": "Yes" if r["Alert"] else "No", "Item_Count": 1})
+    return {"lifecycle": rows}
 
 
 def _service(acct_ids, seg_of_acct, opp_ids, deal_of):
@@ -300,6 +330,8 @@ TABLES = {   # table -> (label, description for Concierge, time field for its me
                      "cluster, products purchased and the averages of similar (peer) accounts.", None),
     "whitespace": ("Account Whitespace", "One row per account and product: whether the account owns it, has it on an "
                    "open deal, or it is whitespace, and how many peer accounts in the segment own it.", None),
+    "lifecycle": ("Account Lifecycle", "One row per open deal, proposal, contract and project on the team's accounts (and "
+                  "each account untouched 90+ days), with its key date and any alert.", "Key_Date"),
 }
 
 
@@ -547,6 +579,7 @@ AVG_COLS = ("Score", "Pct", "Days_", "Peer_", "Product_Gap", "Products_Purchased
 
 COL_DESC = {   # what Concierge needs to know about the less obvious columns
     "Outcome": "Open, Won or Lost.", "Segment": "The sales team (territory segment) the account belongs to.",
+    "Business_Unit": "The business unit the deal's largest product belongs to.",
     "Owner": "The sales rep who owns the record.", "Has_Next_Step": "Yes when the opportunity has a Next Step written; No when blank.",
     "Is_Renewal": "Yes for renewal opportunities.", "Has_Overdue_Task": "Yes when an open task on the deal is past due.",
     "Product_Churn_ACV": "Annual value of products the customer dropped at a won renewal (churn even though the renewal was won).",
@@ -560,6 +593,10 @@ COL_DESC = {   # what Concierge needs to know about the less obvious columns
     "Dropped_At_Renewal": "Yes when the customer dropped this product at a won renewal (the line went to $0).",
     "Dropped_ACV": "What the customer paid for the dropped product at its previous win: the churn from dropping it.",
     "Is_Overdue": "Yes for an open task past its due date.", "Is_Escalated": "Yes when the case is escalated.",
+    "Lifecycle_Stage": "Deal, Proposal, Contract, Project or Account: where the item sits in the account lifecycle.",
+    "Key_Date": "The item's date: a deal's close date, the day a proposal was sent, the day an unsigned contract was sent or a signed contract's end date, a project's start date, an account's last activity.",
+    "Days_Out": "Days from today to the Key Date (negative when it has passed).",
+    "Alert": "The call to action on the item: Projects starting in 30 days, Contracts unsigned 60+ days, Proposals out 90+ days, Account untouched 90+ days, Contracts expiring in 12 months, or None.",
 }
 
 
@@ -594,7 +631,7 @@ def _if(do, cond, val):
     return f"SUM(IF {cond} THEN {val} ELSE 0 END)".replace("[D].", f"[{do}].")
 
 
-D, P, S, AC, Q, E, W = (DO_API[t] for t in ("deals", "deal_products", "cases", "activities", "quota", "eam_accounts", "whitespace"))
+D, P, S, AC, Q, E, W, LC = (DO_API[t] for t in ("deals", "deal_products", "cases", "activities", "quota", "eam_accounts", "whitespace", "lifecycle"))
 CALCS = [   # (apiName, label, expression, description, sentiment)
     ("Open_Pipeline_clc", "Open Pipeline", _if(D, "[D].[Outcome] = 'Open'", f"[{D}].[Amount]"), "Amount of open opportunities.", "Up"),
     ("Closed_Won_Amount_clc", "Closed Won Amount", _if(D, "[D].[Outcome] = 'Won'", f"[{D}].[Amount]"), "Bookings: amount of won opportunities.", "Up"),
@@ -622,17 +659,19 @@ CALCS = [   # (apiName, label, expression, description, sentiment)
     ("Quota_Attainment_clc", "Quota Attainment", f"SUM([{Q}].[Closed_Won]) / SUM([{Q}].[Quota])", "Closed-won amount divided by quota (0-1).", "Up"),
     ("Average_Engagement_Score_clc", "Average Engagement Score", f"AVG([{E}].[Engagement_Score])", "Average EAM engagement score of accounts.", "Up"),
     ("Whitespace_Products_clc", "Whitespace Products", f"SUM([{W}].[Whitespace_Flag])", "Count of account-product pairs not bought and not on an open deal.", "Up"),
+    ("Lifecycle_Items_clc", "Lifecycle Items", f"SUM([{LC}].[Item_Count])", "Count of deals, proposals, contracts and projects (by Key Date).", "Up"),
 ]
 
 METRICS = [   # (calc, time table, time field, dimensions, label)
-    ("Open_Pipeline_clc", D, "Close_Date", ("Owner", "Segment", "Stage", "Is_Renewal", "Forecast_Category", "Primary_Product"), "Open Pipeline"),
-    ("Closed_Won_Amount_clc", D, "Close_Date", ("Owner", "Segment", "Is_Renewal", "Primary_Product", "Opportunity_Type"), "Bookings"),
-    ("Win_Rate_clc", D, "Close_Date", ("Owner", "Segment", "Is_Renewal", "Competitor", "Primary_Product"), "Win Rate"),
-    ("Renewal_Churn_clc", D, "Close_Date", ("Segment", "Owner", "Account_Name", "Primary_Loss_Reason"), "Renewal Churn"),
+    ("Open_Pipeline_clc", D, "Close_Date", ("Owner", "Segment", "Stage", "Is_Renewal", "Forecast_Category", "Primary_Product") + BU_DIM, "Open Pipeline"),
+    ("Closed_Won_Amount_clc", D, "Close_Date", ("Owner", "Segment", "Is_Renewal", "Primary_Product", "Opportunity_Type") + BU_DIM, "Bookings"),
+    ("Win_Rate_clc", D, "Close_Date", ("Owner", "Segment", "Is_Renewal", "Competitor", "Primary_Product") + BU_DIM, "Win Rate"),
+    ("Renewal_Churn_clc", D, "Close_Date", ("Segment", "Owner", "Account_Name", "Primary_Loss_Reason") + BU_DIM, "Renewal Churn"),
     ("Commit_Forecast_clc", D, "Close_Date", ("Owner", "Segment"), "Commit Forecast"),
     ("Escalated_Cases_clc", S, "Created_Date", ("Account_Name", "Segment", "Account_Owner", "Priority"), "Escalated Cases"),
     ("Overdue_Activities_clc", AC, "Activity_Date", ("Owner", "Account_Name", "Segment"), "Overdue Activities"),
     ("Quota_Attainment_clc", Q, "Quota_Month", ("Owner",), "Quota Attainment"),
+    ("Lifecycle_Items_clc", LC, "Key_Date", ("Lifecycle_Stage", "Alert", "Owner", "Account_Name", "Segment") + BU_DIM, "Lifecycle Items"),
 ]
 
 
@@ -658,6 +697,9 @@ def business_preferences(names):
         "'Not bought', 'whitespace' or 'what should we sell' means Account Whitespace with Whitespace = 'Yes'. Rank products by Peer Ownership % (what similar accounts already buy), highest first.",
         "Account health or engagement means Account Health: Engagement Score (0-100, low is bad) and the Health columns.",
         "For forecasts use Forecast Category on open deals: Commit Forecast and Best Case Forecast metrics, by Owner.",
+        "'Coming up', 'what's next', 'due soon' or 'in the next N days' means Account Lifecycle rows with Key Date from today to N days ahead (deals closing, contracts ending, projects starting), plus every row whose Alert is not 'None' (overdue calls to action). Group by Lifecycle Stage and list each item with its Account Name, Owner and Key Date, soonest first.",
+        "'Calls to action', 'alerts' or 'what needs my attention' across proposals, contracts and projects means Account Lifecycle rows with Has Alert = 'Yes'; count them by Alert.",
+        *([f"'Business unit', 'BU' or a unit's name ({', '.join(opt('BUSINESS_UNITS', {}).get('units', []))}) means Business Unit on Deals."] if BU else []),
         "Quota attainment is the Quota Attainment metric (closed won divided by quota) in Quota Attainment, by Owner and Quota Month.",
         "Escalated cases are Is Escalated = 'Yes' in Support Cases; use them as service risk on an account.",
         f"When asked why churn is high, look at Primary Loss Reason, Has Next Step, Days Since Last Activity and Product Churn ACV by product. {names['counter']}'s segment is the healthy benchmark.",
@@ -751,8 +793,10 @@ def build(org, cp, cols_of, names):
     base = f"{SEM}/ssot/semantic/models/{cp['sdm']['apiName']}"
     sent = {c[0]: c[4] for c in CALCS}
     fails = {}
+    missing = [DO_API[t] for t in TABLES if t not in cp["streams"]]   # e.g. no lifecycle in this demo
+    skip = {c[0] for c in CALCS if any(f"[{do}]" in c[2] for do in missing)}
     for api, lab, expr, desc, direction in CALCS:
-        if cp["semantic"].get(api):
+        if cp["semantic"].get(api) or api in skip:
             continue
         r = org.req("POST", f"{base}/calculated-measurements", _calc_body(api, lab, expr, desc, direction))
         if r.ok or "already exists" in r.text:
@@ -761,7 +805,7 @@ def build(org, cp, cols_of, names):
             fails[api] = f"{r.status_code} {r.text[:300]}"
     for calc, table, tfield, dims, lab in METRICS:
         key = calc.replace("_clc", "_mtc")
-        if cp["semantic"].get(key) or calc in fails:
+        if cp["semantic"].get(key) or calc in fails or calc in skip:
             continue
         s = "SentimentTypeUpIsGood" if sent[calc] == "Up" else "SentimentTypeUpIsBad"
         r = org.req("POST", f"{base}/metrics?minorVersion=12", _metric_body(calc, table, tfield, dims, lab, s))

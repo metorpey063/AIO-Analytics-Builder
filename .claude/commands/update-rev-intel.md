@@ -14,6 +14,7 @@ All logic lives in the `revintel/` package and `crma_refresh.py`. This command o
 ```
 python3 -m revintel demos/{slug} inspect | plan | apply | team <people|reassign|quotas> | touches | refresh | reset
 python3 -m revintel demos/{slug} roll | add | cases | account360 | opty360 | ed-dataset | walkthrough | screenshots
+python3 -m revintel demos/{slug} lifecycle | digest | business-unit
 ```
 
 ## Usage
@@ -27,6 +28,7 @@ python3 -m revintel demos/{slug} roll | add | cases | account360 | opty360 | ed-
 - `/update-rev-intel {slug} --touches`: re-apply the featured deal's touches and support cases (step 4, 3), then `--refresh`
 - `/update-rev-intel {slug} --ed-dataset`: write the Einstein Discovery win-likelihood data, load it, create the Opportunity fields (step 10)
 - `/update-rev-intel {slug} --inspector-fix`: name the Inspector's days-since column (step 11)
+- `/update-rev-intel {slug} --lifecycle`: quotes, contracts and projects, the Account Lifecycle dashboard, the morning digest, business units (step 13)
 
 No slug: list `demos/` folders that have a revintel config and ask which, or offer a new one.
 
@@ -113,7 +115,7 @@ The packaged EAM Inspector reads "–" for Days Since Last Activity on every acc
 
 ### 12. Agentic demo: Tableau Next Concierge on the team's data (optional)
 `python3 -m revintel demos/{slug} agent-model [--apply]` loads the demo team's Revenue Intelligence data into the org's **Revenue Intelligence** semantic model (workspace of the same name), for Concierge. There is **one model per org, shared by every Rev Intel demo**: each `--apply` loads the current demo's data, deletes the rows that aren't this demo's, and pushes this demo's business preferences, so the model is always the customer being demoed.
-- **The tables:** seven, one Ingest API stream each (`aio_ri_{table}_{hash}`): Deals, Deal Products (with the products dropped at a won renewal), Support Cases, Activities, Quota Attainment, Account Health (EAM's engagement, health, cluster and peer averages from `AD_Accounts`) and Account Whitespace.
+- **The tables:** seven, one Ingest API stream each (`aio_ri_{table}_{hash}`): Deals, Deal Products (with the products dropped at a won renewal), Support Cases, Activities, Quota Attainment, Account Health (EAM's engagement, health, cluster and peer averages from `AD_Accounts`) and Account Whitespace. An eighth, **Account Lifecycle** (deals, proposals, contracts, projects with a key date and alert, for "what's coming up in the next 45 days?"), is added when the demo has lifecycle records (step 13). Deals carry **Business Unit** when the config has `BUSINESS_UNITS`.
 - **Found by name:** the model, workspace and streams are looked up in the org, so another demo or SE reuses them. A model on older columns is deleted and rebuilt under the same label.
 - **Refreshes:** `roll --apply` and `refresh` reload it and re-ask the questions when the demo has one.
 - **Dry run and reset:** the dry run (the default) shows the row counts and the featured account. `--reset` deletes the shared model and streams for every demo, so ask first.
@@ -123,6 +125,14 @@ The packaged EAM Inspector reads "–" for Days Since Last Activity on every acc
 `agent [--sdm API] [--only 1,4] [--list]` asks the talk track's questions to Concierge: where churn is worst, the dropped product, the featured deal and its signals, peers and whitespace, the counter-trend, the forecast. It checks each answer for the names the story expects and flags refusals, then saves `out/agent_{sdm}.json`. It's read-only. `walkthrough` puts the questions and answers in a **Tableau Next Concierge prompts** section (Ask / Expected response). `--sdm ExtendedSalesInsights` compares with the org's Sales Insights model.
 
 Why not the Sales Insights model or Metadata Bridge: Sales Insights reads the whole org (other demos' reps top the rankings), Data Cloud stores a blank Next Step as `''`, and the CRM stream has no custom fields. CRM Analytics Metadata Bridge (Setup, UI only) rebuilds a model from the recipes' source objects and drops what EAM is made of (aggregates, multi-value fields, SAQL).
+
+### 13. The rest of the lifecycle: quotes, contracts, projects, the morning digest (optional)
+For a customer whose ask goes past the opportunity (Osmose: "opportunity to quote, contract and project in one view", a 6:30 AM email of each rep's calls to action):
+- `lifecycle [--apply] [--reset]` creates Quotes on open late-stage deals (about a fifth sent 90+ days ago), Contracts on each account's latest won deal (Activated, or Awaiting Signature with some unsigned 60+ days; 12-month terms) and Work Orders as projects on the signed ones (starting within 30 days, later, in progress or done), built from the deals in the org. Contracts insert as Draft and move status after (Salesforce rejects other statuses on insert). CreatedDate is set on insert only and never in the future. The SDO flow that attaches six forms to every new Work Order is paused while they insert.
+- `lifecycle --load` uploads `AIO_Account_Lifecycle` (AIO Account Insights app) and creates or updates the **Account Lifecycle** dashboard: five alert tiles (projects starting in 30 days, contracts unsigned 60+ days, proposals out 90+ days, account untouched 90+ days, contracts expiring in 12 months), where the account's work sits, and the next actions. Record page: **CRM Analytics Dashboard** component, height about 760 px, filter `{"datasets":{"AIO_Account_Lifecycle":[{"fields":["AccountId"],"filter":{"operator":"matches","values":["$Id"]}}]}}`. Rerun it after every roll or refresh: the alerts are computed when it loads.
+- `digest [--apply] [--send] [--preview] [--remove]` deploys `AIO_Lifecycle_Digest` (Apex + test, `revintel/assets/digest/`) and schedules it daily at 6:30 in the presenter's time zone: each rep's items that need them today, this week and in the next two weeks, every line a link to the record, with the same rules as the dashboard. It emails the presenter's user record (no org email limit). `DIGEST = {"reps": "featured" | "all" | [names], "recipient": "<username>", "time": "06:30"}`. `--send` sends today's now (rehearsal or live); `--preview` writes `out/digest_<rep>.html`.
+- `business-unit [--apply]` creates `Opportunity.Business_Unit__c` (picklist, access through `AIO_Demo_Field_Access`) and sets each demo deal to its largest product's unit: `BUSINESS_UNITS = {"units": [...], "products": {product key: unit}}`. Rerun after `add`.
+- **The customer's own stage names:** put them in `RENEWAL_STAGES` (an optional `"proposal"` stage sits between mid and late; `roll` and `generate` use `config.renewal_stage()`), and keep each deal's forecast category when moving deals onto them. Opportunity stages live in the StandardValueSet: retrieve it first, deploy with the new values added (deploying an inactive value by name reactivates it), and add them to the record type's business process without `<default>`. Compare the forecast-category totals before and after; drop the old values from the business process only when they match.
 
 ### Permissions
 Claude Code's auto mode blocks commands that write to a shared org unless a permission rule allows them. This command's header pre-approves `roll`, `add`, `refresh`, `account360`, `opty360`, `touches`, `cases`, `ed-dataset`, `walkthrough` and `screenshots` (any demo folder) while it runs, so the skill's own "show the dry run, then ask" step is the gate. `reset`, `apply` and `team` are not pre-approved; if one is blocked, ask the user to approve it or to add a rule to `.claude/settings.local.json` (Bash allow rules, one entry per command). The web UI isn't affected: its server runs the same commands itself.

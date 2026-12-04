@@ -14,6 +14,9 @@
     python3 -m revintel <demo_folder> inspector-fix [--apply]   # name the Inspector component's days-since column (it reads "–"); dry run unless --apply
     python3 -m revintel <demo_folder> touches [--apply]    # the featured deal's overdue task, blank next step and cases (dry run unless --apply)
     python3 -m revintel <demo_folder> ed-dataset [--rows N] [--seed N] [--check|--load]   # Einstein Discovery win-likelihood training data (CSV + data dictionary)
+    python3 -m revintel <demo_folder> lifecycle [--apply] [--reset] | --load   # quotes, contracts, projects on the demo's accounts; --load: CRMA dataset + Account Lifecycle dashboard
+    python3 -m revintel <demo_folder> business-unit [--apply]   # Opportunity.Business_Unit__c from each deal's largest product (BUSINESS_UNITS)
+    python3 -m revintel <demo_folder> digest [--apply] [--send] [--preview] [--remove]   # 6:30 AM email of each rep's alerts to the presenter (Apex, scheduled)
     python3 -m revintel <demo_folder> cases [--apply] [--reset]    # support cases for the demo accounts (dry run unless --apply)
     python3 -m revintel <demo_folder> opty360 [--plan] [--account "Name"]   # Opportunity 360 CRMA dashboard for the Opportunity page
     python3 -m revintel <demo_folder> account360 [--plan] [--account "Name"]   # Account 360 CRMA dashboard for the Account page (its own app)
@@ -92,6 +95,18 @@ def main(argv):
         from revintel import ed_dataset
         ed_dataset.run(rows=int(argv[argv.index("--rows") + 1]) if "--rows" in argv else 3500,
                        seed=int(argv[argv.index("--seed") + 1]) if "--seed" in argv else 11, only_check="--check" in argv, load="--load" in argv, retire_only="--retire" in argv)
+    elif cmd == "lifecycle":
+        from revintel import lifecycle
+        if "--load" in argv:
+            lifecycle.load_dashboard()
+        else:
+            lifecycle.run(apply="--apply" in argv, reset="--reset" in argv)
+    elif cmd == "business-unit":
+        from revintel import business_unit
+        business_unit.run(apply="--apply" in argv)
+    elif cmd == "digest":
+        from revintel import digest
+        digest.run(apply="--apply" in argv, send="--send" in argv, remove="--remove" in argv, show="--preview" in argv)
     elif cmd == "cases":
         from revintel import cases
         cases.run(apply="--apply" in argv, reset="--reset" in argv, escalated="--sync-escalated" in argv)

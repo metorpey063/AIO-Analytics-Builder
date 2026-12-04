@@ -437,10 +437,38 @@ def retire():
                 print(f"  removed the retired dataset {name}")
 
 
-def load_to_crma():
-    """Upload both CSVs as CRM Analytics datasets in AIO's own app (InsightsExternalData: job, parts, process, poll)."""
+def upload_csv(name, label, data, metadata, container):
+    """One CSV as a CRM Analytics dataset (InsightsExternalData: job, 8 MB parts, process, poll). Overwrites the dataset."""
     import base64
     import time
+    job = A.rest("/services/data/v62.0/sobjects/InsightsExternalData", "POST", {
+        "EdgemartAlias": name, "EdgemartLabel": label, "EdgemartContainer": container, "Format": "Csv",
+        "Operation": "Overwrite", "Action": "None",
+        "MetadataJson": base64.b64encode(json.dumps(metadata).encode()).decode()})
+    if not isinstance(job, dict) or not job.get("id"):
+        raise SystemExit(f"Couldn't start the {name} upload: {json.dumps(job)[:400]}")
+    step = 8 * 1024 * 1024
+    for i in range(0, len(data), step):
+        part = A.rest("/services/data/v62.0/sobjects/InsightsExternalDataPart", "POST", {
+            "InsightsExternalDataId": job["id"], "PartNumber": i // step + 1,
+            "DataFile": base64.b64encode(data[i:i + step]).decode()})
+        if not isinstance(part, dict) or not part.get("id"):
+            raise SystemExit(f"Couldn't upload part {i // step + 1} of {name}: {json.dumps(part)[:400]}")
+    A.rest(f"/services/data/v62.0/sobjects/InsightsExternalData/{job['id']}", "PATCH", {"Action": "Process"})
+    for _ in range(60):
+        time.sleep(10)
+        st = A.rest(f"/services/data/v62.0/sobjects/InsightsExternalData/{job['id']}")
+        status = st.get("Status") if isinstance(st, dict) else None
+        if status in ("Completed", "CompletedWithWarnings"):
+            print(f"  {name}: {status} ({data.count(10) - 1} rows)")
+            return
+        if status == "Failed":
+            raise SystemExit(f"{name} failed: {st.get('StatusMessage')}")
+    raise SystemExit(f"{name} is still processing after 10 minutes: check Data Manager → Monitor.")
+
+
+def load_to_crma():
+    """Upload the training CSV as a CRM Analytics dataset in AIO's own app."""
     from revintel import account360 as P
     app_id = P._app_id()
     app = A.rest(f"/services/data/v62.0/wave/folders/{app_id}")
@@ -449,32 +477,7 @@ def load_to_crma():
         path = os.path.join(ED_DIR, fname)
         if not os.path.exists(path):
             raise SystemExit(f"{fname} isn't there yet: run ed-dataset first.")
-        data = open(path, "rb").read()
-        job = A.rest("/services/data/v62.0/sobjects/InsightsExternalData", "POST", {
-            "EdgemartAlias": name, "EdgemartLabel": label, "EdgemartContainer": container, "Format": "Csv",
-            "Operation": "Overwrite", "Action": "None",
-            "MetadataJson": base64.b64encode(json.dumps(_metadata(name, label)).encode()).decode()})
-        if not isinstance(job, dict) or not job.get("id"):
-            raise SystemExit(f"Couldn't start the {name} upload: {json.dumps(job)[:400]}")
-        step = 8 * 1024 * 1024
-        for i in range(0, len(data), step):
-            part = A.rest("/services/data/v62.0/sobjects/InsightsExternalDataPart", "POST", {
-                "InsightsExternalDataId": job["id"], "PartNumber": i // step + 1,
-                "DataFile": base64.b64encode(data[i:i + step]).decode()})
-            if not isinstance(part, dict) or not part.get("id"):
-                raise SystemExit(f"Couldn't upload part {i // step + 1} of {name}: {json.dumps(part)[:400]}")
-        A.rest(f"/services/data/v62.0/sobjects/InsightsExternalData/{job['id']}", "PATCH", {"Action": "Process"})
-        for _ in range(60):
-            time.sleep(10)
-            st = A.rest(f"/services/data/v62.0/sobjects/InsightsExternalData/{job['id']}")
-            status = st.get("Status") if isinstance(st, dict) else None
-            if status in ("Completed", "CompletedWithWarnings"):
-                print(f"  {name}: {status} ({data.count(10) - 1} rows)")
-                break
-            if status == "Failed":
-                raise SystemExit(f"{name} failed: {st.get('StatusMessage')}")
-        else:
-            raise SystemExit(f"{name} is still processing after 10 minutes: check Data Manager → Monitor.")
+        upload_csv(name, label, open(path, "rb").read(), _metadata(name, label), container)
     retire()
     print(f"The dataset is in the {container} app. In Analytics Studio: Create → Story, pick Opportunity Win Training, "
           "outcome Is_Won (maximize), and leave out the columns the data dictionary marks.")

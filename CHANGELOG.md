@@ -4,6 +4,24 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-04 — Rev Intel past the opportunity: quotes, contracts, projects, a 6:30 AM digest, business units and the customer's own stages (v2.44.0)
+
+### Added
+- **`revintel <demo> lifecycle [--apply] [--reset]`**: Quotes on open late-stage deals (about a fifth sent 90+ days ago), Contracts on each account's latest won deal (Activated, or Awaiting Signature with some unsigned 60+ days) and Work Orders as projects on the signed ones, built from the deals in the org. `--load` uploads `AIO_Account_Lifecycle` and creates the **Account Lifecycle** CRM Analytics dashboard for the Account page: five alert tiles (projects starting in 30 days, contracts unsigned 60+ days, proposals out 90+ days, account untouched 90+ days, contracts expiring in 12 months), where the account's work sits, and the next actions
+- **`revintel <demo> digest [--apply] [--send] [--preview] [--remove]`**: a scheduled Apex job (`AIO_Lifecycle_Digest`, with its test) that emails each rep's calls to action at 6:30 in the presenter's time zone: today, this week, the next two weeks, every line a link to the record, with the dashboard's rules. `DIGEST = {"reps", "recipient", "time", "to"}`; `to` sends to a real address instead of the user record's email
+- **`revintel <demo> business-unit [--apply]`**: `Opportunity.Business_Unit__c` from each deal's largest product (`BUSINESS_UNITS` in the config)
+- The Concierge model gets an **Account Lifecycle** table (when the demo has lifecycle records), so "what's coming up in the next 45 days?" has an answer, and Deals carry Business Unit. `agent` asks four more questions when they're there (coming up, stale proposals, quiet accounts, pipeline by business unit)
+- `RENEWAL_STAGES` can name a `"proposal"` stage between mid and late (e.g. Proposal Sent); `config.renewal_stage()` is the one rule `generate` and `roll` use
+
+### Fixed
+- The walkthrough's fallback stage categories had Negotiations as Commit and Initial Renewal Discovery as Best Case (the org says Best Case and Pipeline); the org's own categories still win when it can read them
+
+### Changed
+- `ed_dataset.upload_csv()` is shared by the Einstein Discovery and lifecycle datasets
+- `/update-rev-intel` step 13 and CLAUDE.md Known Pitfalls: contracts insert as Draft, CreatedDate rules, the SDO Work Order forms flow, stage value sets, demo-org email delivery
+
+---
+
 ## 2026-12-04 — Claude calls over the Salesforce gateway are streamed (v2.43.1)
 
 ### Fixed

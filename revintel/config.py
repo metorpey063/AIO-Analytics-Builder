@@ -60,3 +60,19 @@ RENEWAL_STAGES = {"early": "Created", "mid": "Initial Renewal Discovery", "late"
                   "confirmed": "Confirmed Renewal", "past_due": "Negotiations",
                   "risk_contraction": "At Risk (Contraction)", "risk_timing": "At Risk (Timing)",
                   **opt("RENEWAL_STAGES", {})}
+# An optional "proposal" stage (e.g. Proposal Sent) sits between mid and late on the renewal ladder
+RENEWAL_LADDER = [RENEWAL_STAGES["early"], RENEWAL_STAGES["mid"]] + \
+    ([RENEWAL_STAGES["proposal"]] if RENEWAL_STAGES.get("proposal") else []) + [RENEWAL_STAGES["late"], RENEWAL_STAGES["confirmed"]]
+
+
+def renewal_stage(days_left, confirm):
+    """The stage an open renewal sits in this many days before its close date (confirm: a 0-1 draw).
+    With a proposal stage, late (negotiation) starts 40 days out instead of 55."""
+    S = RENEWAL_STAGES
+    if days_left < 25 and confirm < .6:
+        return S["confirmed"]
+    if days_left < (40 if S.get("proposal") else 55):
+        return S["late"]
+    if days_left < 55:
+        return S["proposal"]
+    return S["mid"] if days_left < 80 else S["early"]
