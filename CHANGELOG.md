@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-04 — Rev Intel works on a fresh clone (v2.41.2)
+
+### Fixed
+- **`revintel` imported its name lists from `sales_insights_data_gen.py`, a file that was never committed.** On any fresh clone `plan`, `apply`, `roll` and the rest failed with "No module named 'sales_insights_data_gen'"; it only worked where that untracked file happened to be in the folder. The 40 first names and 34 last names now live in `revintel/names.py` (same lists, same order, so seeded demos generate exactly as before)
+
+---
+
 ## 2026-12-04 — Roll ahead to a demo date (v2.41.1)
 
 ### Added

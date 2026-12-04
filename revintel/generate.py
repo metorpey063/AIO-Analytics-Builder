@@ -14,7 +14,7 @@ import sys
 from datetime import date, datetime, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from sales_insights_data_gen import FIRST_NAMES, LAST_NAMES  # noqa: E402
+from revintel.names import FIRST_NAMES, LAST_NAMES  # noqa: E402
 
 from revintel.config import C, DEMO_DIR, FIELDS, NB_STAGES, OPP_TYPES, RENEWAL_STAGES, opt  # noqa: E402
 
