@@ -155,10 +155,10 @@ class Seed:
             have = {r["Id"] for r in self.query("SELECT Id FROM Account WHERE Demo_External_ID__c != null")}
             pools = {k: [i for i in v if i in have] for k, v in pools.items()}
             return {"accounts": pools, "featured_account": featured, "account_source": f"Rev Intel demo {ri}"}
-        n = int(self.cfg.get("accounts", 60))
-        ids = [r["Id"] for r in self.query(f"SELECT Id FROM Account ORDER BY CreatedDate LIMIT {n}")]
+        n = int(self.cfg.get("accounts", 60))   # 0: cases with no account (e.g. individual members)
+        ids = [r["Id"] for r in self.query(f"SELECT Id FROM Account ORDER BY CreatedDate LIMIT {n}")] if n else []
         return {"accounts": {"culprit": [], "counter": [], "other": ids}, "featured_account": None,
-                "account_source": f"{len(ids)} accounts in the org"}
+                "account_source": f"{len(ids)} accounts in the org" if ids else "no accounts"}
 
     # ── plan (read-only) ────────────────────────────────────────────────────
     def plan(self, quiet=False):
@@ -262,6 +262,11 @@ class Seed:
             shutil.rmtree(d, ignore_errors=True)
 
     def _assign(self):
+        me = _sf(["org", "display", "-o", self.alias]).get("username")
+        if self.query(f"SELECT Id FROM PermissionSetAssignment WHERE PermissionSet.Name = '{O.PERMSET}' "
+                      f"AND Assignee.Username = '{me}'"):
+            print(f"  {O.PERMSET} already assigned")
+            return
         try:
             _sf(["org", "assign", "permset", "-n", O.PERMSET, "-o", self.alias])
         except RuntimeError as e:

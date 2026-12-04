@@ -4,6 +4,17 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-04 — Agentforce observability demo data, and service demos without accounts (v2.42.0)
+
+### Added
+- **`python3 -m agentobs demos/{slug} facts|plan|apply|refresh|redate|verify|reset`**: synthetic Agentforce sessions for one deployed agent in the SDO Agentforce Observability QBrix objects, so Agentforce Studio's Analytics and Optimization dashboards tell a deliberate story. Quality is pre-baked per moment: an intent tag plus a Quality_Score 1-5, from archetypes in `demos/{slug}/obs_config.json`. `plan` prints quality by subagent and intent, the escalation rate and the trend. `redate` keeps the stored end times in step with the formula start times before a demo. First load: CFA Institute's GCC Service Agent on the Tableau Next & Slack org, 405 sessions over 90 days (deferral and refund exceptions Very Low and mostly escalated; exam, membership and account requests High)
+- CLAUDE.md Known Pitfalls: QBrix formula timestamps and stuck streams, deletes needing a UI Full Refresh, publishing a minimal Agent Script service agent
+
+### Changed
+- `serviceinsights seed`: `"accounts": 0` loads cases with no account (individual members); the permission-set step checks for an existing assignment first (the CLI returned an empty error for a duplicate)
+
+---
+
 ## 2026-12-04 — The Rev Intel tests run together (v2.41.3)
 
 ### Fixed
