@@ -190,9 +190,25 @@ DATASET, DS_LABEL, DASH_LABEL = "AIO_Account_Lifecycle", "AIO Account Lifecycle"
 FLAGS = {"F_Starting": ("Projects starting in 30 days", 1), "F_Unsigned": ("Contracts unsigned 60+ days", 1),
          "F_Stale": ("Proposals out 90+ days", 2), "F_NoActivity": ("Account untouched 90+ days", 2),
          "F_Expiring": ("Contracts expiring in 12 months", 3)}
+# The table's signal (a coloured dot reads at a glance; table cell colours can't be set over the API) and how to
+# say each alert's timing
+SIGNAL = {"F_Starting": "🔵 Project kick-off", "F_Unsigned": "🔴 Unsigned contract", "F_Stale": "🟠 Stale proposal",
+          "F_NoActivity": "🟠 Quiet account", "F_Expiring": "🟢 Renewal coming"}
 COLS = ["AccountId", "Account", "Business_Unit", "Stage", "Item", "Status", "When", "Key_Date", "Days_Out", "Amount", "Owner", "Alert",
-        "Priority", "Record_Id"] + list(FLAGS)
+        "Priority", "Record_Id", "Signal", "Timing", "Milestone"] + list(FLAGS)
 NUM = {"Days_Out", "Amount", "Priority"} | set(FLAGS)
+
+
+def _timing(flag, days):
+    """'Starts in 5 days', 'Waiting 118 days': the alert's clock in words (days = key date - today)."""
+    if not flag:
+        return ""
+    if days == "":
+        return "Never touched"
+    n = abs(days)
+    span = f"{n} day{'s' if n != 1 else ''}" if n < 90 else f"{round(n / 30.4)} months"
+    return {"F_Starting": f"Starts in {span}" if days else "Starts today", "F_Unsigned": f"Waiting {span}",
+            "F_Stale": f"Sent {span} ago", "F_NoActivity": f"No touch in {span}", "F_Expiring": f"Ends in {span}"}[flag]
 
 
 def dataset_rows(today=None):
@@ -210,6 +226,8 @@ def dataset_rows(today=None):
                  Record_Id=rid, Priority=FLAGS[flag][1] if flag else 9, Alert=FLAGS[flag][0] if flag else "")
         for f in FLAGS:
             r[f] = 1 if f == flag else 0
+        r["Signal"], r["Timing"] = SIGNAL.get(flag, ""), _timing(flag, days)
+        r["Milestone"] = COMING.get(stage, "")
         rows.append(r)
     bu = bool(opt("BUSINESS_UNITS", None))
     opps = A.query("SELECT Id, Name, AccountId, StageName, CloseDate, Amount, Owner.Name, IsClosed" + (", Business_Unit__c" if bu else "") +
@@ -271,52 +289,174 @@ def _metadata():
             "objects": [{"connector": "CSV", "fullyQualifiedName": DATASET, "label": DS_LABEL, "name": DATASET, "fields": fields}]}
 
 
+# The dashboard's look (CRMA_BUILD_PLAYBOOK §5, §10): a navy header, alert tiles that tint when the account has
+# that alert and read "All clear" when it doesn't, the lifecycle as a path of stage cards, what's coming up by month,
+# and the next actions worst first with a coloured dot.
+NAVY, INK, MUTED, QUIET, PAGE = "#032D60", "#181818", "#5C6B80", "#AEB8C4", "#F3F5F8"
+TILES = [   # flag, icon, short label (one line at the record page's width), colour, tint, what to do
+    ("F_Unsigned", "✍️", "Unsigned 60+ days", "#B50E03", "#FDECEA", "Chase the signature"),
+    ("F_Starting", "🚧", "Starting in 30 days", "#0B5CAB", "#EAF2FD", "Book the kick-off"),
+    ("F_Stale", "📄", "Proposals 90+ days", "#A35A00", "#FDF4DC", "Follow up or re-quote"),
+    ("F_NoActivity", "💤", "No touch 90+ days", "#A35A00", "#FDF4DC", "Log a touch this week"),
+    ("F_Expiring", "🔁", "Renewing in 12 mo", "#2E844A", "#EAF6EE", "Open the renewal"),
+]
+STAGES = [   # dataset Stage, card title, border (also the chart's Milestone colour, set in the dataset XMD), title colour
+    ("1 Opportunity", "DEALS", "#8C51F9", "#7036D9"), ("2 Quote", "PROPOSALS", "#5867E8", "#3F4DC4"),
+    ("3 Contract", "CONTRACTS", "#1972DA", "#1565C0"), ("4 Project", "PROJECTS", "#77ABE4", "#3B7DC4"),
+]
+COMING = {"1 Opportunity": "Deals closing", "3 Contract": "Contracts ending", "4 Project": "Projects starting"}   # Milestone
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def _steps():
+    from revintel import account360 as P
+    load = f'q = load "{DATASET}";\n'
+    total = " + ".join(f"sum('{f}')" for f in FLAGS)
+    kpi = []
+    for f, _, _, color, tint, hint in TILES:
+        on = f"sum('{f}') > 0"
+        kpi += [f"sum('{f}') as '{f}'", f'(case when {on} then "{color}" else "{QUIET}" end) as \'C_{f}\'',
+                f'(case when {on} then "{tint}" else "#FFFFFF" end) as \'B_{f}\'',
+                f'(case when {on} then "{hint}" else "All clear" end) as \'H_{f}\'']
+    kpi += [f'(case when {total} > 1 then number_to_string({total}, "0") + " items need action" '
+            f'when {total} == 1 then "1 item needs action" else "Nothing needs action" end) as \'TotalText\'',
+            f'(case when {total} > 0 then "#FFB75D" else "#91DB8B" end) as \'C_Total\'',
+            'date_to_string(now(), "MMM dd, yyyy") as \'AsOf\'']
+    flag = lambda cond: f"(case when {cond} then 1 else 0 end)"
+    stage = lambda s: f"'Stage' == \"{s}\""
+    status = lambda *vals: "(" + " || ".join(f"'Status' == \"{x}\"" for x in vals) + ")"
+    amount = lambda s: f"(case when {stage(s)} then 'Amount' else 0 end)"
+    cols = [f"{flag(stage('1 Opportunity'))} as 'O'", f"{amount('1 Opportunity')} as 'OA'",
+            f"{flag(stage('2 Quote'))} as 'Q'", f"{flag(stage('2 Quote') + ' && ' + status('Accepted'))} as 'QAcc'",
+            f"{amount('2 Quote')} as 'QA'",
+            f"{flag(stage('3 Contract'))} as 'C'", f"{flag(stage('3 Contract') + ' && ' + status('Activated'))} as 'CAct'",
+            f"{flag(stage('4 Project'))} as 'P'", f"{flag(stage('4 Project') + ' && ' + status('In Progress'))} as 'PIn'",
+            f"{flag(stage('4 Project') + ' && ' + status('New', 'Scheduled'))} as 'PUp'"]
+    n = lambda x: f"number_to_string(sum('{x}'), \"0\")"
+    txt = lambda t: f'" {t}"'
+    subs = [("O", P._money("sum('OA')") + " + " + txt("open pipeline")),
+            ("Q", f"{n('QAcc')} + {txt('accepted · ')} + " + P._money("sum('QA')")),
+            ("C", f"{n('CAct')} + {txt('active · ')} + number_to_string(sum('C') - sum('CAct'), \"0\") + {txt('awaiting signature')}"),
+            ("P", f"{n('PIn')} + {txt('in progress · ')} + {n('PUp')} + {txt('upcoming')}")]
+    stages = (load + "q = foreach q generate " + ", ".join(cols) + ";\nq = group q by all;\nq = foreach q generate " +
+              ", ".join(f"sum('{k}') as '{k}', {expr} as '{k}_Sub'" for k, expr in subs) + ";")
+    month = "(case " + " ".join(f"when 'Key_Date_Month' == \"{i + 1:02d}\" then \"{m}\"" for i, m in enumerate(MONTHS)) + " end)"
+    coming = (load + "q = filter q by 'Days_Out' >= 0 && 'Days_Out' <= 180 && 'Stage' in [" +
+              ", ".join(f'"{k}"' for k in COMING) + "];\n"
+              f"q = foreach q generate 'Key_Date_Year' + \"-\" + 'Key_Date_Month' as 'Ym', {month} + \" '\" + substr('Key_Date_Year', 3, 2) as 'Month', 'Milestone' as 'Milestone';\n"
+              "q = group q by ('Ym', 'Month', 'Milestone');\nq = foreach q generate 'Ym', 'Month', 'Milestone', count() as 'Items';\n"
+              "q = order q by 'Ym' asc;\nq = foreach q generate 'Month', 'Milestone', 'Items';")
+    actions = (load + "q = filter q by 'Alert' != \"\";\n"
+               "q = foreach q generate 'Signal' as 'Signal', 'Item' as 'Item', 'Timing' as 'Timing', 'When' as 'Date', "
+               "'Owner' as 'Owner', 'Priority' as 'Priority', 'Days_Out' as 'Days_Out';\n"
+               "q = order q by ('Priority' asc, 'Days_Out' asc);\nq = limit q 12;\n"
+               "q = foreach q generate 'Signal', 'Item', 'Timing', 'Owner';")
+    return {"kpi_1": P._saql_step(load + "q = group q by all;\nq = foreach q generate " + ", ".join(kpi) + ";", "Alerts"),
+            "stages_1": P._saql_step(stages, "Lifecycle path"), "coming_1": P._saql_step(coming, "Coming up"),
+            "actions_1": P._saql_step(actions, "Next actions")}
+
+
 def dashboard_state():
     import copy, uuid
     from revintel import account360 as P
     ref = json.load(open(P.LAYOUT))
-    load = f'q = load "{DATASET}";\n'
-    steps = {"kpi_1": P._saql_step(load + "q = group q by all;\nq = foreach q generate " +
-                                   ", ".join(f"sum('{f}') as '{f}'" for f in FLAGS) + ";", "Alerts"),
-             "lifecycle_1": P._saql_step(load + "q = filter q by 'Stage' != \"0 Account\";\nq = group q by 'Stage';\n"
-                                         "q = foreach q generate 'Stage' as 'Key', count() as 'Items';\nq = order q by 'Key' asc;\n"
-                                         "q = foreach q generate substr('Key', 3) as 'Stage', 'Items';", "Lifecycle"),
-             "actions_1": P._saql_step(load + "q = filter q by 'Alert' != \"\";\n"
-                                       "q = foreach q generate 'Alert' as 'Action', 'Item' as 'Item', 'Status' as 'Status', 'When' as 'Date', "
-                                       "'Owner' as 'Owner', 'Priority' as 'Priority', 'Days_Out' as 'Days_Out';\n"
-                                       "q = order q by ('Priority' asc, 'Days_Out' asc);\nq = limit q 12;\n"
-                                       "q = foreach q generate 'Action', 'Item', 'Status', 'Date', 'Owner';", "Next actions")}
-    W = {"title": P._rich([("left", [("Account Lifecycle", {"size": "16px", "bold": True})]),
-                          ("left", [("Deal, proposal, contract and project for this account, with what needs action first.",
-                                     {"size": "12px", "color": P.MUTED})])])}
-    for i, (f, (label, _)) in enumerate(FLAGS.items()):
-        W[f"stat_{i}"] = P._stat(label, "kpi_1", f)
+    v = lambda step, f: P._val(step, f)
+    bind = lambda step, f: P._bind(step, f)
+    W = {"header": P._rich([
+        ("left", [("Account Lifecycle", {"size": "20px", "bold": True, "color": "#FFFFFF"}), ("     ", {"size": "14px"}),
+                  ("[TotalText]", {"size": "14px", "bold": True, "color": bind("kpi_1", "C_Total")})]),
+        ("left", [("Deal, proposal, contract and project for this account, and what needs action first  ·  As of ",
+                   {"size": "12px", "color": "#C9D7E8"}), ("[AsOf]", {"size": "12px", "color": "#C9D7E8"})]),
+    ], {"TotalText": v("kpi_1", "TotalText"), "AsOf": v("kpi_1", "AsOf")})}
+    for f, icon, short, *_ in TILES:
+        c = bind("kpi_1", f"C_{f}")
+        W[f"tile_{f}"] = P._rich([
+            ("left", [(f"{icon}  {short}", {"size": "12px", "color": INK})]),
+            ("left", [(f"[{f}]", {"size": "28px", "bold": True, "color": c})]),
+            ("left", [(f"[H_{f}]", {"size": "12px", "bold": True, "color": c})]),
+        ], {f: v("kpi_1", f), f"H_{f}": v("kpi_1", f"H_{f}")}, menu=True)
+    for key, title, _, color in STAGES:
+        k = {"1 Opportunity": "O", "2 Quote": "Q", "3 Contract": "C", "4 Project": "P"}[key]
+        W[f"stage_{k}"] = P._rich([
+            ("left", [(title, {"size": "11px", "bold": True, "color": color})]),
+            ("left", [(f"[{k}]", {"size": "26px", "bold": True, "color": INK})]),
+            ("left", [(f"[{k}_Sub]", {"size": "12px", "color": MUTED})]),
+        ], {k: v("stages_1", k), f"{k}_Sub": v("stages_1", f"{k}_Sub")})
+    for i in range(3):
+        W[f"arrow_{i}"] = P._rich([("center", [("›", {"size": "24px", "color": QUIET})])])
+    label = lambda t: P._rich([("left", [(t, {"size": "11px", "bold": True, "color": MUTED})])])
+    W["label_path"], W["label_coming"], W["label_actions"] = (label("THE LIFECYCLE"), label("COMING UP  ·  NEXT 6 MONTHS"),
+                                                              label("NEXT ACTIONS  ·  MOST URGENT FIRST"))
     chart = copy.deepcopy(ref["widgets"]["chart_3"]); cp = chart["parameters"]
-    cp.update(step="lifecycle_1", visualizationType="hbar", columnMap={"dimensionAxis": ["Stage"], "plots": ["Items"], "split": [], "trellis": []})
+    cp.update(step="coming_1", visualizationType="stackvbar", showMeasureTitle=False, showValues=True,
+              columnMap={"dimensionAxis": ["Month"], "plots": ["Items"], "split": ["Milestone"], "trellis": []},
+              legend={**cp["legend"], "show": True, "showHeader": False, "position": "top-left"})
     cp["tooltip"] = {"content": {"legend": {"showBinLabel": True, "measures": ["Items"], "showNullValues": True, "customizeLegend": True,
-                                            "showPercentage": False, "showDimensions": True, "showMeasures": True, "dimensions": ["Stage"]}}}
-    cp["title"] = {**cp.get("title", {}), "label": "Where this account's work sits"}
-    cp["measureAxis1"] = {**cp.get("measureAxis1", {}), "title": "Records"}
+                                            "showPercentage": False, "showDimensions": True, "showMeasures": True, "dimensions": ["Month", "Milestone"]}}}
+    cp["title"] = {**cp.get("title", {}), "label": ""}
+    cp["measureAxis1"] = {**cp.get("measureAxis1", {}), "title": "", "showTitle": False}
     cp.pop("measureAxis2", None)
     cp["dimensionAxis"] = {**cp.get("dimensionAxis", {}), "showTitle": False}
-    W["lifecycle"] = chart
+    W["coming"] = chart
     table = copy.deepcopy(ref["widgets"]["table_1"]); tp = table["parameters"]
     tp.update(step="actions_1", totals=False, columnProperties={})
     for k in ("headerProperties", "evenRowColor", "oddRowColor"):
         tp.pop(k, None)
     W["actions"] = table
-    W["actions_title"] = P._rich([("left", [("Next actions", {"size": "14px", "bold": True})])])
-    style = {"backgroundColor": "#FFFFFF", "borderColor": "#E6ECF2", "borderEdges": [], "borderRadius": 0, "borderWidth": 1}
-    widths = [10, 9, 10, 9, 10]                  # five tiles across the 48-column grid
-    cols = [sum(widths[:i]) for i in range(len(widths))]
-    pos = [("title", 0, 0, 2, 48)] + [(f"stat_{i}", 2, cols[i], 3, widths[i]) for i in range(len(FLAGS))] + \
-          [("lifecycle", 5, 0, 9, 18), ("actions_title", 5, 18, 1, 30), ("actions", 6, 18, 8, 30)]
-    layout = {"name": "Default", "numColumns": 48, "pages": [{"label": "Lifecycle", "name": str(uuid.uuid5(uuid.NAMESPACE_URL, DATASET)),
-              "navigationHidden": False, "widgets": [{"name": n, "row": r, "column": c, "rowspan": rs, "colspan": cs, "widgetStyle": dict(style)}
-                                                      for n, r, c, rs, cs in pos]}]}
-    return {"steps": steps, "widgets": W, "filters": [], "parameters": [], "layouts": [],
+
+    card = lambda bg="#FFFFFF", edge=None, color="#E6ECF2": {"backgroundColor": bg, "borderColor": color, "borderEdges": edge or [],
+                                                             "borderRadius": 12, "borderWidth": 3 if edge else 1}
+    clear = {"backgroundColor": "rgba(255, 255, 255, 0)", "borderColor": "#E6ECF2", "borderEdges": [], "borderRadius": 0, "borderWidth": 0}
+    pos = [("header", 0, 0, 4, 48, dict(card(NAVY), borderRadius=12, borderColor=NAVY))]
+    widths = [10, 9, 10, 9, 10]
+    for i, (f, *_rest) in enumerate(TILES):
+        pos.append((f"tile_{f}", 5, sum(widths[:i]), 6, widths[i], dict(card(), backgroundColor=bind("kpi_1", f"B_{f}"))))
+    pos.append(("label_path", 12, 0, 1, 48, clear))
+    col = 0
+    for i, (key, _, color, _) in enumerate(STAGES):
+        k = {"1 Opportunity": "O", "2 Quote": "Q", "3 Contract": "C", "4 Project": "P"}[key]
+        w = 11 if i < 3 else 12
+        pos.append((f"stage_{k}", 13, col, 5, w, card(edge=["top"], color=color)))
+        col += w
+        if i < 3:
+            pos.append((f"arrow_{i}", 13, col, 5, 1, clear))
+            col += 1
+    pos += [("label_coming", 19, 0, 1, 18, clear), ("label_actions", 19, 18, 1, 30, clear),
+            ("coming", 20, 0, 13, 18, card()), ("actions", 20, 18, 13, 30, card())]
+    layout = {"name": "Default", "numColumns": 48, "rowHeight": "fine",
+              "style": {"alignmentX": "left", "alignmentY": "top", "backgroundColor": PAGE, "cellSpacingX": 8, "cellSpacingY": 8,
+                        "fit": "fitwidth", "gutterColor": PAGE},
+              "pages": [{"label": "Lifecycle", "name": str(uuid.uuid5(uuid.NAMESPACE_URL, DATASET)), "navigationHidden": False,
+                         "widgets": [{"name": n, "row": r, "column": c, "rowspan": rs, "colspan": cs, "widgetStyle": st}
+                                     for n, r, c, rs, cs, st in pos]}]}
+    return {"steps": _steps(), "widgets": W, "filters": [], "parameters": [], "layouts": [],
             "dataSourceLinksInfo": {"enableAutomaticLinking": False, "excludeRelationships": [], "links": []},
             "widgetStyle": ref["widgetStyle"], "gridLayouts": [layout]}
+
+
+def set_colors():
+    """A chart's series colours can't be set on the widget: it takes the palette in the order the series appear, so
+    an account with only deals got the contracts' colour. Member colours in the dataset's user XMD fix each
+    Milestone to its stage card's colour. An upload makes a new version, so this runs after every upload."""
+    d = A.rest(f"/services/data/v62.0/wave/datasets/{DATASET}")
+    url = f"/services/data/v62.0/wave/datasets/{d['id']}/versions/{d['currentVersionId']}/xmds/user"
+    color = {s: c for s, _, c, _ in STAGES}
+    xmd = {"dimensions": [{"field": "Milestone", "members": [{"member": m, "color": color[s]} for s, m in COMING.items()]}]}
+    r = A.rest(url, "PUT", xmd)
+    if not isinstance(r, dict) or not r.get("dimensions"):
+        raise SystemExit(f"The Milestone colours weren't saved: {json.dumps(r)[:600]}")
+
+
+def check_steps(state):
+    """Runs every step's SAQL against the uploaded dataset, so a bad query stops the build before the dashboard is
+    saved (a dashboard saves fine with a broken step and shows the error only when opened)."""
+    d = A.rest(f"/services/data/v62.0/wave/datasets/{DATASET}")
+    for name, step in state["steps"].items():
+        saql = step["query"].replace(f'load "{DATASET}"', f'load "{d["id"]}/{d["currentVersionId"]}"')
+        r = A.rest("/services/data/v62.0/wave/query", "POST", {"query": saql})
+        if not isinstance(r, dict) or "results" not in r:
+            raise SystemExit(f"Step {name} failed: {json.dumps(r)[:600]}\n{step['query']}")
+        print(f"  step {name}: {len(r['results']['records'])} rows")
 
 
 def load_dashboard():
@@ -329,8 +469,11 @@ def load_dashboard():
     app_id = P._app_id()
     container = A.rest(f"/services/data/v62.0/wave/folders/{app_id}").get("name") or P.APP_LABEL.replace(" ", "_")
     upload_csv(DATASET, DS_LABEL, buf.getvalue().encode(), _metadata(), container)
+    set_colors()
+    state = dashboard_state()
+    check_steps(state)
     cp = A.load_cp()
-    body = {"label": DASH_LABEL, "state": dashboard_state(), "folder": {"id": app_id},
+    body = {"label": DASH_LABEL, "state": state, "folder": {"id": app_id},
             "description": "Account lifecycle for the Account record page (AIO). Rebuilt by revintel lifecycle --load."}
     did = cp.get("lifecycle_dashboard")
     r = A.rest(f"/services/data/v66.0/wave/dashboards/{did}", "PATCH", body) if did else \

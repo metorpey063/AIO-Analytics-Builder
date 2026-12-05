@@ -8,7 +8,9 @@ emailed to the presenter at 6:30 every morning (the presenter's time zone in Sal
     python3 -m revintel <demo> digest --remove     # unschedule it (the class stays in the org)
 
 The Apex (revintel/assets/digest/) reads the demo's own records (Demo_External_ID__c starting with EXT_PREFIX) and
-applies the Account Lifecycle dashboard's alert rules, so run `lifecycle --apply` first. Emails go to the recipient's
+applies the Account Lifecycle dashboard's alert rules, so run `lifecycle --apply` first. A run that fails (a 6:30
+run sent nothing on 2026-12-05, a Saturday maintenance morning, with no error on record) emails the error to the
+recipient's user record and retries 20 minutes later, twice at most; the dry run shows pending retries. Emails go to the recipient's
 user record (setTargetObjectId), which doesn't count against the org's daily email limit.
 Tune it with DIGEST = {"reps": "featured" | "all" | ["Name", ...], "recipient": "<username>", "time": "06:30",
 "to": ["you@company.com"]}. Without "to" the emails go to the recipient's user email, which in demo orgs is often a
@@ -103,13 +105,26 @@ def _debug(logs, marker):
 
 
 def _unschedule(job):
-    return (f"for (CronTrigger t : [SELECT Id FROM CronTrigger WHERE CronJobDetail.Name = '{job}']) "
-            "{ System.abortJob(t.Id); }\n")
+    """Aborts the daily job and any retries it scheduled ('<job> retry N HHmm')."""
+    return (f"for (CronTrigger t : [SELECT Id FROM CronTrigger WHERE CronJobDetail.Name = '{job}' "
+            f"OR CronJobDetail.Name LIKE '{job} retry %']) {{ System.abortJob(t.Id); }}\n")
 
 
 def _scheduled(job):
-    r = A.query(f"SELECT Id, State, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name = '{job}'")
+    r = A.query(f"SELECT Id, State, NextFireTime, PreviousFireTime FROM CronTrigger WHERE CronJobDetail.Name = '{job}'")
     return r[0] if r else None
+
+
+def _status(job):
+    """What the last run did: the org keeps no record of a scheduled run, so read what it leaves behind (pending
+    retries = a run failed; it also emailed the error to the recipient) and today's single-email count."""
+    retries = A.query(f"SELECT CronJobDetail.Name, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE '{job} retry %' "
+                      "AND State = 'WAITING'")
+    for r in retries:
+        print(f"  a run failed: {r['CronJobDetail']['Name']} tries again at {r['NextFireTime']} (the error was emailed)")
+    lim = (A.rest("/services/data/v62.0/limits") or {}).get("SingleEmail") or {}
+    if lim:
+        print(f"  single emails sent today (org-wide, resets daily): {lim['Max'] - lim['Remaining']} of {lim['Max']}")
 
 
 def _deploy():
@@ -169,7 +184,8 @@ def run(apply=False, send=False, remove=False, show=False):
     dest = ", ".join(_to(s)) or recipient["Email"]
     print(f"Digest for {', '.join(n for _, n in reps)} -> {dest}")
     print(f"  daily at {s['time']} {recipient['TimeZoneSidKey']}; job '{s['job']}': "
-          f"{'scheduled, next ' + job['NextFireTime'] if job else 'not scheduled'}")
+          f"{'scheduled, last ran ' + str(job.get('PreviousFireTime')) + ', next ' + job['NextFireTime'] if job else 'not scheduled'}")
+    _status(s["job"])
     if apply:
         if job:   # a class with a pending job can't be redeployed
             _anon(_unschedule(s["job"]))

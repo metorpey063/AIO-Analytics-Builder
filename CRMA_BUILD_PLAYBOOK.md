@@ -80,6 +80,11 @@ Phase order (each a script in `demos/<slug>/`):
 - **Table:** `values` step + `table` widget; reduce to priority columns (horizontal scroll if too many); sort worst-first via `orders:[{Health_Rank,asc},{Days,desc}]`; show health as a colored-dot recipe field.
 - **Dynamic text that tracks a selection:** a count step filtered by the same selection binding + a number widget, or (better) render the summary **inside the filter LWC** so the label can be color-coded by the selected segment.
 
+- **Tiles that light up per record (verified 2026-12-05, Account Lifecycle):** compute colour strings in the KPI step (`(case when sum('F') > 0 then "#B50E03" else "#AEB8C4" end) as 'C_F'`, a tint `'B_F'`, a hint `'H_F'` that reads "All clear" at 0) and bind them: run colours take `{{cell(kpi.result,0,"C_F").asString()}}`, and so does the page-layout entry's `widgetStyle.backgroundColor`. On a record page, where most counts are 0 or 1, the record's own alerts are the only coloured tiles.
+- **Series colours live in the dataset XMD, not the widget.** A chart's `colors` parameter is ignored (with or without `applyConditionalFormatting`); a split takes the palette in the order its series appear, so a record with only one series gets the first colour and stops matching the rest of the page. Split on a real dataset field and PUT member colours to `/wave/datasets/{id}/versions/{versionId}/xmds/user` `{"dimensions":[{"field":"Milestone","members":[{"member":"Deals closing","color":"#8C51F9"}]}]}`. Each upload makes a new version, so set it after every upload (`revintel/lifecycle.set_colors`). `legend.showHeader:false` drops the legend's field name.
+- **A stage path without an LWC:** text-widget cards (small coloured title, big count, a muted sub-line built in SAQL) with a coloured top edge (`borderEdges:["top"]`, `borderWidth:3`) and a 1-column `›` text widget between them. Keep the arrow at 24px or it clips at record-page width.
+- **Previewing a record-page dashboard:** the `?filter=` URL parameter is ignored in Analytics Studio. Save a throwaway `ZZ_` copy with `filter q by 'AccountId' == "<id>";` after each `load`, picture it at ~900px wide (the record page's main column), then delete it.
+
 ---
 
 ## 6. Faceting & interactivity

@@ -71,6 +71,26 @@ private class AIO_Lifecycle_Digest_Test {
     }
 
     @IsTest
+    static void aFailedRunRetries() {
+        // a recipient that isn't a user makes setTargetObjectId fail, so send() throws
+        AIO_Lifecycle_Digest digest = new AIO_Lifecycle_Digest(PREFIX, [SELECT Id FROM Account LIMIT 1].Id, null, null);
+        Test.startTest();
+        digest.execute(null);
+        Test.stopTest();
+        System.assertEquals(1, [SELECT COUNT() FROM CronTrigger WHERE CronJobDetail.Name LIKE :(digest.retryJobName() + '%')]);
+    }
+
+    @IsTest
+    static void retriesStop() {
+        AIO_Lifecycle_Digest digest = new AIO_Lifecycle_Digest(PREFIX, [SELECT Id FROM Account LIMIT 1].Id, null, null);
+        digest.attempt = AIO_Lifecycle_Digest.MAX_RETRIES;
+        Test.startTest();
+        digest.execute(null);
+        Test.stopTest();
+        System.assertEquals(0, [SELECT COUNT() FROM CronTrigger WHERE CronJobDetail.Name LIKE 'AIO Digest AIOTEST retry%']);
+    }
+
+    @IsTest
     static void runsOnASchedule() {
         Test.startTest();
         String jobId = System.schedule('AIO digest test', '0 30 6 * * ?',

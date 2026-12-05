@@ -4,6 +4,20 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-05 — Account Lifecycle dashboard redesign; the 6:30 digest retries a failed run (v2.44.1)
+
+### Changed
+- **Account Lifecycle** (CRM Analytics, `revintel <demo> lifecycle --load`) redesigned from `CRMA_BUILD_PLAYBOOK.md` §5/§10: a navy header with a live "N items need action" and today's date; alert tiles that tint red / blue / amber / green with an icon and the next step ("Chase the signature") when the account has that alert, and turn white with a grey "All clear" when it doesn't, so on the record page the account's own problems stand out; the lifecycle as a path of stage cards (Deals › Proposals › Contracts › Projects with count, $ and status split) instead of a bar chart; a **Coming up** chart (deals closing, contracts ending, projects starting by month, next 6 months); and Next actions with a coloured-dot Signal and plain timing ("Waiting 64 days", "Starts in 2 days"). Fits the Account page at ~650 px tall
+- The `AIO_Account_Lifecycle` dataset gains `Signal`, `Timing` and `Milestone`; the Milestone colours are set in the dataset's XMD after every upload, so a series keeps its colour on accounts that don't have every series. `--load` runs every dashboard query against the uploaded dataset before saving and stops on a failure
+
+### Fixed
+- The 6:30 digest sent nothing on 2026-12-05 (a Saturday, Salesforce's maintenance morning) and the org kept no error: the job fired, and nothing counted against the day's email limit; a run scheduled the same way an hour later sent fine. A run that fails now emails the error to the recipient's user record and retries 20 minutes later (twice at most); `digest` (dry run) shows the last run, pending retries and the day's email count, and `--remove` / `--apply` clear pending retries
+
+### Added
+- `tests/test_revintel_lifecycle.py`: the timing wording, and that every layout entry, widget binding and chart step refers to something the dashboard has (CRMA saves broken references and shows the error only when opened)
+
+---
+
 ## 2026-12-04 — Rev Intel past the opportunity: quotes, contracts, projects, a 6:30 AM digest, business units and the customer's own stages (v2.44.0)
 
 ### Added

@@ -32,8 +32,51 @@ public with sharing class AIO_Lifecycle_Digest implements Schedulable {
         this.toAddresses = toAddresses == null ? new List<String>() : toAddresses;
     }
 
+    public static final Integer MAX_RETRIES = 2;
+    public static final Integer RETRY_MINUTES = 20;
+    public Integer attempt = 0;   // 0 on the daily job; 1..MAX_RETRIES on the one-off retries it schedules
+
+    /** A run that fails (e.g. the org is read-only during maintenance) emails the error to the recipient's user
+     *  record and tries again in RETRY_MINUTES, up to MAX_RETRIES times. */
     public void execute(SchedulableContext sc) {
-        send();
+        try {
+            send();
+        } catch (Exception e) {
+            String retry = scheduleRetry();
+            notifyFailure(e, retry);
+        }
+    }
+
+    public String retryJobName() {
+        return 'AIO Digest ' + prefix + ' retry ' + (attempt + 1);
+    }
+
+    private String scheduleRetry() {
+        if (attempt >= MAX_RETRIES) return null;
+        try {
+            AIO_Lifecycle_Digest next = new AIO_Lifecycle_Digest(prefix, recipientId, repIds, dashboardId, toAddresses);
+            next.attempt = attempt + 1;
+            Datetime t = Datetime.now().addMinutes(RETRY_MINUTES);   // format() is in the running user's time zone
+            System.schedule(retryJobName() + ' ' + t.format('HHmm'), t.format('0 m H d M \'?\' yyyy'), next);
+            return t.format('h:mm a');
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void notifyFailure(Exception e, String retryAt) {
+        try {
+            Messaging.SingleEmailMessage m = new Messaging.SingleEmailMessage();
+            m.setTargetObjectId(recipientId);   // the user's own email: works even if the daily limit is used up
+            m.setSaveAsActivity(false);
+            m.setSenderDisplayName('Revenue Intelligence');
+            m.setSubject('AIO digest ' + prefix + ' failed' + (retryAt == null ? '' : ': retrying at ' + retryAt));
+            m.setPlainTextBody('The daily digest did not send.\n\n' + e.getTypeName() + ': ' + e.getMessage() + '\n'
+                + e.getStackTraceString() + '\n\n' + (retryAt == null ? 'No more retries. Send it by hand: '
+                + 'python3 -m revintel <demo> digest --send' : 'It will try again at ' + retryAt + '.'));
+            Messaging.sendEmail(new List<Messaging.SingleEmailMessage>{ m });
+        } catch (Exception ignored) {
+        }
     }
 
     public class Item implements Comparable {
