@@ -226,7 +226,8 @@ def run(apply=False, reset=False):
     finally:
         _flows(PAUSE_ON_WORK_ORDER, paused)
         print(f"  restored flows: {paused}")
-    print("Done. Run `refresh` so CRM Analytics picks them up (Account 360's lifecycle panel reads them).")
+    print("Done. Run `lifecycle --load` to rebuild the Account Lifecycle dataset from these records (no `refresh` needed:\n"
+          "no Data Sync or recipe reads them), and `agent-model --apply` for Concierge. The digest reads them live.")
 
 
 # ── CRM Analytics: the Account Lifecycle dataset and record-page dashboard ──────────────────────────────────────
