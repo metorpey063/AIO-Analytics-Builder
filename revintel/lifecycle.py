@@ -40,6 +40,48 @@ def _program(name):
     return name.split(" – ")[0].split(" - ")[0]
 
 
+def _featured(opps, today, pre, have):
+    """The featured account (out/featured.json, written by `walkthrough`) gets its full lifecycle, so the record page
+    the demo opens shows most alerts at once: the contract the open renewal replaces (ending near the renewal's
+    close), an unsigned contract on another recent win with its project starting in 12 days (work about to start
+    on a contract nobody has signed), and an unanswered multi-year option on the renewal, sent 100 days ago.
+    Each piece is skipped when the account's deals don't support it."""
+    f = os.path.join(OUT, "featured.json")
+    feat = json.load(open(f)) if os.path.exists(f) else {}
+    mine = [o for o in opps if o["AccountId"] == feat.get("account_id")]
+    deal = next((o for o in mine if o["Demo_External_ID__c"] == feat.get("opp_ext") and not o["IsClosed"]), None)
+    won = sorted((o for o in mine if o["IsWon"] and date.fromisoformat(o["CloseDate"]) <= today), key=lambda o: o["CloseDate"])
+    q, c, w = [], [], []
+    if not deal or not won:
+        return q, c, w
+    acct, owner, program = deal["AccountId"], deal["OwnerId"], _program(deal["Name"])
+    prior = next((o for o in reversed(won) if "Renewal" in o["Name"]), None)
+    if prior:   # the current term: ends the day after the renewal is due
+        start = date.fromisoformat(prior["CloseDate"]) + timedelta(days=15)
+        c.append({"Demo_External_ID__c": f"{pre}-C-{prior['Demo_External_ID__c']}", "AccountId": acct, "OwnerId": owner,
+                  "StartDate": start.isoformat(), "ContractTerm": 12, "Status": "Draft", "CreatedDate": _gmt(date.fromisoformat(prior["CloseDate"])),
+                  "Description": f"Contract for {prior['Name']}"[:255], "_activate": True, "_status": "Activated", "_opp": prior["Name"]})
+    recent = next((o for o in reversed(won) if o is not prior and 60 < (today - date.fromisoformat(o["CloseDate"])).days < 120
+                   and f"{pre}-C-{o['Demo_External_ID__c']}" not in have), None)
+    if recent:   # won 2-4 months ago, still unsigned, and its field work is booked anyway
+        won_on = date.fromisoformat(recent["CloseDate"])
+        c.append({"Demo_External_ID__c": f"{pre}-C-{recent['Demo_External_ID__c']}", "AccountId": acct, "OwnerId": owner,
+                  "StartDate": (won_on + timedelta(days=20)).isoformat(), "ContractTerm": 12, "Status": "Draft",
+                  "CreatedDate": _gmt(won_on), "Description": f"Contract for {recent['Name']}"[:255],
+                  "_activate": False, "_status": "Awaiting Signature", "_opp": recent["Name"]})
+        p_start = today + timedelta(days=12)
+        w.append({"Demo_External_ID__c": f"{pre}-W-{recent['Demo_External_ID__c']}", "AccountId": acct, "OwnerId": owner,
+                  "Subject": f"{program} – add-on pole inspection program"[:255], "StartDate": _gmt(p_start),
+                  "EndDate": _gmt(p_start + timedelta(days=90)), "Status": "Scheduled", "CreatedDate": _gmt(today - timedelta(days=20)),
+                  "Description": f"Project for {recent['Name']}"[:255]})
+    q.append({"Demo_External_ID__c": f"{pre}-Q2-{deal['Demo_External_ID__c']}", "OpportunityId": deal["Id"],
+              "Name": f"Proposal (3-year option) – {program}"[:80], "Status": "Presented", "OwnerId": owner,
+              "ExpirationDate": (date.fromisoformat(deal["CloseDate"]) + timedelta(days=30)).isoformat(),
+              "CreatedDate": _gmt(today - timedelta(days=100)), "Description": f"Multi-year option for {deal['Name']}"[:255],
+              **({"Pricebook2Id": deal["Pricebook2Id"]} if deal.get("Pricebook2Id") else {})})
+    return q, c, w
+
+
 def plan(today=None):
     today = today or date.today()
     pre = f"{C.EXT_PREFIX}-LC"
@@ -94,6 +136,8 @@ def plan(today=None):
                   "StartDate": _gmt(p_start), "EndDate": _gmt(p_start + timedelta(days=rng.randint(60, 150))),
                   "Status": status, "CreatedDate": _gmt(max(start, p_start - timedelta(days=45)) if p_start <= today else start),
                   "Description": f"Project for {o['Name']}"[:255]})
+    fq, fc, fw = _featured(opps, today, pre, {r["Demo_External_ID__c"] for r in q + c + w})
+    q, c, w = q + fq, c + fc, w + fw
     for r in q + c + w:   # a record can't be created in the future (a contract can start after today)
         if r["CreatedDate"][:10] >= today.isoformat():
             r["CreatedDate"] = _gmt(today - timedelta(days=1))
@@ -206,7 +250,7 @@ def _timing(flag, days):
     if days == "":
         return "Never touched"
     n = abs(days)
-    span = f"{n} day{'s' if n != 1 else ''}" if n < 90 else f"{round(n / 30.4)} months"
+    span = f"{n} day{'s' if n != 1 else ''}" if n < 120 else f"{round(n / 30.4)} months"
     return {"F_Starting": f"Starts in {span}" if days else "Starts today", "F_Unsigned": f"Waiting {span}",
             "F_Stale": f"Sent {span} ago", "F_NoActivity": f"No touch in {span}", "F_Expiring": f"Ends in {span}"}[flag]
 
@@ -304,7 +348,7 @@ STAGES = [   # dataset Stage, card title, border (also the chart's Milestone col
     ("1 Opportunity", "DEALS", "#8C51F9", "#7036D9"), ("2 Quote", "PROPOSALS", "#5867E8", "#3F4DC4"),
     ("3 Contract", "CONTRACTS", "#1972DA", "#1565C0"), ("4 Project", "PROJECTS", "#77ABE4", "#3B7DC4"),
 ]
-COMING = {"1 Opportunity": "Deals closing", "3 Contract": "Contracts ending", "4 Project": "Projects starting"}   # Milestone
+COMING = {"1 Opportunity": "Deals close", "3 Contract": "Contracts end", "4 Project": "Projects start"}   # Milestone
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
@@ -422,7 +466,7 @@ def dashboard_state():
             pos.append((f"arrow_{i}", 13, col, 5, 1, clear))
             col += 1
     pos += [("label_coming", 19, 0, 1, 18, clear), ("label_actions", 19, 18, 1, 30, clear),
-            ("coming", 20, 0, 13, 18, card()), ("actions", 20, 18, 13, 30, card())]
+            ("coming", 20, 0, 16, 18, card()), ("actions", 20, 18, 16, 30, card())]
     layout = {"name": "Default", "numColumns": 48, "rowHeight": "fine",
               "style": {"alignmentX": "left", "alignmentY": "top", "backgroundColor": PAGE, "cellSpacingX": 8, "cellSpacingY": 8,
                         "fit": "fitwidth", "gutterColor": PAGE},

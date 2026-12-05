@@ -14,6 +14,7 @@ All notable changes to AIO Analytics Builder are documented here.
 - The 6:30 digest sent nothing on 2026-12-05 (a Saturday, Salesforce's maintenance morning) and the org kept no error: the job fired, and nothing counted against the day's email limit; a run scheduled the same way an hour later sent fine. A run that fails now emails the error to the recipient's user record and retries 20 minutes later (twice at most); `digest` (dry run) shows the last run, pending retries and the day's email count, and `--remove` / `--apply` clear pending retries
 
 ### Added
+- `lifecycle --apply` gives the featured account (`out/featured.json`) its full lifecycle, so the Account page the demo opens shows most alerts at once: the contract the open renewal replaces (ending near the renewal's close), an unsigned contract on another recent win with its project starting in 12 days, and an unanswered multi-year option on the renewal sent 100 days ago. Each piece is skipped when the account's deals don't support it, and `--reset` removes them with the rest
 - `tests/test_revintel_lifecycle.py`: the timing wording, and that every layout entry, widget binding and chart step refers to something the dashboard has (CRMA saves broken references and shows the error only when opened)
 
 ---
