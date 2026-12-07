@@ -217,8 +217,10 @@ def trend_window_months(story_config):
     return max(2, abs(int(story_config.get("signal_onset", -3))))
 
 
-def generate_business_preferences(company, story_config, metric_config, dim_values):
+def generate_business_preferences(company, story_config, metric_config, dim_values, answer_style=True):
     """Generate atomic '# ' prefixed business preference lines for Concierge.
+    answer_style=False leaves out the lines about how to shape the answer (Tableau Cloud's workbook business
+    preferences don't support them).
 
     These are intent-driven instructions that map how the company talks about
     their data to how Concierge should query it — resolving ambiguity, setting
@@ -229,7 +231,10 @@ def generate_business_preferences(company, story_config, metric_config, dim_valu
     lead = metric_config[0] if metric_config else {}
     lead_label = lead.get("label", "the primary metric")
     supporting = [mc for mc in metric_config[1:4]]
-    counter = [mc for mc in metric_config if mc.get("sentiment") == "up_is_good"]
+    # The counter-trend is the one the story's signal_plan names (the data makes it rise). The first "up is good"
+    # metric used to stand in for it, which was often the lead metric itself ("Guest Satisfaction trends opposite")
+    named = ((story_config.get("signal_plan") or {}).get("counter_trend_metric") or "").strip().lower()
+    counter = [mc for mc in metric_config if named and mc.get("label", "").strip().lower() == named]
 
     # --- Jargon and ambiguity resolution ---
     up_bad = [mc for mc in metric_config if mc.get("sentiment") == "up_is_bad"]
@@ -265,21 +270,44 @@ def generate_business_preferences(company, story_config, metric_config, dim_valu
     overview = story_config.get("company_overview", "")
     if overview:
         first_sentence = overview.split(".")[0].strip() + "."
-        lines.append(f"# {company} is {first_sentence[0].lower() + first_sentence[1:]}")
+        if first_sentence.lower().startswith(company.lower()):   # "Virgin Voyages is ..." already names it
+            lines.append(f"# {first_sentence}")
+        else:
+            lines.append(f"# {company} is {first_sentence[0].lower() + first_sentence[1:]}")
 
     # --- Sorting and display defaults ---
-    if up_bad:
-        lines.append(f"# When ranking or sorting {dims[0].lower() if dims else 'segments'}, sort by {lead_label} descending — worst first.")
+    if lead:   # worst first: highest when higher is worse, lowest when higher is better
+        order = "descending" if lead.get("sentiment") == "up_is_bad" else "ascending"
+        lines.append(f"# When ranking or sorting {dims[0].lower() if dims else 'segments'}, sort by {lead_label} {order} — worst first.")
     n = trend_window_months(story_config)
     lines.append(f"# When asked about trends or changes, default to the last {n} months compared to the prior {n} months.")
     if len(metric_config) >= 2:
         lines.append(f"# When asked to 'summarize' or 'give an overview', show {lead_label} and {metric_config[1]['label']} together.")
 
     # --- Answer style ---
-    lines.append("# Always lead with the answer, then supporting data. Never open with a question back to the user.")
-    lines.append("# When showing numbers, include both the value and the period-over-period change.")
+    if answer_style:
+        lines.append("# Always lead with the answer, then supporting data. Never open with a question back to the user.")
+        lines.append("# When showing numbers, include both the value and the period-over-period change.")
 
     return "\n".join(lines)
+
+
+WORKBOOK_BP_MAX_PREFS, WORKBOOK_BP_MAX_CHARS = 50, 8000
+
+
+def workbook_business_preferences(company, story_config, metric_config, dim_values):
+    """Business preferences for a Tableau Cloud workbook (Tableau Agent → Dashboard Q&A), as the .md file its
+    upload takes: one `# ` line per preference, at most 50 preferences or 8,000 characters (Tableau cuts the rest).
+    There's no API to attach it, so the walkthrough says where to upload it."""
+    lines = generate_business_preferences(company, story_config, metric_config, dim_values,
+                                          answer_style=False).split("\n")
+    out, size = [], 0
+    for line in lines[:WORKBOOK_BP_MAX_PREFS]:
+        if size + len(line) + 1 > WORKBOOK_BP_MAX_CHARS:
+            break
+        out.append(line)
+        size += len(line) + 1
+    return "\n".join(out) + "\n"
 
 
 # ---------------------------------------------------------------------------
@@ -1630,6 +1658,37 @@ def _template_failed(cp, template_name, errors, q):
     progress(q, "warn", "⚠ " + cp["template_warning"], -1)
 
 
+def workbook_bp_section_html(slug, company, story_config, metric_config, checkpoint, demo_dir):
+    """Walkthrough section: the workbook's Tableau Agent business preferences and where to upload them. Writes the
+    .md file first if the build didn't (demos built before it existed)."""
+    from html import escape as e
+    name = checkpoint.get("pulse_wb_business_preferences") or f"{slug}_workbook_business_preferences.md"
+    path = os.path.join(demo_dir, name)
+    if not os.path.exists(path):
+        with open(path, "w") as f:
+            f.write(workbook_business_preferences(company, story_config, metric_config,
+                                                  story_config.get("dimension_values", {})))
+        checkpoint["pulse_wb_business_preferences"] = name
+    with open(path) as f:
+        text = f.read()
+    wb = checkpoint.get("pulse_wb_name") or f"{company} — Dashboard"
+    return [
+        "<h1>Business Preferences (Tableau Agent)</h1>",
+        f"<p>These tell Tableau Agent in Dashboard Q&amp;A how {e(company)} talks about this data: what "
+        "&ldquo;worst&rdquo; means, which metric leads, which dimension to break down by first, and the counter-trend. "
+        "Tableau Cloud has no API to attach them, so upload the file once (about a minute):</p>",
+        "<ol>"
+        f'<li>Download <a href="{e(name)}" download>{e(name)}</a> (it sits next to this walkthrough).</li>'
+        f"<li>In Tableau Cloud, open the workbook <b>{e(wb)}</b>, click <b>Edit</b>, open the dashboard and the "
+        "<b>Tableau Agent</b> pane.</li>"
+        "<li><b>Configure Settings → Dashboard Q&amp;A → Configure Business Preferences → Edit → Upload File</b>, "
+        "pick the file, then <b>Publish</b> the workbook.</li></ol>",
+        "<p>Needs Tableau Cloud+ or Tableau+ (Tableau Cloud 2026.2.6 or later) and AI Access on the workbook. "
+        "Republishing the workbook from Tableau Desktop removes the file, so upload it again after that.</p>",
+        f"<pre>{e(text)}</pre>",
+    ]
+
+
 def generate_walkthrough(slug, company, story_config, metric_config, build_type, checkpoint, demo_dir):
     """Generate an HTML walkthrough following the CLAUDE.md standard format.
 
@@ -1780,6 +1839,10 @@ ul{{padding-left:1.5em}}li{{margin:4px 0}}
                 g = mc["goal"]
                 h.append(f'<li>{e(mc["label"])}: select &ldquo;{e(g.get("field", ""))}&rdquo; → target {g.get("value", "")} → direction: {e(g.get("direction", "above"))}</li>')
             h.append("</ul><p>To set up: Open metric → Edit → Goals → Select field from data → Choose the target column → Set direction.</p>")
+
+    # ── Business Preferences for the Pulse workbook (Tableau Agent) ──────────
+    if built_pulse and checkpoint.get("pulse_wb_luid"):
+        h.extend(workbook_bp_section_html(slug, company, story_config, metric_config, checkpoint, demo_dir))
 
     # ── Section 4: Tableau Next — Concierge Prompts ──────────────────────────
     if built_next:
@@ -2131,7 +2194,14 @@ def pulse_build(build_id, df, slug, company, config, metric_config, story_config
             wb_luid = publish_twb(twb_path, cp["pulse_project_id"], twb_config["workbook_name"], server)
             cp["pulse_twb_path"] = twb_path
             cp["pulse_wb_luid"] = wb_luid
+            cp["pulse_wb_name"] = twb_config["workbook_name"]
             progress(q, "twb", f"Pulse Dashboard published: {wb_luid}", -1)
+            bp_name = f"{slug}_workbook_business_preferences.md"
+            with open(os.path.join(demo_dir, bp_name), "w") as f:
+                f.write(workbook_business_preferences(company, story_config, metric_config,
+                                                      story_config.get("dimension_values", {})))
+            cp["pulse_wb_business_preferences"] = bp_name
+            progress(q, "twb", f"Tableau Agent business preferences written ({bp_name}); the walkthrough says where to upload them", -1)
         except Exception as e:
             progress(q, "warn", f"Pulse Dashboard skipped: {e}", -1)
         _save_cp(cp, slug, demo_dir)

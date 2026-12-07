@@ -4,6 +4,16 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — Business preferences for the Pulse workbook (Tableau Agent) (v2.46.0)
+
+### Added
+- Pulse builds that publish the Tableau workbook also write its Tableau Agent business preferences (`{slug}_workbook_business_preferences.md`, the file Dashboard Q&A takes: one `#` line per preference, capped at 50 preferences / 8,000 characters, without the answer-style lines the workbook feature doesn't support). The walkthrough gets a **Business Preferences (Tableau Agent)** section with a download link and the upload steps: Tableau Cloud has no API for workbook business preferences (the Tableau Knowledge API only takes graph-wide ones). Older demos get the file and section the next time their walkthrough is rewritten
+
+### Fixed
+- Business preferences (Tableau Next SDM too) named the wrong counter-trend metric (the first "higher is better" metric, often the lead metric itself) instead of the story's `signal_plan` one, sorted a higher-is-better lead metric "descending — worst first" (worst first is ascending there), and doubled the company name when the overview started with it ("Virgin Voyages is virgin Voyages is…"). Tests in `tests/test_business_preferences.py`
+
+---
+
 ## 2026-12-07 — Story generation survives a JSON slip (v2.45.5)
 
 ### Fixed

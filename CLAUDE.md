@@ -253,6 +253,11 @@ Every Web UI build takes them as its last step. My Demos → **Retake pictures**
 - Instructions: "To set up: Open metric → Edit → Goals → Select field from data → Choose the target column → Set direction."
 - **Include only if** any `METRIC_CONFIG` entries have a `goal` key
 
+### Section 5b — Business Preferences (Tableau Agent) — Pulse builds with a workbook
+- **H1:** "Business Preferences (Tableau Agent)"
+- Written by `workbook_bp_section_html()`: what the preferences do, a download link to `{slug}_workbook_business_preferences.md` (next to the walkthrough), the upload steps (workbook → Edit → Tableau Agent → Configure Settings → Dashboard Q&A → Configure Business Preferences → Upload File → Publish), the license note and the full text
+- Tableau Cloud has no API for workbook business preferences (Tableau Knowledge's API only takes graph-wide ones), so the build writes the file and the SE uploads it once. `workbook_business_preferences()` is `generate_business_preferences(answer_style=False)` capped at 50 preferences / 8,000 characters
+
 ### Section 6 — Business Preferences (SDM) — Tableau Next only
 - **H1:** "Business Preferences (SDM)"
 - Copy-paste instructions pointing to: Data 360 → Semantic Model → [SDM name] → AI Optimization → Manage Business Preferences
@@ -292,6 +297,7 @@ Every Web UI build takes them as its last step. My Demos → **Retake pictures**
 | 3. Demo Click Path / Concierge Prompts | ✓ (Click Path) | ✓ (Concierge) | ✓ (Click Path) |
 | 4. Pulse Discover Questions | ✓ | — | — |
 | 5. Setting Up Goal Lines | ✓ (if goals) | — | — |
+| 5b. Business Preferences (Tableau Agent) | ✓ (if workbook) | — | — |
 | 6. Business Preferences (SDM) | — | ✓ | — |
 | 7. Close the Loop | ✓ (if built) | ✓ (if built) | ✓ (if built) |
 | 8. Tableau Studio Skills | ✓ (if generated) | ✓ (if generated) | ✓ (if generated) |
