@@ -22,8 +22,8 @@ All notable changes to AIO Analytics Builder are documented here.
 - A data app on a demo that was rebuilt (new semantic model or datasource) moves to the new data instead of stopping with "already has a data app"
 - When Salesforce keeps an MCP login busy through every retry, the error says to try again later or click Authorize MCP (seen on AIO Dev and Brad's org today: refreshes held for minutes while the REST login answered at once)
 
-### Not yet verified
-- A branded Tableau Next app in an org: AIO Dev's MCP login was stuck all afternoon, so the `src/brand.ts` logo is checked by the unit tests only
+### Verified
+- Tableau Next too (AIO Dev, after v2.45.1 got its MCP login working): the logo from `src/brand.ts`, the brand red accent and the font all render in the org
 
 ---
 
