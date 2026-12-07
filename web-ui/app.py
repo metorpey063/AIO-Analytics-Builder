@@ -853,29 +853,6 @@ def restart_server():
     return jsonify({"ok": True, "message": "Restarting"})
 
 
-@app.route("/api/test-mcp", methods=["POST"])
-def test_mcp():
-    """Check if Tableau Next MCP server is configured and reachable."""
-    try:
-        mcp_config = PROJECT_ROOT / ".mcp.json"
-        if not mcp_config.exists():
-            return jsonify({"ok": False, "configured": False,
-                            "error": "No .mcp.json found — MCP not configured"})
-        mcp = json.loads(mcp_config.read_text())
-        servers = mcp.get("mcpServers", {})
-        has_next_pilot = "tableau-next-pilot" in servers or "tableau-next-beta" in servers or "Tableau Next Beta" in servers
-        has_knowledge = "tableau-knowledge" in servers
-        return jsonify({
-            "ok": True,
-            "configured": True,
-            "tableau_next_pilot": has_next_pilot,
-            "tableau_knowledge": has_knowledge,
-            "servers": list(servers.keys()),
-        })
-    except Exception as e:
-        return jsonify({"ok": False, "configured": False, "error": str(e)})
-
-
 @app.route("/api/switch-profile", methods=["POST"])
 @_config_txn
 def switch_profile():

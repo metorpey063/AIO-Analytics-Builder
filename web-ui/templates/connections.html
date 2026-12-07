@@ -143,47 +143,6 @@
     {% endif %}
 </div>
 
-<!-- Tableau Next MCP -->
-<div class="conn-platform-section">
-    <div class="conn-platform-header">
-        <div class="conn-icon-sm accent-orange">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-        </div>
-        <div>
-            <h2>Tableau Next MCP <span class="badge badge-pending" style="font-size:10px; margin-left:6px">Pilot</span></h2>
-            <span class="conn-platform-sub">Model Context Protocol — separate ECA with <code>mcp_api</code> scope</span>
-        </div>
-    </div>
-
-    <div class="card conn-row" id="mcp-row">
-        <div class="conn-row-header">
-            <div class="conn-row-info">
-                <strong>MCP Server Config</strong>
-                <div class="conn-row-details">
-                    <span class="conn-row-muted" id="mcp-summary">Checking...</span>
-                </div>
-            </div>
-            <div class="conn-row-actions">
-                <span class="badge badge-pending" id="mcp-status">—</span>
-                <button class="btn btn-secondary btn-sm" onclick="testMcp()" id="mcp-btn">Check</button>
-            </div>
-        </div>
-        <div class="conn-row-live hidden" id="mcp-live">
-            <div class="detail-row" id="mcp-servers-row" style="display:none">
-                <span class="detail-label">Servers</span>
-                <span class="detail-value" id="mcp-servers-val"></span>
-            </div>
-        </div>
-    </div>
-
-    <div class="scope-info" style="margin-top:10px">
-        <h4>Why a separate ECA?</h4>
-        <p class="scope-note">
-            Conflicting security settings: MCP requires <strong>no client secret</strong>, <strong>PKCE enforced</strong>,
-            and <strong>JWT-based tokens</strong>. The REST ECA uses secret-based auth. Can't coexist on one app.
-        </p>
-    </div>
-</div>
 <!-- Claude AI -->
 <div class="conn-platform-section">
     <div class="conn-platform-header">
@@ -235,7 +194,6 @@ document.addEventListener('DOMContentLoaded', () => {
     {% for c in salesforce_conns %}
     {% if c.active %}testSfConn('{{ c.key }}');{% endif %}
     {% endfor %}
-    testMcp();
     checkAiKey();
 });
 
@@ -372,35 +330,6 @@ async function testSfConn(key) {
         status.className = 'badge badge-pending'; status.textContent = 'Error';
     }
     btn.disabled = false; btn.textContent = 'Test';
-}
-
-async function testMcp() {
-    const btn = document.getElementById('mcp-btn');
-    const status = document.getElementById('mcp-status');
-    btn.disabled = true; btn.textContent = 'Checking...';
-
-    try {
-        const r = await fetch('/api/test-mcp', {method: 'POST'});
-        const j = await r.json();
-        if (j.ok && j.configured) {
-            status.className = j.tableau_next_pilot ? 'badge badge-ok' : 'badge badge-pending';
-            status.textContent = j.tableau_next_pilot ? 'Configured' : 'Partial';
-            el('mcp-summary').textContent = j.servers.length + ' server' + (j.servers.length !== 1 ? 's' : '') + ' configured';
-
-            const live = document.getElementById('mcp-live');
-            live.classList.remove('hidden');
-            show('mcp-servers-row');
-            el('mcp-servers-val').innerHTML = j.servers
-                .map(s => `<span class="server-tag ${(s === 'tableau-next-pilot' || s === 'tableau-next-beta') ? 'tag-ok' : ''}">${s}</span>`)
-                .join(' ');
-        } else {
-            status.className = 'badge badge-pending'; status.textContent = 'Not configured';
-            el('mcp-summary').textContent = 'Optional — set up via /setup Step 4d';
-        }
-    } catch (e) {
-        status.className = 'badge badge-pending'; status.textContent = 'Error';
-    }
-    btn.disabled = false; btn.textContent = 'Check';
 }
 
 async function switchProfile(key, connType) {

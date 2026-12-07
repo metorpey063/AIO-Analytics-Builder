@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — Connections: the Tableau Next MCP card is gone (v2.45.3)
+
+### Removed
+- The Connections page's **Tableau Next MCP → MCP Server Config** card and its `/api/test-mcp` check. It only looked for the project's `.mcp.json`, which Claude Code in the terminal reads and the Web UI never uses, so it showed "Not configured" on machines where MCP worked (the Web UI's MCP login is per Salesforce connection: Authorize MCP)
+
+---
+
 ## 2026-12-07 — Data apps: rate KPIs show as %, room around the logo (v2.45.2)
 
 ### Fixed
