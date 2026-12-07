@@ -4,6 +4,14 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — Agent Analytics: coming soon card and plan (v2.44.3)
+
+### Added
+- Homepage **Agent Analytics** card (In the Works, Coming soon): Agentforce Studio Analytics and Optimization filled with a synthetic agent story on any org with Data Cloud
+- ROADMAP.md: the Agent Analytics plan (spike, capture, deploy, agent, story, load, Web UI page), with how the agent DMOs take their data today
+
+---
+
 ## 2026-12-07 — Data app chat changes fit: the whole current app goes in, an unchanged spec stays out (v2.44.2)
 
 ### Fixed

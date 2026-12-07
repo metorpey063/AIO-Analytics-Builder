@@ -23,6 +23,18 @@ The Web UI home page shows this list (title, status, summary) with live vote cou
 ### Service Insights deployment
 - The Service Insights counterpart of `/deploy-sales-insights`: capture the package from the source org, generate synthetic service data, deploy to any org with Data Cloud. Reuse `salesinsights/` (capture → generate → deploy)
 
+### Agent Analytics (`/deploy-agent-analytics`) — coming soon
+- Goal: on any org with Data Cloud and Agentforce, fill Agentforce Studio's Observe → Analytics and Optimization views with a deliberate story for one agent (what's going wrong, in which subagent and intent, and the escalations it causes), without the SDO Observability QBrix. Homepage card in In the Works. Engine: `agentobs/` (built for the CFA GCC demo on QBrix orgs) plus a new deploy layer
+- How the data gets in (seen on the Tab Next & Slack org, 2026-12-05): each standard agent DMO (`ssot__AIAgentSession__dlm`, Interaction, Message, Step, Moment, Tag, Tag Definition, …) has two sources, the platform's own session-tracing DLO (`AiAgentSession__dll`) and the QBrix custom-object stream (`SDO_Analytics_AIAgentSession_v2_c_Home__dll`, 18–21 mapped fields). AIO adds its own custom-object source the same way, next to the platform's
+- Phase 0, spike on AIO Dev (read-only first): what the org needs (Agentforce, session tracing on so the DMOs exist, Data Cloud), which DMOs and fields Analytics and Optimization read, whether a second source on an STDM DMO shows up in the views, and whether Optimization needs the Data Q&A index. Go/no-go and a preflight list come out of it
+- Phase 1, capture (read-only, Tab Next & Slack org): the 11 QBrix objects (fields, the `*_Timestamp__c` formulas), each stream's field list and category, and the DMO field mappings → `agentanalytics/package/`. Use AIO names (`AIO_Agent*__c`) so it never collides with an installed QBrix
+- Phase 2, deploy: preflight; deploy the objects + a field-access permission set; create the CRM streams (`Id` as key, category matching each DMO); create the mappings (`fieldMapping`, with the key field); seed the tag definitions (Quality_Score and its values). On an org that already has the QBrix, skip this and load into the QBrix objects, as `agentobs` does today
+- Phase 3, the agent: use an active agent the SE names, or deploy a minimal one from an Agent Script bundle (as in `demos/cfa_observability/agent/`), then sync `BotDefinition_Home` so Optimization can join sessions to it
+- Phase 4, the story: the SE describes the agent (purpose, subagents, the problem); Claude drafts the `agentobs` archetypes (intents, quality ranges, weights, escalation, sample turns), checked so the named subagent and intent come out worst and the trend moves the right way
+- Phase 5, load and keep it fresh: `agentobs` apply → sync → `redate` + Full Refresh (through the UI driver) before a demo → verify (DMO counts, the Bot row, a picture of Analytics and Optimization)
+- Phase 6, the product: skill, a Web UI page that replaces the Coming soon card (describe → plan → deploy → refresh → verify → remove), a talk track section, and `remove` that deletes only what it created (rows by demo tag, then streams, mappings and objects)
+- Risks: Full Refresh only runs from the UI; orgs without Agentforce or session tracing can't show the views at all; the platform's own rows sit alongside the synthetic ones
+
 ### Tableau Studio skills (/studio) — Web UI and build flow
 - Currently CLI only (`/studio {slug}`); the Web UI build already saves the story to the checkpoint
 - Add a Studio step after Close the Loop in the Web UI build, and a page to run it on any demo in My Demos
