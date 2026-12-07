@@ -346,7 +346,7 @@ def author_prompt(prof, probe_text, story, ask, app_name, label, current=None, f
     if ask:
         parts.append("What the SE asked for:\n" + ask)
     if current:
-        parts.append("The current app (change it, keep what works):\n```json\n" + json.dumps(current)[:60000] + "\n```")
+        parts.append("The current app (change it, keep what works):\n```json\n" + json.dumps(current) + "\n```")
     if feedback:
         parts.append("Change requested:\n" + feedback)
     if problems:
@@ -355,7 +355,9 @@ def author_prompt(prof, probe_text, story, ask, app_name, label, current=None, f
                  'one sentence (not its tech)", "summary": "2-3 sentences for the presenter: what the page leads with '
                  'and the drill path", "findings": ["..."], ' + ('"changes": "one or two sentences to the SE on what you changed '
                  '(or why you couldn\'t)", ' if feedback else '') + '"spec": {the whole src/app.spec.json object}, '
-                 '"page": "the whole .tsx source"}')
+                 '"page": "the whole .tsx source"}' + (' When the change needs no new or changed queries, filters or '
+                 'parameters, send "spec": "unchanged" instead of the object (the current spec is kept); the page is '
+                 'always sent whole.' if current else ''))
     return "\n\n".join(parts)
 
 
@@ -471,6 +473,8 @@ def author(org, prof, slug, app_name, label, story, ask, current=None, feedback=
                                                                      feedback, problems)),
                            os.path.join(C.app_dir(slug), "data_app_next_claude.txt"))
         spec, page = out.get("spec"), out.get("page") or ""
+        if current and spec in (None, "unchanged"):   # a restyle: the queries stay as they are
+            spec = out["spec"] = current["spec"]
         C.step("check", "running every query against the semantic model")
         problems, notes = check_app(org, prof, spec, page, app_name)
         for n in notes:

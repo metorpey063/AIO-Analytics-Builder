@@ -389,18 +389,53 @@ class CutOffRetry(unittest.TestCase):
         sizes = []
 
         def fake(system, user, raw_path=None, effort="high", max_tokens=64000):
-            sizes.append(max_tokens)
+            sizes.append((max_tokens, effort))
             if max_tokens < common.CUTOFF_RETRY_TOKENS:
                 raise llm.CutOff(max_tokens)
             return {"page": "ok"}
 
         with mock.patch.object(llm, "ask_json", side_effect=fake):
             self.assertEqual(common.ask_claude("s", "u", None), {"page": "ok"})
-        self.assertEqual(sizes, [48000, common.CUTOFF_RETRY_TOKENS])
+        self.assertEqual(sizes, [(48000, "high"), (common.CUTOFF_RETRY_TOKENS, common.CUTOFF_RETRY_EFFORT)])
 
     def test_cut_off_twice_stops_with_the_message(self):
         from revintel import llm
         with mock.patch.object(llm, "ask_json", side_effect=lambda *a, **k: (_ for _ in ()).throw(llm.CutOff(k["max_tokens"]))):
             with self.assertRaises(SystemExit) as e:
                 common.ask_claude("s", "u", None)
-        self.assertIn("96,000", str(e.exception))
+        self.assertIn("128,000", str(e.exception))
+
+
+class RevisionKeepsSpec(unittest.TestCase):
+    def author(self, reply, current):
+        captured = {}
+
+        def check(org, prof, spec, page, app_name):
+            captured["spec"] = spec
+            return [], []
+
+        with mock.patch.object(nxt, "probes", return_value=""), \
+                mock.patch.object(common, "ask_claude", return_value=reply), \
+                mock.patch.object(nxt, "check_app", side_effect=check), \
+                mock.patch.object(common, "with_context", side_effect=lambda slug, prompt: prompt):
+            out = nxt.author(None, PROF, "vv_demo", "AIO_vv_demo", "VV", "", "", current, "make it 3D" if current else None)
+        return out, captured["spec"]
+
+    def test_unchanged_spec_keeps_the_current_one(self):
+        current = {"spec": spec("kpi", "trend"), "page": GOOD_PAGE}
+        out, used = self.author({"spec": "unchanged", "page": GOOD_PAGE, "changes": "3D"}, current)
+        self.assertEqual(used, current["spec"])
+        self.assertEqual(out["spec"], current["spec"])
+
+    def test_a_new_spec_is_used(self):
+        current = {"spec": spec("kpi"), "page": GOOD_PAGE}
+        new = spec("kpi", "trend")
+        out, used = self.author({"spec": new, "page": GOOD_PAGE}, current)
+        self.assertEqual(used, new)
+
+    def test_prompt_offers_unchanged_only_on_a_revision(self):
+        current = {"spec": spec("kpi"), "page": "x" * 70000}
+        p = nxt.author_prompt(PROF, "", "", "", "AIO_vv_demo", "VV", current, "restyle")
+        self.assertIn('"spec": "unchanged"', p)
+        self.assertIn("x" * 70000, p)   # the whole current page, not cut at 60,000 characters
+        self.assertNotIn('"spec": "unchanged"', nxt.author_prompt(PROF, "", "", "", "AIO_vv_demo", "VV"))

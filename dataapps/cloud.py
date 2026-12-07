@@ -149,7 +149,7 @@ def author_prompt(prof, probe_text, story, ask, title, current=None, feedback=No
     if ask:
         parts.append("What the SE asked for:\n" + ask)
     if current:
-        parts.append("The current app (change it, keep what works):\n```json\n" + json.dumps(current)[:60000] + "\n```")
+        parts.append("The current app (change it, keep what works):\n```json\n" + json.dumps(current) + "\n```")
     if feedback:
         parts.append("Change requested:\n" + feedback)
     if problems:

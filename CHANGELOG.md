@@ -4,6 +4,16 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — Data app chat changes fit: the whole current app goes in, an unchanged spec stays out (v2.44.2)
+
+### Fixed
+- Brad's pop-up book redesign failed twice with "cut off (96,000 max tokens)". Three causes, three fixes:
+  - A chat change sent Claude the current app cut at 60,000 characters, so a large page arrived with its end missing and Claude rebuilt the rest. The whole app is sent now (Next and Cloud)
+  - A Next revision always wrote the query spec back whole, even for a restyle. Claude can now answer `"spec": "unchanged"` and the current spec is kept (and still checked)
+  - The cut-off retry now asks for the models' full 128,000 tokens at medium effort: thinking shares the budget, and at high effort it left no room for the page
+
+---
+
 ## 2026-12-05 — Account Lifecycle dashboard redesign; the 6:30 digest retries a failed run (v2.44.1)
 
 ### Changed

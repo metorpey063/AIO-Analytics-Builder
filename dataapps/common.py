@@ -209,7 +209,8 @@ def with_context(slug, prompt):
     return blocks if images else prompt + note
 
 
-CUTOFF_RETRY_TOKENS = 96000
+CUTOFF_RETRY_TOKENS = 128000   # the most the models write in one reply
+CUTOFF_RETRY_EFFORT = "medium"   # thinking shares the budget; on a big rewrite, high effort left no room for the page
 
 
 def ask_claude(system, user, raw_path):
@@ -218,10 +219,10 @@ def ask_claude(system, user, raw_path):
     from revintel import llm
     try:
         return llm.ask_json(system, user, raw_path=raw_path, effort="high", max_tokens=48000)
-    except llm.CutOff:   # a whole-page redesign plus the thinking for it can outgrow 48K; the models allow 128K
-        print(f"  Claude's reply was cut off at 48,000 tokens — asking again with room for {CUTOFF_RETRY_TOKENS:,}…",
-              flush=True)
-        return llm.ask_json(system, user, raw_path=raw_path, effort="high", max_tokens=CUTOFF_RETRY_TOKENS)
+    except llm.CutOff:   # a whole-page redesign plus the thinking for it can outgrow 48K
+        print(f"  Claude's reply was cut off at 48,000 tokens — asking again with room for {CUTOFF_RETRY_TOKENS:,} "
+              f"and less thinking…", flush=True)
+        return llm.ask_json(system, user, raw_path=raw_path, effort=CUTOFF_RETRY_EFFORT, max_tokens=CUTOFF_RETRY_TOKENS)
 
 
 QUESTIONS_SYSTEM = """You help a Salesforce solution engineer design a data app before it is built. Every app is
