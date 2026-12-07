@@ -7,6 +7,7 @@ Authenticates with the MCP ECA OAuth credentials (mcp_api scope).
 import json
 import os
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -46,6 +47,30 @@ class MCPClient:
         if not refresh_token:
             raise RuntimeError("No MCP refresh token. Click 'Authorize MCP' in Setup to authenticate.")
 
+        # Salesforce refuses a refresh while another one on the same token is in flight (400
+        # concurrent_request; Brad 2026-12-07, after a 26-minute redesign, at the publish step). AIO's
+        # own refreshes queue on the config lock; a refresh from outside AIO is waited out and retried
+        # with whatever token the connection holds by then (the other refresh may have rotated it).
+        from connections import config_lock
+        owner = None
+        for wait in (2, 4, 8, 15, 0):
+            with config_lock():
+                owner, refresh_token = self._current_refresh_token(owner, refresh_token)
+                r = self._refresh(refresh_token)
+                if r.status_code == 200:
+                    self._save_rotated(r.json(), refresh_token, owner)
+                    break
+            if r.status_code != 400 or "concurrent_request" not in r.text or not wait:
+                break
+            print(f"  MCP login: Salesforce is busy with another refresh of this login; retrying in {wait}s",
+                  flush=True)
+            time.sleep(wait)
+
+        if r.status_code != 200:
+            raise RuntimeError(f"MCP auth failed: {r.status_code} {r.text[:300]}")
+        return self.access_token
+
+    def _refresh(self, refresh_token):
         data = {
             "grant_type": "refresh_token",
             "refresh_token": refresh_token,
@@ -59,33 +84,42 @@ class MCPClient:
         if r.status_code != 200 and "code verifier" in r.text.lower() and self.sf.get("mcp_code_verifier"):
             data["code_verifier"] = self.sf["mcp_code_verifier"]
             r = requests.post(f"{self.sf_login_url}/services/oauth2/token", data=data)
+        return r
 
-        if r.status_code != 200:
-            raise RuntimeError(f"MCP auth failed: {r.status_code} {r.text[:300]}")
+    def _current_refresh_token(self, owner, refresh_token):
+        """The connection that owns this MCP login and its refresh token as saved now. The owner is
+        matched by app ID + token the first time, then kept, so a token rotated by another process
+        is still found under it."""
+        try:
+            from connections import load_full_config
+            profiles = load_full_config().get("profiles", {})
+        except Exception:
+            return owner, refresh_token
+        if owner is None:
+            owners = [k for k, p in profiles.items()
+                      if p.get("salesforce", {}).get("mcp_client_id") == self.mcp_client_id
+                      and p.get("salesforce", {}).get("mcp_refresh_token") == refresh_token]
+            owner = owners[0] if len(owners) == 1 else None
+        saved = profiles.get(owner, {}).get("salesforce", {}).get("mcp_refresh_token") if owner else None
+        return owner, saved or refresh_token
 
-        body = r.json()
+    def _save_rotated(self, body, refresh_token, owner):
         self.access_token = body["access_token"]
 
         # Save a rotated refresh token under the connection that owns the one just used. Saving it
         # under the active connection left this one with a retired token (invalid_grant on its next
         # build) and gave the active connection another org's token (app_not_found).
         new_refresh = body.get("refresh_token")
-        if new_refresh and new_refresh != refresh_token:
-            self.sf["mcp_refresh_token"] = new_refresh
+        self.sf["mcp_refresh_token"] = new_refresh or refresh_token
+        if new_refresh and new_refresh != refresh_token and owner:
             try:
                 from connections import config_lock, load_full_config, save_full_config
                 with config_lock():
                     full = load_full_config()
-                    owners = [k for k, p in full.get("profiles", {}).items()
-                              if p.get("salesforce", {}).get("mcp_client_id") == self.mcp_client_id
-                              and p.get("salesforce", {}).get("mcp_refresh_token") == refresh_token]
-                    if len(owners) == 1:
-                        full["profiles"][owners[0]]["salesforce"]["mcp_refresh_token"] = new_refresh
-                        save_full_config(full)
+                    full["profiles"][owner]["salesforce"]["mcp_refresh_token"] = new_refresh
+                    save_full_config(full)
             except Exception:
                 pass
-
-        return self.access_token
 
     def _headers(self):
         """Build request headers with auth token."""

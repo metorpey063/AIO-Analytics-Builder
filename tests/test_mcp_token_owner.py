@@ -89,3 +89,41 @@ class McpTokenSavedUnderItsOwnConnection(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConcurrentRefreshIsRetried(McpTokenSavedUnderItsOwnConnection):
+    """400 concurrent_request (Brad, 2026-12-07) is waited out, using the token saved by then."""
+
+    def test_concurrent_request_then_success(self):
+        seen = []
+        def fake_post(url, data=None, **kw):
+            seen.append(data["refresh_token"])
+            if len(seen) == 1:
+                # another process refreshes meanwhile and rotates the token
+                full = connections.load_full_config()
+                full["profiles"]["other"]["salesforce"]["mcp_refresh_token"] = "mrt-b-other"
+                connections.save_full_config(full)
+                return mock.Mock(status_code=400, text='{"error":"concurrent_request"}')
+            resp = mock.Mock(status_code=200, text="")
+            resp.json.return_value = {"access_token": "at", "refresh_token": "mrt-b3"}
+            return resp
+        client = mcp_client.MCPClient(connections.load_config("other"))
+        with mock.patch.object(mcp_client.requests, "post", side_effect=fake_post), \
+                mock.patch.object(mcp_client.time, "sleep"):
+            self.assertEqual(client.authenticate(), "at")
+        self.assertEqual(seen, ["mrt-b", "mrt-b-other"])
+        self.assertEqual(self.saved(), {"active": "mrt-a", "other": "mrt-b3"})
+
+    def test_other_errors_are_not_retried(self):
+        post = mock.Mock(return_value=mock.Mock(status_code=400, text='{"error":"invalid_grant"}'))
+        with mock.patch.object(mcp_client.requests, "post", post), mock.patch.object(mcp_client.time, "sleep"):
+            with self.assertRaises(RuntimeError):
+                mcp_client.MCPClient(connections.load_config("other")).authenticate()
+        self.assertEqual(post.call_count, 1)
+
+    def test_gives_up_after_the_retries(self):
+        post = mock.Mock(return_value=mock.Mock(status_code=400, text='{"error":"concurrent_request"}'))
+        with mock.patch.object(mcp_client.requests, "post", post), mock.patch.object(mcp_client.time, "sleep"):
+            with self.assertRaises(RuntimeError):
+                mcp_client.MCPClient(connections.load_config("other")).authenticate()
+        self.assertEqual(post.call_count, 5)

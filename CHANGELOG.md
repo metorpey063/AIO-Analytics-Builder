@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — MCP login survives a concurrent refresh (v2.44.4)
+
+### Fixed
+- A data app change could fail at the publish step with `MCP auth failed: 400 {"error":"concurrent_request"}` (Brad, after a 26-minute redesign; the app stayed unchanged). Salesforce refuses a refresh of the MCP login while another refresh of the same token is in flight. AIO's own MCP refreshes now queue on the config lock, and a `concurrent_request` is waited out (2/4/8/15 s) and retried with the token the connection holds by then. Tests in `tests/test_mcp_token_owner.py`
+
+---
+
 ## 2026-12-07 — Agent Analytics: coming soon card and plan (v2.44.3)
 
 ### Added
