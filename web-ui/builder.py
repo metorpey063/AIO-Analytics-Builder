@@ -21,7 +21,7 @@ from dateutil.relativedelta import relativedelta
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from viz_templates import is_percent_metric
+from viz_templates import is_percent_metric, metric_unit
 
 TODAY = date.today()
 
@@ -1924,6 +1924,14 @@ def csv_build(build_id, df, slug, demo_dir, q):
 # Pulse build
 # ---------------------------------------------------------------------------
 
+def pulse_number_format(mc):
+    """The Pulse number format for a metric: percent for 0-1 rates (Pulse shows 0.85 as 85%), currency for money
+    (USD), else a plain number. The enum is NUMBER_FORMAT_TYPE_PERCENT: NUMBER_FORMAT_TYPE_PERCENTAGE is what the API
+    rejects, which is why Pulse metrics were all plain numbers until 2026-12-07."""
+    unit = metric_unit(mc)
+    return {"percent": "NUMBER_FORMAT_TYPE_PERCENT", "currency": "NUMBER_FORMAT_TYPE_CURRENCY"}.get(unit, "NUMBER_FORMAT_TYPE_NUMBER")
+
+
 def pulse_build(build_id, df, slug, company, config, metric_config, story_config, demo_dir, q, cp, build_config=None):
     import aio_http as req
     from connections import get_tableau_token, tableau_headers, tableau_pulse_headers
@@ -2073,6 +2081,13 @@ def pulse_build(build_id, df, slug, company, config, metric_config, story_config
                       "correlation_candidate_definition_ids": [],
                       "use_dynamic_offset": True,
                   }})
+        fmt = pulse_number_format(mc)
+        if fmt != "NUMBER_FORMAT_TYPE_NUMBER":   # created as a number (the verified create); the format is an update
+            r = req.patch(f"{base}/api/-/pulse/definitions/{def_id}", headers=patch_h,
+                          json={"representation_options": dict(payload["representation_options"], type=fmt)})
+            if r.status_code >= 300:
+                progress(q, "warn", f"{mc['label']}: couldn't set its {fmt.split('_')[-1].lower()} format "
+                                    f"({r.status_code}); it shows as a plain number", -1)
 
     _save_cp(cp, slug, demo_dir)
 

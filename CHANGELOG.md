@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — Pulse metrics show % and $ (v2.47.1)
+
+### Fixed
+- Pulse metrics were all created as plain numbers, so rates showed as 0.85 and money had no $, and the walkthrough told SEs to change the format by hand. The API does take formats: the percent type is `NUMBER_FORMAT_TYPE_PERCENT` (the `…_PERCENTAGE` name AIO had tried is what returns "Invalid request"), and `NUMBER_FORMAT_TYPE_CURRENCY` works too. The Pulse build now sets percent on 0-1 rates and currency (USD) on money right after creating each metric. Verified on Tableau Cloud: a stored 0.85 reads "84.52%". Tests in `tests/test_pulse_format.py`
+
+---
+
 ## 2026-12-07 — Rebuild a demo exactly as it was built (v2.47.0)
 
 ### Added
