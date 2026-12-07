@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — Story generation survives a JSON slip (v2.45.5)
+
+### Fixed
+- The Build page's Story step failed with "AI returned malformed JSON: Expecting ',' delimiter: line 121 …" when Claude's story reply had one syntax slip (an unescaped quote or a missing comma). Story generation now sends the broken JSON back once with the error for a corrected copy, as the data app engine already does (`revintel.llm.ask_json`). Tests in `tests/test_story_json.py`
+
+---
+
 ## 2026-12-07 — Windows: the installer and Restart work in folders with spaces (v2.45.4)
 
 ### Fixed

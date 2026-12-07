@@ -440,6 +440,39 @@ def _find_existing_demo(company):
     return None
 
 
+JSON_FIX_SYSTEM = "You fix JSON syntax without changing content."
+
+
+def _parse_story_json(text, ask_fix):
+    """The story JSON from Claude's reply. A syntax slip (an unescaped quote, a missing comma) is sent back once with
+    the error for a corrected copy, as revintel.llm.ask_json does: one slip used to fail the Story step outright
+    ("AI returned malformed JSON: Expecting ',' delimiter: line 121", 2026-12-07)."""
+    def parse(t):
+        try:
+            return json.loads(t), None
+        except json.JSONDecodeError as e:
+            match = re.search(r'\{[\s\S]*\}', t)
+            if not match:
+                return None, e
+            try:
+                return json.loads(match.group()), None
+            except json.JSONDecodeError as e2:
+                return None, e2
+    result, err = parse(text)
+    if result is not None:
+        return result
+    body = (re.search(r'\{[\s\S]*\}', text) or re.search(r'[\s\S]*', text)).group()
+    snippet = body[max(0, err.pos - 300): err.pos + 300]
+    fixed = ask_fix(f"This JSON failed to parse: {err.msg} at line {err.lineno} column {err.colno}.\n"
+                    f"Context around the error:\n{snippet}\n\nReturn the complete corrected JSON object, same content, "
+                    f"inside a ```json fence and nothing else.\n\n```json\n{body}\n```")
+    fixed = re.sub(r'```\s*', '', re.sub(r'```json\s*', '', fixed)).strip()
+    result, err2 = parse(fixed)
+    if result is None:
+        raise RuntimeError(f"AI returned malformed JSON twice ({err2.msg} at line {err2.lineno}). Go Back and click Next: Generate Story again.")
+    return result
+
+
 def _claude_text(cfg, system, user_msg, max_tokens=4096):
     """One Claude call over whichever credentials AIO has (gateway, OAuth token or API key). Returns the text."""
     from claude_model import pick, gateway_id
@@ -712,18 +745,7 @@ Additional context: {notes or 'None'}
     text = re.sub(r'```\s*', '', text)
     text = text.strip()
 
-    # Try parsing the full text first, then fall back to extracting JSON block
-    result = None
-    try:
-        result = json.loads(text)
-    except json.JSONDecodeError:
-        match = re.search(r'\{[\s\S]*\}', text)
-        if not match:
-            raise RuntimeError(f"AI did not return valid JSON. Response: {text[:300]}")
-        try:
-            result = json.loads(match.group())
-        except json.JSONDecodeError as e:
-            raise RuntimeError(f"AI returned malformed JSON: {e}. Response: {text[:300]}")
+    result = _parse_story_json(text, lambda prompt: _claude_text(cfg, JSON_FIX_SYSTEM, prompt))
 
     # Validate dimension_values — reject generic placeholders like "College 1", "Region 3"
     dims = result.get("dimensions", [])
