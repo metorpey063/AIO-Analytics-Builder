@@ -418,10 +418,14 @@ def launch_server(project_root, venv_dir):
 {GREEN}{BOLD}  ✓ Setup complete!{RESET}
 
   The web UI is opening in your browser.
-  To launch again later, double-click '{BOLD}AIO Builder.command{RESET}'
+  To launch again later, double-click '{BOLD}{"AIO Builder.bat" if platform.system() == "Windows" else "AIO Builder.command"}{RESET}'
 
   Press Ctrl+C to stop the server.
 """)
+    if platform.system() == "Windows":
+        # os.exec* on Windows passes its arguments unquoted, so a folder with a space ("Demo Builder Tool") split
+        # into "...\Desktop\Demo" + "Builder", and it hands the prompt back before the server starts. Run it as a child.
+        sys.exit(subprocess.call([python, str(web_app)], cwd=str(project_root)))
     os.execvp(python, [python, str(web_app)])
 
 

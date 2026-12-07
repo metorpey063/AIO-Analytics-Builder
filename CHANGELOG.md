@@ -4,6 +4,14 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — Windows: the installer and Restart work in folders with spaces (v2.45.4)
+
+### Fixed
+- On Windows, `py install.py` finished and then failed to start the Web UI when AIO's folder had a space in its path (`can't open file 'C:\\Users\\...\\Builder'`): `os.execvp` there passes arguments unquoted. The installer now runs the server as a child process, and its last message names `AIO Builder.bat` (it said `AIO Builder.command`)
+- The Web UI's Restart and Update on Windows: the restart helper had the same `os.execv`, and its "is the old server still running" check used `os.kill(pid, 0)`, which on Windows terminates the process and then crashes once it's gone. It now asks Windows directly (`OpenProcess` + `GetExitCodeProcess`). Tests in `tests/test_windows_launch.py` (mocked; not yet run on a Windows machine)
+
+---
+
 ## 2026-12-07 — Connections: the Tableau Next MCP card is gone (v2.45.3)
 
 ### Removed

@@ -6,8 +6,11 @@ Waits for the old process to exit and the port to be free, then replaces itself 
 """
 import os
 import socket
+import subprocess
 import sys
 import time
+
+WINDOWS = os.name == "nt"
 
 
 def log(msg):
@@ -15,6 +18,17 @@ def log(msg):
 
 
 def pid_alive(pid):
+    if WINDOWS:   # os.kill(pid, 0) there calls TerminateProcess, and raises a plain OSError once the pid is gone
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        handle = k32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        try:
+            return bool(k32.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259   # STILL_ACTIVE
+        finally:
+            k32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
         return True
@@ -51,6 +65,8 @@ def main():
         sys.exit(1)
     log(f"starting {python} {' '.join(argv)}")
     try:
+        if WINDOWS:   # os.execv there doesn't quote arguments: a path with a space splits (see install.py)
+            sys.exit(subprocess.call([python, *argv]))
         os.execv(python, [python, *argv])
     except OSError as e:
         log(f"couldn't start the server: {e}. Relaunch AIO Builder.")
