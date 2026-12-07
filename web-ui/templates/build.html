@@ -68,6 +68,8 @@
                 </div>
             </div>
 
+            <p id="rebuild-note" class="hidden" style="margin:0 0 14px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; font-size:12.5px"></p>
+
             <!-- New demo form -->
             <div id="new-demo-form">
                 <div class="form-stack">
@@ -166,6 +168,10 @@
         <div class="card">
             <h2>Demo Story</h2>
             <p class="subtitle">AI-generated story based on your inputs. Edit anything before proceeding.</p>
+            <div id="story-saved-note" class="hidden" style="display:flex; gap:12px; align-items:center; justify-content:space-between; margin:0 0 14px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; font-size:12.5px">
+                <span id="story-saved-text"></span>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="regenerateStory()">Regenerate story</button>
+            </div>
             <div id="story-loading" class="loading-state">
                 <div class="spinner"></div>
                 <p>Generating story...</p>
@@ -984,10 +990,29 @@ async function loadExistingDemos() {
 }
 
 async function selectExistingDemo(slug, company) {
-    // Auto-populate fields from the existing demo
-    document.querySelectorAll('.sync-field[data-sync="company"]').forEach(el => el.value = company);
-    document.querySelectorAll('.sync-field[data-sync="notes"]').forEach(el =>
-        el.value = `Rebuilding from existing demo: ${slug}. Reuse the same metrics and dimensions.`);
+    // Load the demo's saved story and inputs, so the rebuild is the same demo (no new research or story)
+    let cfg = null, why = '';
+    try {
+        const j = await (await fetch(`/api/demos/${encodeURIComponent(slug)}/rebuild`)).json();
+        if (j.ok) cfg = j; else why = j.error || '';
+    } catch (e) { why = e.message; }
+    savedRebuild = cfg;
+    const note = document.getElementById('rebuild-note');
+    if (cfg) {
+        const i = cfg.inputs;
+        setSync('company', i.company); setSync('demo-name', i.demo_name); setSync('industry', i.industry || '');
+        setSync('usecase', i.use_case || ''); setSync('audience', i.audience || ''); setSync('notes', i.notes || '');
+        setSync('research-depth', i.research_depth || 'quick');
+        note.textContent = `Loaded ${slug} as it was built${cfg.built ? ' (' + cfg.built + ')' : ''}: the story, metrics, ` +
+            'outputs and connections are reused, so nothing is researched or generated again. Change what you need on ' +
+            'each step, or Regenerate the story on the next step for a new one.';
+    } else {
+        document.querySelectorAll('.sync-field[data-sync="company"]').forEach(el => el.value = company);
+        document.querySelectorAll('.sync-field[data-sync="notes"]').forEach(el =>
+            el.value = `Rebuilding from existing demo: ${slug}. Reuse the same metrics and dimensions.`);
+        note.textContent = (why ? why + ' ' : '') + 'The story will be generated again from the company.';
+    }
+    note.classList.remove('hidden');
 
     // Switch to new demo form view with fields filled
     setDemoMode('new');
@@ -1158,9 +1183,9 @@ function goStep(n) {
         el.classList.toggle('done', s < n);
     });
 
-    if (n === 2) generateStory();
+    if (n === 2) { if (savedRebuild) showSavedStory(); else generateStory(); }
     if (n === 3) generateMetrics();
-    if (n === 4) loadProfiles();
+    if (n === 4) loadProfiles().then(applySavedInputs);
 }
 
 // Store the AI-generated config so it passes through to the build
@@ -1250,69 +1275,7 @@ async function generateStory() {
 
         if (j.ok) {
             storyConfig = j;
-            document.getElementById('story-summary').value = j.story_summary || '';
-            document.getElementById('story-signal').value = j.signal_description || '';
-
-            // Populate rich story panel
-            document.getElementById('story-overview').textContent = j.company_overview || j.story_summary || '';
-            const fillList = (id, items) => {
-                const ul = document.getElementById(id);
-                ul.innerHTML = '';
-                (items || []).forEach(item => { const li = document.createElement('li'); li.textContent = item; ul.appendChild(li); });
-            };
-            fillList('story-products', j.products_services);
-            fillList('story-territories', j.territories_regions);
-            fillList('story-kpis', j.key_kpis);
-            if (j.strategic_initiatives && j.strategic_initiatives.length > 0) {
-                fillList('story-initiatives', j.strategic_initiatives);
-                document.getElementById('story-initiatives-section').style.display = 'block';
-            }
-            document.getElementById('story-narrative').textContent = j.story_summary || '';
-            document.getElementById('story-signal-text').textContent = j.signal_description || '';
-            document.getElementById('story-audience-text').textContent = j.audience_context || '';
-
-            // Dimensions tags
-            const dimsEl = document.getElementById('story-dims');
-            dimsEl.innerHTML = '';
-            (j.dimensions || []).forEach(d => {
-                const vals = (j.dimension_values || {})[d];
-                const tag = document.createElement('span');
-                tag.className = 'story-tag';
-                tag.textContent = vals ? d + ': ' + vals.join(', ') : d;
-                dimsEl.appendChild(tag);
-            });
-            document.getElementById('story-dim-count').textContent = (j.dimensions || []).length;
-
-            // Metrics tags
-            const metsEl = document.getElementById('story-metrics-tags');
-            metsEl.innerHTML = '';
-            (j.metric_config || []).forEach(mc => {
-                const tag = document.createElement('span');
-                tag.className = 'story-tag' + (mc.is_primary ? ' story-tag-primary' : '');
-                tag.textContent = mc.label;
-                metsEl.appendChild(tag);
-            });
-            document.getElementById('story-metric-count').textContent = (j.metric_config || []).length;
-
-            // Auto-fill empty fields from AI suggestions
-            if (j.suggestions) {
-                if (!getVal('industry') && j.suggestions.industry) {
-                    document.querySelectorAll('.sync-field[data-sync="industry"]').forEach(el => {
-                        // For select elements, try to match an option or add one
-                        if (el.tagName === 'SELECT') {
-                            const opt = Array.from(el.options).find(o => o.value === j.suggestions.industry);
-                            if (opt) { el.value = j.suggestions.industry; }
-                            else { el.insertAdjacentHTML('beforeend', `<option selected>${j.suggestions.industry}</option>`); }
-                        } else { el.value = j.suggestions.industry; }
-                    });
-                }
-                if (!getVal('usecase') && j.suggestions.use_case) {
-                    document.querySelectorAll('.sync-field[data-sync="usecase"]').forEach(el => el.value = j.suggestions.use_case);
-                }
-                if (!getVal('audience') && j.suggestions.audience) {
-                    document.querySelectorAll('.sync-field[data-sync="audience"]').forEach(el => el.value = j.suggestions.audience);
-                }
-            }
+            renderStory(j);
         } else {
             document.getElementById('story-summary').value = 'Story generation failed: ' + (j.error || 'Unknown error') +
                 '\n\nYou can type your story manually and proceed.';
@@ -1335,6 +1298,152 @@ async function generateStory() {
 
     document.getElementById('story-loading').classList.add('hidden');
     document.getElementById('story-content').classList.remove('hidden');
+}
+
+function renderStory(j) {
+    document.getElementById('story-summary').value = j.story_summary || '';
+    document.getElementById('story-signal').value = j.signal_description || '';
+
+    // Populate rich story panel
+    document.getElementById('story-overview').textContent = j.company_overview || j.story_summary || '';
+    const fillList = (id, items) => {
+        const ul = document.getElementById(id);
+        ul.innerHTML = '';
+        (items || []).forEach(item => { const li = document.createElement('li'); li.textContent = item; ul.appendChild(li); });
+    };
+    fillList('story-products', j.products_services);
+    fillList('story-territories', j.territories_regions);
+    fillList('story-kpis', j.key_kpis);
+    if (j.strategic_initiatives && j.strategic_initiatives.length > 0) {
+        fillList('story-initiatives', j.strategic_initiatives);
+        document.getElementById('story-initiatives-section').style.display = 'block';
+    }
+    document.getElementById('story-narrative').textContent = j.story_summary || '';
+    document.getElementById('story-signal-text').textContent = j.signal_description || '';
+    document.getElementById('story-audience-text').textContent = j.audience_context || '';
+
+    // Dimensions tags
+    const dimsEl = document.getElementById('story-dims');
+    dimsEl.innerHTML = '';
+    (j.dimensions || []).forEach(d => {
+        const vals = (j.dimension_values || {})[d];
+        const tag = document.createElement('span');
+        tag.className = 'story-tag';
+        tag.textContent = vals ? d + ': ' + vals.join(', ') : d;
+        dimsEl.appendChild(tag);
+    });
+    document.getElementById('story-dim-count').textContent = (j.dimensions || []).length;
+
+    // Metrics tags
+    const metsEl = document.getElementById('story-metrics-tags');
+    metsEl.innerHTML = '';
+    (j.metric_config || []).forEach(mc => {
+        const tag = document.createElement('span');
+        tag.className = 'story-tag' + (mc.is_primary ? ' story-tag-primary' : '');
+        tag.textContent = mc.label;
+        metsEl.appendChild(tag);
+    });
+    document.getElementById('story-metric-count').textContent = (j.metric_config || []).length;
+
+    // Auto-fill empty fields from AI suggestions
+    if (j.suggestions) {
+        if (!getVal('industry') && j.suggestions.industry) {
+            document.querySelectorAll('.sync-field[data-sync="industry"]').forEach(el => {
+                // For select elements, try to match an option or add one
+                if (el.tagName === 'SELECT') {
+                    const opt = Array.from(el.options).find(o => o.value === j.suggestions.industry);
+                    if (opt) { el.value = j.suggestions.industry; }
+                    else { el.insertAdjacentHTML('beforeend', `<option selected>${j.suggestions.industry}</option>`); }
+                } else { el.value = j.suggestions.industry; }
+            });
+        }
+        if (!getVal('usecase') && j.suggestions.use_case) {
+            document.querySelectorAll('.sync-field[data-sync="usecase"]').forEach(el => el.value = j.suggestions.use_case);
+        }
+        if (!getVal('audience') && j.suggestions.audience) {
+            document.querySelectorAll('.sync-field[data-sync="audience"]').forEach(el => el.value = j.suggestions.audience);
+        }
+    }
+}
+
+// ---- Exact rebuild: Existing Demo → Use loads the demo's saved story and Build page inputs ----
+let savedRebuild = null;   // {slug, story_config, inputs, built} from /api/demos/<slug>/rebuild
+
+function setSync(key, value) {
+    if (value === undefined || value === null) return;
+    document.querySelectorAll(`.sync-field[data-sync="${key}"]`).forEach(el => {
+        if (el.type === 'radio') { el.checked = el.value === value; return; }
+        if (el.tagName === 'SELECT' && value && !Array.from(el.options).some(o => o.value === value)) {
+            el.insertAdjacentHTML('beforeend', `<option>${daBuildEsc(value)}</option>`);
+        }
+        el.value = value;
+    });
+}
+
+// A different company typed after loading a demo is a new demo: its story isn't this one's
+document.addEventListener('input', (e) => {
+    if (savedRebuild && e.target.matches && e.target.matches('.sync-field[data-sync="company"]')
+            && e.target.value.trim() !== (savedRebuild.inputs.company || '').trim()) {
+        savedRebuild = null;
+        document.getElementById('rebuild-note').classList.add('hidden');
+        document.getElementById('story-saved-note').classList.add('hidden');
+    }
+});
+
+function showSavedStory() {
+    if (!savedRebuild.rendered) {
+        storyConfig = JSON.parse(JSON.stringify(savedRebuild.story_config));
+        renderStory(storyConfig);
+        savedRebuild.rendered = true;
+    }
+    document.getElementById('story-saved-text').textContent =
+        `This is the story from the ${savedRebuild.built ? savedRebuild.built + ' ' : ''}build of ${savedRebuild.slug}, unchanged: ` +
+        'same metrics, dimensions, culprit and counter-trend. Regenerate for a new one.';
+    document.getElementById('story-saved-note').classList.remove('hidden');
+    document.getElementById('story-loading').classList.add('hidden');
+    document.getElementById('story-content').classList.remove('hidden');
+}
+
+function regenerateStory() {
+    savedRebuild = null;
+    document.getElementById('story-saved-note').classList.add('hidden');
+    document.getElementById('rebuild-note').classList.add('hidden');
+    generateStory();
+}
+
+// Step 4: put back the outputs, connections, templates, brand and data app the demo was built with (once)
+function applySavedInputs() {
+    if (!savedRebuild || savedRebuild.outputsApplied) return;
+    savedRebuild.outputsApplied = true;
+    const i = savedRebuild.inputs || {}, out = i.outputs || {};
+    const tick = (id, on) => {
+        const cb = document.getElementById(id);
+        if (cb && cb.checked !== !!on) { cb.checked = !!on; cb.dispatchEvent(new Event('change', {bubbles: true})); }
+    };
+    tick('w-out-pulse', out.pulse); tick('w-out-next', out.next); tick('w-out-crma', out.crma); tick('w-out-csv', out.csv);
+    tick('w-out-pulse-dash', out.pulse_dashboard); tick('w-out-crm-action', out.crm_actionable);
+    [['pulse-profile', i.pulse_profile_key], ['next-profile', i.next_profile_key], ['crma-profile', i.crma_profile_key]].forEach(([id, key]) => {
+        const sel = document.getElementById(id);
+        if (sel && key && Array.from(sel.options).some(o => o.value === key)) sel.value = key;
+    });
+    const tpls = i.dashboard_templates && i.dashboard_templates.length ? i.dashboard_templates : (i.dashboard_template ? [i.dashboard_template] : null);
+    if (tpls) document.querySelectorAll('.template-card').forEach(card => {
+        const cb = card.querySelector('input[type="checkbox"]');
+        cb.checked = tpls.includes(cb.value);
+        card.classList.toggle('selected', cb.checked);
+    });
+    const brand = i.brand || {};
+    if (brand.primary) { setSync('brand-primary', brand.primary); document.getElementById('w-brand-primary-picker').value = brand.primary; }
+    if (brand.secondary) { setSync('brand-secondary', brand.secondary); document.getElementById('w-brand-secondary-picker').value = brand.secondary; }
+    const da = i.data_app;
+    if (da && (da.platforms || []).length) {
+        tick('w-out-data-app', true);
+        ['next', 'cloud'].forEach(p => { const cb = document.getElementById('da-plat-' + p); if (!cb.disabled) cb.checked = da.platforms.includes(p); });
+        tick('da-brand', da.brand);
+        if (da.website) document.getElementById('da-website').value = da.website;
+        if (da.ask) document.getElementById('da-look').value = da.ask;   // the look it was built with, answers included
+        daBuildQuestions = []; daBuildQuestionsKey = daBuildQKey();      // so they aren't asked again
+    }
 }
 
 async function generateMetrics() {

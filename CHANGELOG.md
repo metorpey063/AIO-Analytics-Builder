@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — Rebuild a demo exactly as it was built (v2.47.0)
+
+### Added
+- **Build Demo → Existing Demo → Use** now rebuilds the same demo: it loads the saved story (metrics, dimensions and values, culprit, drill-down, counter-trend, onset) and the Build page inputs (use case, audience, notes, outputs, connections, dashboard templates, brand colors, data app), with no new research or Claude call. The Story step shows it with **Regenerate story** for a new one. Before, Use filled in only the company and generated a new story, so a rebuild after a failed run or an AIO fix came out as a different demo. Builds now save their inputs (`_build_inputs`); older demos get what their checkpoint holds. Tests in `tests/test_exact_rebuild.py`
+
+---
+
 ## 2026-12-07 — Pulse builds on big sites get their Tableau dashboard (v2.46.2)
 
 ### Fixed

@@ -1309,6 +1309,22 @@ def demos_list_api():
     return jsonify(result)
 
 
+@app.route("/api/demos/<slug>/rebuild", methods=["GET"])
+def demo_rebuild_config(slug):
+    """The saved story and Build page inputs of a built demo, for an exact rebuild (Existing Demo → Use)."""
+    if not re.fullmatch(r"[a-z0-9_]{1,120}", slug or ""):
+        return jsonify({"ok": False, "error": "Unknown demo"}), 404
+    from builder import rebuild_config
+    try:
+        cfg = rebuild_config(slug)
+    except (OSError, json.JSONDecodeError) as e:
+        return jsonify({"ok": False, "error": f"Couldn't read the demo's checkpoint: {e}"})
+    if not cfg:
+        return jsonify({"ok": False, "error": "This demo has no saved story (it was built before AIO kept one), "
+                                              "so the story is generated again."})
+    return jsonify({"ok": True, **cfg})
+
+
 @app.route("/api/build/upload", methods=["POST"])
 def build_upload():
     """Extract text from uploaded files (PDF, DOCX, PPTX, TXT, CSV, images). Optional form field

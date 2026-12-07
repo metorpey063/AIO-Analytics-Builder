@@ -30,9 +30,11 @@ class DatasourceLookup(unittest.TestCase):
     def test_by_name_reads_every_page(self):
         far = types.SimpleNamespace(name="Transperfect", project_id="p", content_url="Transperfect_1796")
         others = [types.SimpleNamespace(name="Transperfect", project_id="other", content_url="x")] * 150
-        with mock.patch.object(twb_builder.TSC, "Pager", return_value=iter(others + [far])) as pager:
+        tsc = mock.Mock()
+        tsc.Pager.return_value = iter(others + [far])
+        with mock.patch.object(twb_builder, "TSC", tsc):
             self.assertEqual(twb_builder.get_datasource_content_url("Transperfect", "p", mock.Mock()), "Transperfect_1796")
-        pager.assert_called_once()
+        tsc.Pager.assert_called_once()
 
 
 class BuildLogKept(unittest.TestCase):

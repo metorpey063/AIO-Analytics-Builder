@@ -4250,6 +4250,39 @@ def crma_build(build_id, df, slug, company, config, metric_config, story_config,
 # Main build entry point
 # ---------------------------------------------------------------------------
 
+REBUILD_INPUT_KEYS = ("company", "demo_name", "industry", "use_case", "audience", "notes", "research_depth", "advanced",
+                      "outputs", "dashboard_templates", "dashboard_template", "brand", "data_app",
+                      "pulse_profile_key", "next_profile_key", "crma_profile_key")
+
+
+def demo_slug(demo_name):
+    """The demo folder name a Build page demo name maps to (run_build's rule)."""
+    return re.sub(r"[^a-z0-9]+", "_", (demo_name or "").lower()).strip("_")
+
+
+def rebuild_config(slug):
+    """What an exact rebuild needs from a built demo: its saved story (`story_config`) and the Build page inputs
+    (`_build_inputs`; older demos get what their checkpoint holds). None when the demo has no saved story."""
+    path = PROJECT_ROOT / "demos" / slug / f"{slug}_checkpoint.json"
+    if not path.exists():
+        return None
+    cp = json.loads(path.read_text())
+    story = cp.get("story_config")
+    if not story or not story.get("metric_config"):
+        return None
+    inputs = dict(cp.get("_build_inputs") or {})
+    inputs.setdefault("company", cp.get("company") or story.get("company") or slug)
+    inputs.setdefault("audience", story.get("audience") or (cp.get("story") or {}).get("audience", ""))
+    inputs.setdefault("outputs", cp.get("_outputs") or {})
+    for key, cp_key in (("pulse_profile_key", "_pulse_profile_key"), ("next_profile_key", "_next_profile_key")):
+        if not inputs.get(key) and cp.get(cp_key):
+            inputs[key] = cp[cp_key]
+    # The demo name decides the folder: keep this one, or the rebuild lands in a new demo
+    if demo_slug(inputs.get("demo_name")) != slug:
+        inputs["demo_name"] = inputs["company"] if demo_slug(inputs["company"]) == slug else slug
+    return {"slug": slug, "story_config": story, "inputs": inputs, "built": cp.get("build_date", "")}
+
+
 def run_build(build_id, build_config, progress_queue):
     """Main entry point — called from background thread."""
     q = progress_queue
@@ -4324,6 +4357,11 @@ def run_build(build_id, build_config, progress_queue):
         cp["_next_profile_key"] = next_profile if outputs.get("next") else cp.get("_next_profile_key")
         cp["_pulse_profile_key"] = pulse_profile if outputs.get("pulse") else cp.get("_pulse_profile_key")
         cp["_outputs"] = current_outputs
+        # What the Build page sent (the story itself is saved as story_config): Existing Demo → Use loads it back,
+        # so a rebuild is the same demo instead of a freshly researched one
+        cp["_build_inputs"] = {k: build_config.get(k) for k in REBUILD_INPUT_KEYS}
+        if isinstance(cp["_build_inputs"].get("notes"), str):
+            cp["_build_inputs"]["notes"] = cp["_build_inputs"]["notes"][:20000]
         _save_cp(cp, slug, demo_dir)
 
         # Save story context to checkpoint for /close-loop and /studio interop
