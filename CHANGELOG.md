@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — MCP logins reuse their access token (v2.45.1)
+
+### Fixed
+- AIO refreshed the MCP login every time it started an MCP client (a data app build: at the start and again at publish), and threw away the access token Authorize MCP returned. With Salesforce holding refreshes for minutes on some orgs today, the second refresh is where Brad's redesign failed. The access token is now kept on the connection (`_mcp_token_cache`, expiry read from the token), saved by Authorize MCP and by every refresh, and reused until it has under 2 minutes left; a 401 drops it and logs in once more. Tests in `tests/test_mcp_token_owner.py`
+
+---
+
 ## 2026-12-07 — Data app as a build output, with customer branding (v2.45.0)
 
 ### Added

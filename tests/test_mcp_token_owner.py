@@ -72,11 +72,10 @@ class McpTokenSavedUnderItsOwnConnection(unittest.TestCase):
             mcp_client.MCPClient(config).authenticate()
         self.assertEqual(self.saved()["other"], "mrt-b2")
 
-    def test_no_rotation_writes_nothing(self):
-        before = self.cfg.read_text()
+    def test_no_rotation_keeps_the_refresh_tokens(self):
         with mock.patch.object(mcp_client.requests, "post", side_effect=self.refresh(None)):
             mcp_client.MCPClient(connections.load_config("other")).authenticate()
-        self.assertEqual(self.cfg.read_text(), before)
+        self.assertEqual(self.saved(), {"active": "mrt-a", "other": "mrt-b"})
 
     def test_unknown_token_is_not_saved_anywhere(self):
         config = {"salesforce": {"sf_login_url": "https://x.example", "client_id": "c",
@@ -149,3 +148,60 @@ class RefreshNeverHoldsTheConfigLock(McpTokenSavedUnderItsOwnConnection):
                 mock.patch.object(mcp_client.time, "sleep"):
             self.assertEqual(mcp_client.MCPClient(connections.load_config("other")).authenticate(), "at")
         self.assertEqual(len(calls), 2)
+
+
+
+def _jwt(exp):
+    import base64
+    body = base64.urlsafe_b64encode(json.dumps({"exp": exp}).encode()).decode().rstrip("=")
+    return f"eyJhbGciOiJSUzI1NiJ9.{body}.sig"
+
+
+class AccessTokenIsReused(McpTokenSavedUnderItsOwnConnection):
+    """An MCP access token is kept on its connection and reused until it expires; a 401 logs in afresh."""
+
+    def test_second_client_reuses_the_token(self):
+        import time
+        tok = _jwt(time.time() + 3600)
+        def fake_post(url, data=None, **kw):
+            resp = mock.Mock(status_code=200, text="")
+            resp.json.return_value = {"access_token": tok}
+            return resp
+        post = mock.Mock(side_effect=fake_post)
+        with mock.patch.object(mcp_client.requests, "post", post):
+            mcp_client.MCPClient(connections.load_config("other")).authenticate()
+            self.assertEqual(mcp_client.MCPClient(connections.load_config("other")).authenticate(), tok)
+        self.assertEqual(post.call_count, 1)   # one refresh for two clients
+
+    def test_expired_token_is_refreshed(self):
+        import time
+        full = connections.load_full_config()
+        mcp_client.cache_access(full["profiles"]["other"], _jwt(time.time() + 60))   # under the 2-minute margin
+        connections.save_full_config(full)
+        with mock.patch.object(mcp_client.requests, "post", side_effect=self.refresh(None)) as post:
+            self.assertEqual(mcp_client.MCPClient(connections.load_config("other")).authenticate(), "at")
+        self.assertEqual(post.call_count, 1)
+
+    def test_401_drops_the_token_and_retries_once(self):
+        import time
+        stale = _jwt(time.time() + 3600)
+        full = connections.load_full_config()
+        mcp_client.cache_access(full["profiles"]["other"], stale)
+        connections.save_full_config(full)
+        seen = []
+        def fake_post(url, data=None, headers=None, json=None, **kw):
+            if url.endswith("/oauth2/token"):
+                resp = mock.Mock(status_code=200, text="")
+                resp.json.return_value = {"access_token": "fresh"}
+                return resp
+            seen.append(headers["Authorization"])
+            ok = headers["Authorization"] == "Bearer fresh"
+            return mock.Mock(status_code=200 if ok else 401, text="", headers={"Content-Type": "application/json"},
+                             json=mock.Mock(return_value={"result": {"tools": []}}))
+        client = mcp_client.MCPClient(connections.load_config("other"))
+        client.session_id = "s"
+        with mock.patch.object(mcp_client.requests, "post", side_effect=fake_post):
+            self.assertEqual(client.list_tools(), {"tools": []})
+        self.assertEqual(seen, [f"Bearer {stale}", "Bearer fresh"])
+        cache = json.loads(self.cfg.read_text())["profiles"]["other"]["_mcp_token_cache"]
+        self.assertEqual(cache["access_token"], "fresh")

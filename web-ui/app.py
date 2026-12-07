@@ -1126,6 +1126,9 @@ def oauth_mcp():
             from connections import pin_login_url
             pin_login_url(sf_cfg, tokens.get("instance_url", ""))   # next login can't go cross-org
             full["profiles"][key].pop("_token_cache", None)
+            if tokens.get("access_token"):   # used as is by the next MCP call: no refresh right after a login
+                from mcp_client import cache_access
+                cache_access(full["profiles"][key], tokens["access_token"])
             save_full_config(full)
 
         return jsonify({"ok": True, "instance_url": tokens.get("instance_url", "")})

@@ -22,6 +22,26 @@ TOKEN_TIMEOUT = (15, 60)            # a token call answers in a second or two; a
 _REFRESH_LOCK = threading.Lock()    # one MCP refresh at a time in this process
 
 
+def access_expiry(token):
+    """When an MCP access token expires: the `exp` of the named-user JWT, else 30 minutes from now."""
+    import base64
+    try:
+        part = token.split(".")[1]
+        exp = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))).get("exp")
+        if exp:
+            return float(exp)
+    except Exception:
+        pass
+    return time.time() + 1800
+
+
+def cache_access(profile, token):
+    """Keep an MCP access token on its connection (`_mcp_token_cache`, like the REST `_token_cache`), so a new
+    MCPClient reuses it instead of refreshing. Brad's 26-minute data app build refreshed twice, and the second
+    refresh failed (concurrent_request)."""
+    profile["_mcp_token_cache"] = {"access_token": token, "expires_at": access_expiry(token)}
+
+
 class MCPClient:
     """Lightweight MCP client that communicates directly with the Tableau Next MCP server."""
 
@@ -56,7 +76,12 @@ class MCPClient:
         # with whatever token the connection holds by then (the other refresh may have rotated it).
         # Never hold config_lock() over the request: a token call that stalled held it 12+ minutes and
         # would have stopped every other AIO process from saving config.
-        owner, r, err = None, None, ""
+        owner, refresh_token = self._current_refresh_token(None, refresh_token)
+        cached = self._cached_access(owner)
+        if cached:
+            self.access_token, self._owner = cached, owner
+            return cached
+        r, err = None, ""
         for wait in (2, 4, 8, 15, 0):
             with _REFRESH_LOCK:
                 owner, refresh_token = self._current_refresh_token(owner, refresh_token)
@@ -100,6 +125,45 @@ class MCPClient:
             r = requests.post(f"{self.sf_login_url}/services/oauth2/token", data=data, timeout=TOKEN_TIMEOUT)
         return r
 
+    def _cached_access(self, owner):
+        """The connection's saved MCP access token while it has 2+ minutes left (not after a 401)."""
+        if not owner or getattr(self, "_skip_cache", False):
+            return None
+        try:
+            from connections import load_full_config
+            c = load_full_config().get("profiles", {}).get(owner, {}).get("_mcp_token_cache") or {}
+        except Exception:
+            return None
+        return c.get("access_token") if c.get("access_token") and time.time() < c.get("expires_at", 0) - 120 else None
+
+    def _drop_cached_access(self):
+        """The server refused the token (401): forget it here and on the connection, and log in afresh."""
+        bad, self.access_token, self._skip_cache = self.access_token, None, True
+        owner = getattr(self, "_owner", None)
+        if not owner:
+            return
+        try:
+            from connections import config_lock, load_full_config, save_full_config
+            with config_lock():
+                full = load_full_config()
+                prof = full.get("profiles", {}).get(owner, {})
+                if (prof.get("_mcp_token_cache") or {}).get("access_token") == bad:
+                    prof.pop("_mcp_token_cache", None)
+                    save_full_config(full)
+        except Exception:
+            pass
+
+    def _post(self, msg):
+        """POST one MCP message; a 401 (the token expired or was revoked) logs in afresh and sends it once more."""
+        for attempt in (1, 2):
+            headers = self._headers()
+            if self.session_id:
+                headers["Mcp-Session-Id"] = self.session_id
+            r = requests.post(MCP_ENDPOINT, headers=headers, json=msg)
+            if r.status_code != 401 or attempt == 2:
+                return r
+            self._drop_cached_access()
+
     def _current_refresh_token(self, owner, refresh_token):
         """The connection that owns this MCP login and its refresh token as saved now. The owner is
         matched by app ID + token the first time, then kept, so a token rotated by another process
@@ -118,19 +182,21 @@ class MCPClient:
         return owner, saved or refresh_token
 
     def _save_rotated(self, body, refresh_token, owner):
-        self.access_token = body["access_token"]
+        self.access_token, self._owner, self._skip_cache = body["access_token"], owner, False
 
         # Save a rotated refresh token under the connection that owns the one just used. Saving it
         # under the active connection left this one with a retired token (invalid_grant on its next
         # build) and gave the active connection another org's token (app_not_found).
         new_refresh = body.get("refresh_token")
         self.sf["mcp_refresh_token"] = new_refresh or refresh_token
-        if new_refresh and new_refresh != refresh_token and owner:
+        if owner:
             try:
                 from connections import config_lock, load_full_config, save_full_config
                 with config_lock():
                     full = load_full_config()
-                    full["profiles"][owner]["salesforce"]["mcp_refresh_token"] = new_refresh
+                    if new_refresh and new_refresh != refresh_token:
+                        full["profiles"][owner]["salesforce"]["mcp_refresh_token"] = new_refresh
+                    cache_access(full["profiles"][owner], body["access_token"])
                     save_full_config(full)
             except Exception:
                 pass
@@ -157,7 +223,8 @@ class MCPClient:
                 "clientInfo": {"name": "aio-web-ui", "version": "2.3.0"},
             },
         }
-        r = requests.post(MCP_ENDPOINT, headers=self._headers(), json=msg)
+        self.session_id = None
+        r = self._post(msg)
         if r.status_code != 200:
             raise RuntimeError(f"MCP initialize failed: {r.status_code} {r.text[:300]}")
 
@@ -165,10 +232,7 @@ class MCPClient:
         self.session_id = r.headers.get("Mcp-Session-Id", "")
 
         # Send required initialized notification
-        notif = {"jsonrpc": "2.0", "method": "notifications/initialized"}
-        headers = self._headers()
-        headers["Mcp-Session-Id"] = self.session_id
-        requests.post(MCP_ENDPOINT, headers=headers, json=notif)
+        self._post({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
         return result
 
@@ -187,11 +251,7 @@ class MCPClient:
             },
         }
 
-        headers = self._headers()
-        if self.session_id:
-            headers["Mcp-Session-Id"] = self.session_id
-
-        r = requests.post(MCP_ENDPOINT, headers=headers, json=msg)
+        r = self._post(msg)
         if r.status_code != 200:
             raise RuntimeError(f"MCP tool call failed: {r.status_code} {r.text[:300]}")
 
@@ -236,12 +296,7 @@ class MCPClient:
             "params": {},
         }
 
-        headers = self._headers()
-        if self.session_id:
-            headers["Mcp-Session-Id"] = self.session_id
-
-        r = requests.post(MCP_ENDPOINT, headers=headers, json=msg)
-        return self._parse_response(r)
+        return self._parse_response(self._post(msg))
 
     # ----- Convenience methods for common operations -----
 
