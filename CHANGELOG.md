@@ -4,6 +4,22 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — Data app as a build output, with customer branding (v2.45.0)
+
+### Added
+- **Data App** output on the Build page: after a Pulse or Next build, Claude designs a data app on the demo's own data and story and publishes it (Tableau Next on the demo's model, Tableau Cloud on its Pulse datasource, or both). Claude's design questions appear on the form before the build starts. A failed app warns and never fails the build; the settings sit outside `outputs`, so ticking it on a rerun doesn't rebuild the demo. `/build-demo` offers the same at the end
+- **Use customer branding** (Build page, `/data-app`, `python3 -m dataapps <platform> build --brand <website>`): AIO reads the logo, colors and fonts from the company's website (`customer_qa.brand`), with the story research's colors as a fallback, and Claude builds the app with them. Cloud packages the logo; Next gets it as an AIO-written `src/brand.ts` the page imports. Kept for later revisions. Verified on Tableau Cloud with the Virgin Voyages demo (logo, brand red, font)
+- ROADMAP: richer demo data (named entities, a volume and a money measure, every dimension designed), from the Virgin Voyages data app review
+
+### Fixed
+- A data app on a demo that was rebuilt (new semantic model or datasource) moves to the new data instead of stopping with "already has a data app"
+- When Salesforce keeps an MCP login busy through every retry, the error says to try again later or click Authorize MCP (seen on AIO Dev and Brad's org today: refreshes held for minutes while the REST login answered at once)
+
+### Not yet verified
+- A branded Tableau Next app in an org: AIO Dev's MCP login was stuck all afternoon, so the `src/brand.ts` logo is checked by the unit tests only
+
+---
+
 ## 2026-12-07 — MCP login never holds the config lock over a network call (v2.44.7)
 
 ### Fixed

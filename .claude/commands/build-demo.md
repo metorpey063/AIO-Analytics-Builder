@@ -1644,6 +1644,17 @@ Show results, then offer: `python close_loop.py reset --slug {slug}` to clean up
 **After Phase 6**, print the final summary including the close-loop assets and mention `/studio` as an optional standalone add-on:
 > Optional: run `/studio {slug}` to generate Tableau Studio Agent skills pre-loaded with this story.
 
+**Data app (offer after every successful Pulse or Next build).** Ask with buttons: "Build a data app on this demo's
+data?" (Tableau Next / Tableau Cloud / Both / No; offer only the platforms this build made), then "Use the customer's
+branding?" (Yes → ask for the company website / No). Then run `/data-app`'s Step 4 on the demo's own data, in the
+demo's folder, so the app tells the same story and lands in the walkthrough's Data Apps section:
+```bash
+python3 -m dataapps next build --profile <next profile> --source <cp sdm_api> --dest <cp ws_api> --slug {slug} [--brand <website>]
+python3 -m dataapps cloud build --profile <pulse profile> --source <cp pulse_datasource_id> --dest <cp pulse_project_id> --slug {slug} [--brand <website>]
+```
+Each takes 5-25 minutes. Then run `python3 walkthrough_shots.py {slug}`: it retakes the pictures and rewrites the
+walkthrough, whose Data Apps section then shows the app. The Web UI Build page does the same through its **Data App** output.
+
 ---
 
 ## Post-build skill validation (automatic, silent)

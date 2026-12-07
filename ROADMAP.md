@@ -17,6 +17,12 @@ The Web UI home page shows this list (title, status, summary) with live vote cou
 ### Data apps from a description
 - The Data Apps pages build on existing data only. Add a third source, "Describe it": the SE writes what the customer wants (e.g. Coeur Mining tracking haul trucks, loaders and parking spots by mineral at one site, to optimize parking), and AIO designs a fit-for-purpose data model (not the metric-by-dimension demo shape), generates realistic mock data with the problem engineered in, loads it (Data Cloud + SDM for Next, a published .hyper for Cloud) and builds the data app on it
 
+### Richer demo data (named entities, volume and money)
+- Seen on the Virgin Voyages data apps (2026-12-07): the normal build data tells the story, but the apps stop at a 4-row region table. Three additions to `data_generator`, keeping one row per entity per period so Pulse, Next and `signal_verifier` are unchanged:
+  - **Named entities**: the entity gets a noun from the story (sailing, account, clinic), a realistic name and fixed attributes (owner, start date). Entity IDs today are `E-0001…`, one per dimension combination. Gives the apps and Concierge a "which sailings need attention" list
+  - **A volume and a money measure** next to the rates (guests served, onboard revenue), so the story can say how many and how much (the walkthrough's financial impact step too), and Pulse gets a Year to Date sum metric
+  - **Every dimension designed**: each dimension gets at least mild variation (VV's Ship had none, so the Cloud app spent a chart on four ships at 73–76%)
+
 ### Sales Insights customizations
 - `/deploy-sales-insights` deploys 6 dashboards with fixed, generic, seeded data (`salesinsights/DESIGN.md`). Next: a customer config (company, products, regions, team, story) that drives the generated data and dashboard labels
 
@@ -66,6 +72,9 @@ The Web UI home page shows this list (title, status, summary) with live vote cou
 - Enables close-loop on demos the SE already has without rebuilding
 
 ## Completed
+
+### Data app as a build output, with customer branding (2026-12-07)
+- A **Data App** output on the Build page (and an offer at the end of `/build-demo`), for Pulse and Next builds: once the build finishes, AIO builds a data app on the demo's own semantic model or Pulse datasource with the story, through the existing `dataapps` engine, with Claude's design questions on the form. A **Use customer branding** checkbox pulls the company's logo, colors and fonts from its site (`customer_qa.brand`) and builds the app with them. Tested first on the Virgin Voyages demo (2026-12-07): normal build data is enough for a data app that tells the story on both platforms
 
 ### Data Apps for Tableau Next and Tableau Cloud (2026-11-23)
 - Homepage cards + `/data-app`: Claude designs the app from the data and the demo's story; AIO checks every query against the data, then publishes (Next: tableau-next-pilot MCP data app tools into a workspace; Cloud: a `.twbx` from the tableau-mcp template, published with TSC and rendered back as an image)

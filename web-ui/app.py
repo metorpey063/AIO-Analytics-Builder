@@ -1428,6 +1428,20 @@ def build_generate_story():
         return jsonify({"ok": False, "error": str(e)[:500]})
 
 
+def _build_data_app_options(raw):
+    """The Build page's data app choices, checked: which platforms, the look (the SE's answers to Claude's design
+    questions + free text, as one brief) and the customer branding. None when the box isn't ticked."""
+    from dataapps import common as DA
+    raw = raw if isinstance(raw, dict) else {}
+    platforms = [p for p in raw.get("platforms") or [] if p in ("next", "cloud")]
+    if not platforms:
+        return None
+    look = (raw.get("look") or "").strip()[:2000]
+    ask = "\n\n".join(x for x in (DA.design_brief(raw.get("design")), look and "The SE's notes on the look:\n" + look) if x)
+    website = re.sub(r"\s+", "", str(raw.get("website") or ""))[:300]
+    return {"platforms": platforms, "ask": ask[:6000], "brand": bool(raw.get("brand")), "website": website}
+
+
 @app.route("/api/build/start", methods=["POST"])
 def build_start():
     """Kick off a real demo build in a background thread."""
@@ -1463,6 +1477,7 @@ def build_start():
         "dashboard_template": data.get("dashboard_template", "z_layout"),
         "dashboard_templates": data.get("dashboard_templates") or [],
         "brand": data.get("brand", {}),
+        "data_app": _build_data_app_options(data.get("data_app")),
     }
 
     def _run():

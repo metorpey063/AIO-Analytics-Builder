@@ -74,8 +74,12 @@ class MCPClient:
                   f"retrying in {wait}s", flush=True)
             time.sleep(wait)
 
-        if r is None:
-            raise RuntimeError(f"MCP auth failed: {err}")
+        if r is None or (r.status_code == 400 and "concurrent_request" in r.text):
+            # Seen on two orgs 2026-12-07: Salesforce held MCP refreshes for minutes while the REST login
+            # answered at once. A new MCP login (a new refresh token) gets around a stuck one.
+            raise RuntimeError(f"MCP auth failed: {err or 'concurrent_request'}. Salesforce kept this connection's MCP "
+                               "login busy through every retry. Try again in a few minutes; if it keeps happening, "
+                               "click Authorize MCP for this connection on Connections")
         if r.status_code != 200:
             raise RuntimeError(f"MCP auth failed: {r.status_code} {r.text[:300]}")
         return self.access_token

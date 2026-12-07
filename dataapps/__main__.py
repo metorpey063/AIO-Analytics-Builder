@@ -3,13 +3,14 @@
     python3 -m dataapps next sources --profile <sf connection>
     python3 -m dataapps next build --profile <key> --source <SDM apiName> --dest <workspace name or id>
                                    [--slug S] [--ask "what to answer"] [--feedback "what to change"]
+                                   [--brand [customer website]]   # the customer's logo, colors and fonts
     python3 -m dataapps next repackage --slug S     # republish the recorded app as is (newer AIO components)
     python3 -m dataapps next remove --slug S
     python3 -m dataapps next shot --slug S          # picture of the deployed app (signs in through the sf CLI)
 
     python3 -m dataapps cloud sources --profile <tableau connection>
     python3 -m dataapps cloud build --profile <key> --source <datasource LUID> --dest <project LUID>
-                                    [--slug S] [--ask "..."] [--feedback "..."]
+                                    [--slug S] [--ask "..."] [--feedback "..."] [--brand [website]]
     python3 -m dataapps cloud repackage --slug S    # republish the recorded app as is (newer AIO runtime)
     python3 -m dataapps cloud remove --slug S
 
@@ -58,6 +59,8 @@ def main(argv):
     p.add_argument("--company", default="")
     p.add_argument("--description", default="")
     p.add_argument("--plan", action="store_true")
+    p.add_argument("--brand", nargs="?", const="", default=None,
+                   help="build in the customer's brand: their website (logo, colors, fonts); bare = the story's colors")
     a = p.parse_args(argv[2:])
     engine = __import__(f"dataapps.{platform}", fromlist=["build"])
     if cmd == "sources":
@@ -67,7 +70,7 @@ def main(argv):
     elif cmd == "build":
         if not (a.profile and a.source and a.dest):
             sys.exit("--profile, --source and --dest are required")
-        engine.build(a.profile, a.source, a.dest, slug=a.slug, ask=a.ask, feedback=a.feedback)
+        engine.build(a.profile, a.source, a.dest, slug=a.slug, ask=a.ask, feedback=a.feedback, brand=a.brand)
     elif cmd == "describe":
         if not (a.company and a.description) or (not a.plan and not a.profile):
             sys.exit("--company and --description are required (and --profile unless --plan)")

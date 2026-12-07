@@ -1523,6 +1523,68 @@ def take_walkthrough_pictures(slug, demo_dir, cp, q=None):
         return {}
 
 
+def data_app_targets(cp, data_app):
+    """(platform, profile, source, dest) for each data app ticked on the Build page that this build can host:
+    Next on the demo's semantic model + workspace, Cloud on its Pulse datasource + project."""
+    out = []
+    for platform in (data_app or {}).get("platforms") or []:
+        if platform == "next" and cp.get("sdm_api") and cp.get("ws_api"):
+            out.append(("next", cp.get("_next_profile_key") or cp.get("_profile_key"), cp["sdm_api"], cp["ws_api"]))
+        elif platform == "cloud" and cp.get("pulse_datasource_id") and cp.get("pulse_project_id"):
+            out.append(("cloud", cp.get("_pulse_profile_key") or cp.get("_profile_key"), cp["pulse_datasource_id"],
+                        cp["pulse_project_id"]))
+    return out
+
+
+def data_app_build(slug, demo_dir, cp, build_config, q):
+    """The data apps the SE ticked, built on this demo's own data with its story (the dataapps engine, the same
+    command the Data Apps page runs). Never fails the build: a failure says where to build the app instead."""
+    import subprocess
+    data_app = (build_config or {}).get("data_app") or {}
+    wanted = [p for p in data_app.get("platforms") or [] if p in ("next", "cloud")]
+    targets = data_app_targets(cp, data_app)
+    cp.pop("data_app_warning", None)
+    for p in wanted:
+        if p not in [t[0] for t in targets]:
+            what = "Tableau Next" if p == "next" else "Pulse"
+            progress(q, "warn", f"⚠ No {what} data app: this build has no {what} output to build it on", -1)
+    for platform, profile, source, dest in targets:
+        name = "Tableau Next" if platform == "next" else "Tableau Cloud"
+        if cp.get(f"data_app_{platform}_done"):
+            progress(q, "data_app", f"{name} data app already built — skipping", 97)
+            continue
+        progress(q, "data_app", f"Building the {name} data app (Claude designs it from the story: 5-25 min)...", 97)
+        cmd = [sys.executable, "-u", "-m", "dataapps", platform, "build", "--profile", profile, "--source", source,
+               "--dest", dest, "--slug", slug]
+        if data_app.get("ask"):
+            cmd += ["--ask", data_app["ask"][:6000]]
+        if data_app.get("brand"):
+            cmd += ["--brand", data_app.get("website") or ""]
+        env = dict(os.environ, AIO_NO_BROWSER_REAUTH="1")   # no hidden browser logins from a build
+        last = ""
+        try:
+            with open(os.path.join(demo_dir, f"data_app_{platform}_build.log"), "a") as log:
+                p = subprocess.Popen(cmd, cwd=str(PROJECT_ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     text=True, bufsize=1, env=env)
+                for line in p.stdout:
+                    log.write(line); log.flush()
+                    line = line.rstrip()
+                    if line.strip() and not line.startswith("RESULT "):
+                        last = line.strip()
+                        progress(q, "data_app", f"  {line.strip()[:300]}", 97)
+                p.wait()
+        except Exception as e:
+            p, last = None, str(e)
+        if p is not None and p.returncode == 0:
+            cp[f"data_app_{platform}_done"] = True
+            _save_cp(cp, slug, demo_dir)
+            progress(q, "data_app", f"{name} data app published", 97)
+        else:
+            cp["data_app_warning"] = f"The {name} data app wasn't built ({last[:200]}). Build it from Data Apps."
+            _save_cp(cp, slug, demo_dir)
+            progress(q, "warn", f"⚠ {cp['data_app_warning']}", -1)
+
+
 def regenerate_walkthrough(slug, demo_dir=None):
     """Rewrite a built demo's walkthrough from its checkpoint (after new pictures, answers, data apps)."""
     demo_dir = demo_dir or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "demos", slug)
@@ -4207,10 +4269,13 @@ def run_build(build_id, build_config, progress_queue):
             progress(q, "crma", "Starting CRM Analytics build...", 10)
             crma_build(build_id, df, slug, company, crma_config, metric_config, story_config, demo_dir, q, cp)
 
+        if (build_config.get("data_app") or {}).get("platforms"):
+            data_app_build(slug, demo_dir, cp, build_config, q)
+
         if outputs.get("pulse") or outputs.get("next") or outputs.get("crma"):
             take_walkthrough_pictures(slug, demo_dir, cp, q)
 
-        note = f" ⚠ {cp['template_warning']}" if cp.get("template_warning") else ""
+        note = "".join(f" ⚠ {cp[k]}" for k in ("template_warning", "data_app_warning") if cp.get(k))
         progress(q, "done", f"Build complete! Demo saved to demos/{slug}/{note}", 100)
 
     except Exception as e:

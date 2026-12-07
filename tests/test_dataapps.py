@@ -410,7 +410,7 @@ class RevisionKeepsSpec(unittest.TestCase):
     def author(self, reply, current):
         captured = {}
 
-        def check(org, prof, spec, page, app_name):
+        def check(org, prof, spec, page, app_name, brand=False):
             captured["spec"] = spec
             return [], []
 

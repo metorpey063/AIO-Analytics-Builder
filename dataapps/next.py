@@ -383,7 +383,7 @@ def _boundary_problems(page):
     return problems
 
 
-def check_app(org, prof, spec, page, app_name):
+def check_app(org, prof, spec, page, app_name, brand=False):
     """Every problem with Claude's app, or []: spec shape, page imports and ids, and each query's rows."""
     problems, notes = [], []
     if not isinstance(spec, dict) or not isinstance(spec.get("data"), dict):
@@ -413,6 +413,8 @@ def check_app(org, prof, spec, page, app_name):
         if imp == "../components/SiteMap":
             problems.append('import "../components/SiteMap": AIO no longer ships a site map. If a map suits this app, '
                             'draw it yourself in the page (see "Your own visuals"), designed for this subject')
+        elif imp == "../brand" and brand:
+            continue   # src/brand.ts: the customer's logo and font, written by AIO
         elif imp.startswith("."):
             problems.append(f'import "{imp}": the page has no local imports; write its own components in the page')
         elif not imp.startswith(".") and imp not in ALLOWED_IMPORTS:
@@ -456,7 +458,7 @@ def check_app(org, prof, spec, page, app_name):
     return problems, notes
 
 
-def author(org, prof, slug, app_name, label, story, ask, current=None, feedback=None):
+def author(org, prof, slug, app_name, label, story, ask, current=None, feedback=None, brand=False):
     """Claude writes (or revises) the app; AIO re-asks with the problems until every check passes."""
     system = (C.read_asset("next_reference.md").replace("{APP_NAME}", app_name).replace("{PAGE}", page_name(app_name))
               .replace("{APP_LABEL}", label)
@@ -476,7 +478,7 @@ def author(org, prof, slug, app_name, label, story, ask, current=None, feedback=
         if current and spec in (None, "unchanged"):   # a restyle: the queries stay as they are
             spec = out["spec"] = current["spec"]
         C.step("check", "running every query against the semantic model")
-        problems, notes = check_app(org, prof, spec, page, app_name)
+        problems, notes = check_app(org, prof, spec, page, app_name, brand)
         for n in notes:
             print(f"  note: {n}", flush=True)
         if not problems:
@@ -532,7 +534,9 @@ def write_draft(client, cp, app):
     spec = dict(app["spec"], name=cp["app_name"], label=app["label"])
     res = mcp_call(client, "edit_data_app", {"appId": cp["app_id"], "baseRevision": cp["revision"], "operations": [
         {"op": "write_file", "path": "src/app.spec.json", "content": json.dumps(spec, indent=2) + "\n"},
-        {"op": "write_file", "path": page_path, "content": app["page"]}]})
+        {"op": "write_file", "path": page_path, "content": app["page"]}]
+        + ([{"op": "write_file", "path": "src/brand.ts", "content": C.brand_module(cp["brand"], cp["slug"])}]
+           if cp.get("brand") else [])})
     cp["revision"] = int((res.get("dataApp") or {}).get("revision", cp["revision"] + 1))
     print(f"  wrote revision {cp['revision']}", flush=True)
 
@@ -577,17 +581,19 @@ def wait_deploy(client, cp, budget=600):
     raise SystemExit("Deploy still running after 10 minutes. Check the workspace in a few minutes.")
 
 
-def build(profile, sdm, workspace, slug=None, ask="", feedback="", repackage=False):
+def build(profile, sdm, workspace, slug=None, ask="", feedback="", repackage=False, brand=None):
     """Write (or revise), check, publish and deploy a Tableau Next data app. Prints `[step]` lines.
-    repackage=True republishes the recorded app as it is (picks up newer AIO components), no Claude call."""
+    repackage=True republishes the recorded app as it is (picks up newer AIO components), no Claude call.
+    brand: the customer's website ("" = the story research's colors) to build the app in their brand; it is kept
+    for later revisions."""
     org = org_for(profile)
     demo_slug, demo_cp = C.demo_for_source("next", sdm)
     slug = slug or demo_slug or C.slugify(sdm)
     cp = C.load_cp(slug, "next")
     if cp.get("sdm") and cp["sdm"] != sdm:
-        if not (demo_cp or {}).get("data_app_scenario"):
+        if not ((demo_cp or {}).get("data_app_scenario") or demo_slug == slug):
             raise SystemExit(f"demos/{slug} already has a data app on {cp['sdm']}. Pick another name.")
-        cp.pop("app_id", None)   # generated data that was reloaded onto a new model: same app, new model
+        cp.pop("app_id", None)   # the demo's data was rebuilt or reloaded onto a new model: same app, new model
     C.step("source", f"reading {sdm}")
     require_data_app_tools(org)
     prof = model_profile(org, sdm)
@@ -596,7 +602,11 @@ def build(profile, sdm, workspace, slug=None, ask="", feedback="", repackage=Fal
         raise SystemExit(f"Workspace {workspace} not found in {org.label}.")
     company = (demo_cp or {}).get("company", "")
     cp.update({"profile": profile, "sdm": sdm, "workspace": ws[0]["name"], "workspace_id": ws[0]["id"],
-               "demo": demo_slug or "", "instance": org.instance})
+               "demo": demo_slug or "", "instance": org.instance, "slug": slug})
+    if brand is not None:
+        sc = (demo_cp or {}).get("story_config") or {}
+        cp["brand"] = C.customer_brand(slug, company, brand, fallback=sc.get("brand_colors") or sc.get("brand"))
+    ask = "\n\n".join(x for x in (ask, C.brand_brief(cp.get("brand"), "next", slug)) if x)
     cp.setdefault("app_name", app_name_for(slug))
     label = cp.get("label") or (f"{company} Data App" if company else f"{prof['label']} Data App")
     C.save_cp(slug, "next", cp)
@@ -615,7 +625,8 @@ def build(profile, sdm, workspace, slug=None, ask="", feedback="", repackage=Fal
         if app:
             print("  publishing the change Claude already wrote for this request (its publish failed last time)", flush=True)
         else:
-            app = author(org, prof, slug, cp["app_name"], label, C.story_brief(demo_cp), ask, current, feedback or None)
+            app = author(org, prof, slug, cp["app_name"], label, C.story_brief(demo_cp), ask, current, feedback or None,
+                         bool(cp.get("brand")))
             if feedback:
                 C.keep_pending(cp, feedback, app)
                 C.save_cp(slug, "next", cp)
@@ -641,7 +652,8 @@ def build(profile, sdm, workspace, slug=None, ask="", feedback="", repackage=Fal
             raise SystemExit("The server's build check still fails after 2 fixes (findings above).")
         C.step("author", "Claude is fixing the build findings")
         app = author(org, prof, slug, cp["app_name"], cp["label"], C.story_brief(demo_cp), ask,
-                     {"spec": app["spec"], "page": app["page"]}, "Fix these build-check findings from the server:\n" + findings)
+                     {"spec": app["spec"], "page": app["page"]}, "Fix these build-check findings from the server:\n" + findings,
+                     bool(cp.get("brand")))
         app["label"] = cp["label"]
         app.setdefault("description", f"{prof['label']} data app")
     cp.pop("pending", None)

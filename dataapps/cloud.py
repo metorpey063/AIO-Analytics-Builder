@@ -343,9 +343,11 @@ def packages_allowed(site):
     return not (r.status_code == 403 and "403157" in r.text)
 
 
-def build(profile, ds_id, project_id, slug=None, ask="", feedback="", repackage=False):
+def build(profile, ds_id, project_id, slug=None, ask="", feedback="", repackage=False, brand=None):
     """Write (or revise), check, package, publish and verify a Tableau Cloud data app. repackage=True
-    republishes the recorded app as it is (picks up a newer AIO runtime) without asking Claude again."""
+    republishes the recorded app as it is (picks up a newer AIO runtime) without asking Claude again.
+    brand: the customer's website ("" = the story research's colors) to build the app in their brand; it is kept
+    for later revisions."""
     import tableauserverclient as TSC
     demo_slug, demo_cp = C.demo_for_source("cloud", ds_id)
     site = Site(profile)
@@ -353,7 +355,7 @@ def build(profile, ds_id, project_id, slug=None, ask="", feedback="", repackage=
         ds = site.server.datasources.get_by_id(ds_id)
         slug = slug or demo_slug or C.slugify(ds.name)
         cp = C.load_cp(slug, "cloud")
-        if cp.get("datasource_id") and cp["datasource_id"] != ds_id:
+        if cp.get("datasource_id") and cp["datasource_id"] != ds_id and demo_slug != slug:   # a rebuilt demo moves its app
             raise SystemExit(f"demos/{slug} already has a data app on another datasource. Pick another name.")
         C.step("source", f"reading {ds.name}")
         if not packages_allowed(site):
@@ -365,6 +367,10 @@ def build(profile, ds_id, project_id, slug=None, ask="", feedback="", repackage=
         title = cp.get("title") or (f"{company} Data App" if company else f"{ds.name} Data App")
         cp.update({"profile": profile, "datasource_id": ds_id, "datasource": ds.name, "project_id": project_id,
                    "demo": demo_slug or ""})
+        if brand is not None:
+            sc = (demo_cp or {}).get("story_config") or {}
+            cp["brand"] = C.customer_brand(slug, company, brand, fallback=sc.get("brand_colors") or sc.get("brand"))
+        ask = "\n\n".join(x for x in (ask, C.brand_brief(cp.get("brand"), "cloud", slug)) if x)
         C.save_cp(slug, "cloud", cp)
         C.step("source", "done")
 

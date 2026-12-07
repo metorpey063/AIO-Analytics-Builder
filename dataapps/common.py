@@ -110,6 +110,79 @@ def demo_for_source(platform, source):
     return None, None
 
 
+LOGO_EXTS = ("svg", "png", "jpg", "webp")
+LOGO_MIME = {"svg": "image/svg+xml", "png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
+
+
+def logo_file(slug):
+    """The customer's logo in the demo folder (data_app_logo.<ext>), or None."""
+    for ext in LOGO_EXTS:
+        p = os.path.join(ROOT, "demos", slug, f"data_app_logo.{ext}")
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def customer_brand(slug, company, url, fallback=None, log=print):
+    """The customer's logo, colors and fonts for a branded app, read from their site (customer_qa.brand, which saves
+    the logo as data_app_logo.<ext>). When the site can't be read, the story research's brand colors; else None."""
+    if url:
+        try:
+            import customer_qa
+            b = customer_qa.brand(slug, company, url if "://" in url else "https://" + url)
+            for n in b.get("notes") or []:
+                log(f"  branding: {n}")
+            log(f"  branding: {b['primary']} from {b.get('site') or url}" + (", with the logo" if b.get("logo_file") else ""))
+            return b
+        except Exception as e:
+            log(f"  branding: couldn't read {url} ({str(e)[:160]})")
+    fb = fallback or {}
+    if fb.get("primary"):
+        log(f"  branding: using the story research's brand colors ({fb['primary']})")
+        return {"company": company, "primary": fb["primary"], "palette": [c for c in (fb.get("secondary"),) if c],
+                "fonts": [], "font_stack": "", "logo_file": "", "notes": ["colors only, from the story research"]}
+    log("  branding: no brand found, building without it")
+    return None
+
+
+def brand_brief(brand, platform, slug):
+    """The branding as instructions for Claude. The logo itself never goes to Claude: Cloud packages the file,
+    Next gets it from src/brand.ts (written by AIO, see brand_module)."""
+    if not brand:
+        return ""
+    lines = [f"Customer branding (the SE asked for the app in {brand.get('company') or 'the customer'}'s brand; follow it):",
+             f"- Primary brand color {brand['primary']}: the accent (header, the primary KPI, selected states, the "
+             "main series). Keep the theme's danger/success colors for bad and good, and keep text readable on it"]
+    if brand.get("palette"):
+        lines.append(f"- Other brand colors: {', '.join(brand['palette'][:4])} (secondary series, never for bad/good)")
+    has_logo = bool(logo_file(slug)) and bool(brand.get("logo_file"))
+    if platform == "cloud":
+        if brand.get("font_stack"):
+            lines.append(f"- Font: pass font: {json.dumps(brand['font_stack'])} to AIO.start")
+        lines.append(f"- Pass brand: '{brand['primary']}' to AIO.start" +
+                     (f", and logo: 'src/logo.{os.path.splitext(logo_file(slug))[1][1:]}' (the logo is supplied)" if has_logo else ""))
+    else:
+        lines.append(f"- Set accent: '{brand['primary']}' in the PageShell theme")
+        lines.append("- `import { LOGO, BRAND_FONT } from '../brand';` (AIO supplies this file): " +
+                     ("show the logo in the header, e.g. <img src={LOGO} alt=\"\" style={{ height: 32 }} /> beside the "
+                      "AppHeader; " if has_logo else "LOGO is an empty string (no logo was found), so don't show it; ") +
+                     "put fontFamily: BRAND_FONT on the page's outer wrapper")
+    return "\n".join(lines)
+
+
+def brand_module(brand, slug):
+    """src/brand.ts for a branded Next app: the logo as a data URI and the font stack."""
+    import base64
+    logo, p = "", logo_file(slug) if brand and brand.get("logo_file") else None
+    if p:
+        ext = os.path.splitext(p)[1][1:]
+        with open(p, "rb") as f:
+            logo = f"data:{LOGO_MIME[ext]};base64," + base64.b64encode(f.read()).decode()
+    font = (brand or {}).get("font_stack") or "inherit"
+    return (f"// Written by AIO: the customer's logo and font (the page imports them)\n"
+            f"export const LOGO = {json.dumps(logo)};\nexport const BRAND_FONT = {json.dumps(font)};\n")
+
+
 def story_brief(cp):
     """The demo's story as plain text for Claude: what's wrong, where, why, the counter-trend, the metrics."""
     if not cp:

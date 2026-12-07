@@ -468,6 +468,42 @@
                         </div>
                     </label>
                 </div>
+                <div class="output-card" id="data-app-card">
+                    <label style="display:flex; gap:10px; align-items:flex-start; cursor:pointer">
+                        <input type="checkbox" id="w-out-data-app" style="margin-top:3px; accent-color:var(--blue)">
+                        <div class="output-card-inner">
+                            <strong>Data App</strong>
+                            <p>After the build, Claude designs a data app on this demo's own data and story and publishes it (adds 5-25 minutes)</p>
+                        </div>
+                    </label>
+                    <div class="output-connection" id="data-app-options" style="display:none">
+                        <label style="font-size:11px; color:var(--text-muted); font-weight:600">Build it on</label>
+                        <div style="display:flex; gap:16px; margin-top:4px; font-size:12px; color:var(--text-primary)">
+                            <label style="display:flex; gap:6px; align-items:center; cursor:pointer" id="da-plat-next-label">
+                                <input type="checkbox" id="da-plat-next" style="accent-color:var(--blue)"> Tableau Next
+                            </label>
+                            <label style="display:flex; gap:6px; align-items:center; cursor:pointer" id="da-plat-cloud-label">
+                                <input type="checkbox" id="da-plat-cloud" style="accent-color:var(--blue)"> Tableau Cloud (on the Pulse datasource)
+                            </label>
+                        </div>
+                        <p class="form-hint" id="da-plat-note" style="font-size:11px; margin:4px 0 0"></p>
+                        <label style="display:flex; gap:8px; align-items:flex-start; margin-top:12px; cursor:pointer; font-size:12px; color:var(--text-primary)">
+                            <input type="checkbox" id="da-brand" style="margin-top:2px; accent-color:var(--blue)">
+                            <span><strong>Use customer branding</strong>: AIO pulls the logo, colors and fonts from the company's website and builds the app with them</span>
+                        </label>
+                        <input type="text" id="da-website" placeholder="Company website, e.g. https://www.virginvoyages.com"
+                               style="display:none; width:100%; margin-top:6px; padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:var(--glass-bg); color:var(--text-primary); font-size:12px">
+                        <label for="da-look" style="display:block; margin-top:12px; font-size:11px; color:var(--text-muted); font-weight:600">Anything about the look <span class="optional">(optional)</span></label>
+                        <textarea id="da-look" rows="2" placeholder="e.g. dark presentation look, lead with the at-risk list"
+                                  style="width:100%; margin-top:4px; padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:var(--glass-bg); color:var(--text-primary); font-size:12px"></textarea>
+                        <div id="da-build-questions" class="hidden" style="margin-top:12px; padding:10px 12px; border:1px solid var(--border); border-radius:8px">
+                            <strong style="font-size:12px">A few design questions from Claude</strong>
+                            <p class="form-hint" style="font-size:11px; margin:2px 0 8px">Pick an answer or type your own, then press Build again.</p>
+                            <div id="da-build-q-list"></div>
+                        </div>
+                        <p class="form-hint" id="da-build-q-note" style="font-size:11px; margin:6px 0 0"></p>
+                    </div>
+                </div>
             </div>
 
             <!-- Additional Build Options -->
@@ -1029,6 +1065,89 @@ document.addEventListener('change', (e) => {
     }
 });
 
+// ---- Data app (optional output): platforms follow the outputs; Claude's design questions before the build ----
+function daBuildEsc(t) { return String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); }
+
+function daBuildSync() {
+    const on = document.getElementById('w-out-data-app').checked;
+    document.getElementById('data-app-options').style.display = on ? 'block' : 'none';
+    const hosts = {next: getChecked('out-next'), cloud: getChecked('out-pulse')};
+    ['next', 'cloud'].forEach(p => {
+        const cb = document.getElementById('da-plat-' + p);
+        cb.disabled = !hosts[p];
+        if (!hosts[p]) cb.checked = false;
+        document.getElementById(`da-plat-${p}-label`).style.opacity = hosts[p] ? '1' : '0.5';
+    });
+    if (on && !daBuildPlatforms().length) {   // first time: the app goes where the build goes, Next first
+        const first = hosts.next ? 'next' : hosts.cloud ? 'cloud' : '';
+        if (first) document.getElementById('da-plat-' + first).checked = true;
+    }
+    document.getElementById('da-plat-note').textContent = hosts.next || hosts.cloud ? ''
+        : 'Tick Tableau Next or Tableau Pulse above: the app is built on that output\'s data.';
+}
+
+function daBuildPlatforms() {
+    return ['next', 'cloud'].filter(p => document.getElementById('da-plat-' + p).checked);
+}
+
+function daBuildChosen() { return document.getElementById('w-out-data-app').checked && daBuildPlatforms().length > 0; }
+
+let daBuildQuestions = null, daBuildQuestionsKey = '';
+const daBuildQKey = () => JSON.stringify([getVal('company'), (document.getElementById('story-summary') || {}).value || '',
+                                          document.getElementById('da-look').value.trim(), daBuildPlatforms()]);
+
+function daBuildAnswers() {
+    return (daBuildQuestions || []).map((q, i) => {
+        const other = document.getElementById(`da-bq${i}-other`).value.trim();
+        const picked = document.querySelector(`input[name=da-bq${i}]:checked`);
+        return {question: q.question, answer: other || (picked ? picked.value : '')};
+    }).filter(a => a.answer);
+}
+
+// true when the design questions are answered for what's on the page; otherwise shows them and returns false
+async function daBuildEnsureQuestions() {
+    if (daBuildQuestions && daBuildQuestionsKey === daBuildQKey()) return true;
+    const note = document.getElementById('da-build-q-note');
+    note.textContent = 'Claude is reading the story for a few design questions…';
+    const story = [(document.getElementById('story-summary') || {}).value || '', (document.getElementById('story-signal') || {}).value || '',
+                   document.getElementById('da-look').value.trim()].filter(Boolean).join('\n\n');
+    try {
+        const r = await (await fetch(`/api/data-apps/${daBuildPlatforms()[0]}/questions`, {method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({company: getVal('company'), brief: story, source_name: getVal('demo-name') || getVal('company'),
+                                  context: document.getElementById('da-brand').checked
+                                      ? [{name: 'branding.txt', type: 'text', text: 'The app uses the customer\'s own brand (logo, colors, fonts from their website): don\'t ask about colors.'}] : []})})).json();
+        daBuildQuestions = r.ok ? r.questions : [];
+        daBuildQuestionsKey = daBuildQKey();
+        note.textContent = r.ok ? '' : (r.error + ' Building without them.');
+    } catch (e) {
+        daBuildQuestions = []; daBuildQuestionsKey = daBuildQKey(); note.textContent = '';
+    }
+    if (!daBuildQuestions.length) return true;   // nothing to ask: build straight away
+    document.getElementById('da-build-q-list').innerHTML = daBuildQuestions.map((q, i) => `<div style="margin-bottom:10px">
+        <div style="font-size:12px; font-weight:600">${daBuildEsc(q.question)}</div>
+        <div style="display:flex; flex-wrap:wrap; gap:4px 14px; margin:4px 0; font-size:12px">${q.options.map((o, j) =>
+            `<label style="cursor:pointer"><input type="radio" name="da-bq${i}" value="${daBuildEsc(o)}"${j === 0 ? ' checked' : ''}
+             onchange="document.getElementById('da-bq${i}-other').value = ''"> ${daBuildEsc(o)}</label>`).join('')}</div>
+        <input type="text" id="da-bq${i}-other" placeholder="Or type your own answer" style="width:100%; padding:4px 8px; font-size:12px; border-radius:6px; border:1px solid var(--border); background:var(--glass-bg); color:var(--text-primary)"
+            oninput="if (this.value) document.querySelectorAll('input[name=da-bq${i}]').forEach(r => r.checked = false)"></div>`).join('');
+    const box = document.getElementById('da-build-questions');
+    box.classList.remove('hidden');
+    box.scrollIntoView({behavior: 'smooth', block: 'center'});
+    return false;
+}
+
+document.addEventListener('change', (e) => {
+    if (['w-out-data-app', 'w-out-next', 'w-out-pulse'].includes(e.target.id)) daBuildSync();
+    if (e.target.id === 'da-brand') {
+        const web = document.getElementById('da-website');
+        web.style.display = e.target.checked ? 'block' : 'none';
+        const co = (getVal('company') || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (e.target.checked && !web.value && co) web.value = `https://www.${co}.com`;   // a guess: check it
+    }
+});
+document.addEventListener('DOMContentLoaded', daBuildSync);
+
 // ---- Wizard navigation ----
 function goStep(n) {
     document.querySelectorAll('.wizard-step').forEach(el => el.classList.add('hidden'));
@@ -1314,6 +1433,7 @@ function collectMetricsFromTable() {
 }
 
 async function startBuild() {
+    if (daBuildChosen() && !(await daBuildEnsureQuestions())) return;   // the questions show; Build again runs it
     // Reset progress UI for retries
     document.getElementById('progress-fill').style.width = '0%';
     document.getElementById('progress-label').textContent = 'Initializing...';
@@ -1389,7 +1509,14 @@ async function startBuild() {
         brand: {
             primary: getVal('brand-primary') || '',
             secondary: getVal('brand-secondary') || '',
-        }
+        },
+        data_app: daBuildChosen() ? {
+            platforms: daBuildPlatforms(),
+            design: daBuildAnswers(),
+            look: document.getElementById('da-look').value.trim(),
+            brand: document.getElementById('da-brand').checked,
+            website: document.getElementById('da-brand').checked ? document.getElementById('da-website').value.trim() : '',
+        } : null,
     };
 
     const r = await fetch('/api/build/start', {

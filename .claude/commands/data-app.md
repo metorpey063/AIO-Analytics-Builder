@@ -76,12 +76,19 @@ while the company and description don't change.
 
 Optional. Blank builds around the demo's story (AIO demo) or what the data shows.
 
+Then ask (buttons): **Use the customer's branding?** Yes pulls the logo, colors and fonts from the company's website
+(ask for the URL) and builds the app with them; it stays on for later revisions. No uses the theme's colors.
+
 ### Step 4 — Build (writes to the org / site — confirm first)
 
 ```bash
-python3 -m dataapps next build --profile <key> --source <SDM apiName> --dest <workspace name> [--ask "..."]
-python3 -m dataapps cloud build --profile <key> --source <datasource LUID> --dest <project LUID> [--ask "..."]
+python3 -m dataapps next build --profile <key> --source <SDM apiName> --dest <workspace name> [--ask "..."] [--brand <website>]
+python3 -m dataapps cloud build --profile <key> --source <datasource LUID> --dest <project LUID> [--ask "..."] [--brand <website>]
 ```
+
+`--brand <website>` reads the brand with `customer_qa.brand` (the logo saved as `demos/{slug}/data_app_logo.<ext>`);
+a bare `--brand` uses the story research's brand colors only. Cloud packages the logo; Next gets it in an AIO-written
+`src/brand.ts` the page imports, so Claude never handles the image.
 
 3–8 minutes. Prints `[step] …` lines and a final `RESULT {json}` with the app URL and Claude's summary.
 For Cloud, show the user the rendered image (Read `demos/{slug}/{slug}_data_app.png`).
