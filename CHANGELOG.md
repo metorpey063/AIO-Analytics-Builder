@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — A failed data app publish keeps Claude's change (v2.44.6)
+
+### Fixed
+- When a Tableau Next data app change failed after Claude had written it (a publish or MCP error), the written change was thrown away and trying again meant another full Claude call (26 minutes for Brad's redesign). The change is now saved in the app's checkpoint (`pending`) until it's published. In the chat, "try again" or the same request sent again publishes it with no new Claude call, and the failure reply says so. The saved change is used only while the app is still the one it was written against (`dataapps.common.pending_change`). Tests in `tests/test_data_app_pending.py`
+
+---
+
 ## 2026-12-07 — Rev Intel walkthrough: Account Lifecycle on the Account page; demo work orders survive the Sunday refresh (v2.44.5)
 
 ### Changed

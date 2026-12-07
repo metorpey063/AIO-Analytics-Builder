@@ -602,7 +602,7 @@ def build(profile, sdm, workspace, slug=None, ask="", feedback="", repackage=Fal
     C.save_cp(slug, "next", cp)
     C.step("source", "done")
 
-    current = None
+    current, drafted = None, False
     if feedback and cp.get("app"):
         current = {"spec": cp["app"]["spec"], "page": cp["app"]["page"]}
     if repackage:
@@ -610,7 +610,15 @@ def build(profile, sdm, workspace, slug=None, ask="", feedback="", repackage=Fal
             raise SystemExit(f"No Tableau Next data app recorded in demos/{slug} to republish.")
         app = dict(cp["app"])
     else:
-        app = author(org, prof, slug, cp["app_name"], label, C.story_brief(demo_cp), ask, current, feedback or None)
+        app = C.pending_change(cp, feedback)
+        drafted = bool(app) and C.pending_drafted(cp)
+        if app:
+            print("  publishing the change Claude already wrote for this request (its publish failed last time)", flush=True)
+        else:
+            app = author(org, prof, slug, cp["app_name"], label, C.story_brief(demo_cp), ask, current, feedback or None)
+            if feedback:
+                C.keep_pending(cp, feedback, app)
+                C.save_cp(slug, "next", cp)
     cp["label"] = app.get("label") or label
     app["label"] = cp["label"]
     app.setdefault("description", f"{prof['label']} data app")
@@ -619,7 +627,7 @@ def build(profile, sdm, workspace, slug=None, ask="", feedback="", repackage=Fal
     for attempt in range(MAX_PUBLISH_FIXES + 1):
         C.step("draft", "writing the app")
         write_draft(client, cp, app)
-        if attempt == 0 and not repackage:
+        if attempt == 0 and not repackage and not drafted:
             C.push_history(cp)
         cp["app"] = {k: app[k] for k in ("spec", "page", "summary", "findings", "changes") if k in app}
         C.save_cp(slug, "next", cp)
@@ -636,6 +644,8 @@ def build(profile, sdm, workspace, slug=None, ask="", feedback="", repackage=Fal
                      {"spec": app["spec"], "page": app["page"]}, "Fix these build-check findings from the server:\n" + findings)
         app["label"] = cp["label"]
         app.setdefault("description", f"{prof['label']} data app")
+    cp.pop("pending", None)
+    C.save_cp(slug, "next", cp)
     C.step("publish", "done")
     C.step("deploy", "deploying to the workspace")
     wait_deploy(client, cp)

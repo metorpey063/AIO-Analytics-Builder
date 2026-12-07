@@ -272,6 +272,44 @@ def quick_claude(system, user, max_tokens=2000):
     return llm.call(system, user, effort="low", max_tokens=max_tokens, model=pick("chat")).strip()
 
 
+def app_fingerprint(app):
+    """A short hash of an app's content, to tell whether a saved change was written against it."""
+    import hashlib
+    return hashlib.sha1(json.dumps(app or {}, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def keep_pending(cp, feedback, app):
+    """Save a change Claude has written before it's published. A long revise that failed after Claude
+    finished (Brad 2026-12-07: MCP concurrent_request at publish, 26 minutes in) can then be
+    published again without another Claude call."""
+    cp["pending"] = {"feedback": feedback, "base": app_fingerprint(cp.get("app")),
+                     "result": app_fingerprint(_recorded(app)), "app": app}
+
+
+def _recorded(app):
+    return {k: app[k] for k in ("spec", "page", "summary", "findings", "changes") if k in app}
+
+
+def pending_change(cp, feedback):
+    """The saved change for this same request, or None. It counts while the app is still the one it was
+    written against, or is already this change (the draft was written, the publish failed); otherwise
+    the app has moved on and the saved change is dropped."""
+    pend = cp.get("pending")
+    if not pend:
+        return None
+    now = app_fingerprint(cp.get("app"))
+    if now not in (pend.get("base"), pend.get("result")):
+        cp.pop("pending", None)
+        return None
+    return pend["app"] if feedback and pend.get("feedback") == feedback else None
+
+
+def pending_drafted(cp):
+    """True when the recorded app already is the saved change (so it isn't pushed to history twice)."""
+    pend = cp.get("pending") or {}
+    return bool(pend) and app_fingerprint(cp.get("app")) == pend.get("result")
+
+
 def push_history(cp, keep=10):
     """Keep the app being replaced, so a revise can be undone."""
     if cp.get("app"):

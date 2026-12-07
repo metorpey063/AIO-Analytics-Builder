@@ -2350,8 +2350,14 @@ def _da_chat_outcome(platform, slug, job):
     else:
         # The error is the job's last line; earlier ones can be the echoed request, so don't join them
         tail = [l for l in job["lines"] if l.strip() and not l.startswith("  note") and not l.startswith("[")][-1:]
-        msg = {"role": "assistant", "ok": False,
-               "text": "That change didn't go through, and the app is unchanged. " + (tail[0].strip()[:400] if tail else "")}
+        pend = cp.get("pending") if job["action"] == "build" else None
+        if pend:   # Claude finished; only the publish failed. Remember the request so sending it again reuses it
+            pend["request"] = next((m["text"] for m in reversed(cp.get("chat", [])) if m.get("role") == "user"), "")
+            head = ("That change didn't go through, and the app in the org is unchanged. Claude's version of it is "
+                    "saved: say \"try again\" to publish it without rewriting it. ")
+        else:
+            head = "That change didn't go through, and the app is unchanged. "
+        msg = {"role": "assistant", "ok": False, "text": head + (tail[0].strip()[:400] if tail else "")}
     msg["at"] = time.strftime("%Y-%m-%d %H:%M")
     cp.setdefault("chat", []).append(msg)
     DA.save_cp(slug, platform, cp)
@@ -2361,9 +2367,10 @@ CHAT_SYSTEM = """You help a Salesforce SE adjust a data app they built for a dem
 - "change": they want the app changed (layout, charts, KPIs, colors, wording, what is shown, filters, the map...).
 - "question": they ask about the app or its data (what a number means, where something is, how it works).
 - "undo": they want the previous version back.
-Return ONE JSON object and nothing else: {"intent": "change"|"question"|"undo", "answer": "..."}.
+- "retry": they ask to try the last change again after it failed ("try again", "retry", "publish it").
+Return ONE JSON object and nothing else: {"intent": "change"|"question"|"undo"|"retry", "answer": "..."}.
 For a question, "answer" is 2-4 plain sentences from the app context below (never invent numbers that aren't in it).
-For a change, "answer" is one short sentence saying what you'll do. For undo, "answer" is empty."""
+For a change, "answer" is one short sentence saying what you'll do. For undo and retry, "answer" is empty."""
 
 
 @app.route("/api/data-apps/<platform>/questions", methods=["POST"])
@@ -2437,8 +2444,15 @@ def data_apps_chat(platform):
         cmd = [sys.executable, "-u", "-m", "dataapps", platform, "undo", "--slug", slug]
         action = "undo"
     else:
-        # The change, with the recent conversation so "make that bigger" resolves
-        feedback = "Recent conversation with the SE about this app:\n" + recent + "\n\nMake the latest request."
+        # The change, with the recent conversation so "make that bigger" resolves. A change Claude already
+        # wrote whose publish failed is published as it is on a retry or the same request sent again
+        # (the build matches it by this feedback text), with no new Claude call.
+        pend = cp.get("pending") if platform == "next" else None
+        if pend and pend.get("feedback") and (intent == "retry" or message == pend.get("request")):
+            feedback = pend["feedback"]
+            decided["answer"] = "Publishing the change I already wrote for that request."
+        else:
+            feedback = "Recent conversation with the SE about this app:\n" + recent + "\n\nMake the latest request."
         if platform == "next":
             source, dest = cp.get("sdm"), cp.get("workspace")
         else:
