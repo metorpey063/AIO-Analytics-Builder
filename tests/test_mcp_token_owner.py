@@ -127,3 +127,25 @@ class ConcurrentRefreshIsRetried(McpTokenSavedUnderItsOwnConnection):
             with self.assertRaises(RuntimeError):
                 mcp_client.MCPClient(connections.load_config("other")).authenticate()
         self.assertEqual(post.call_count, 5)
+
+
+class RefreshNeverHoldsTheConfigLock(McpTokenSavedUnderItsOwnConnection):
+    """A stalled token call held config.json.lock 12+ minutes (2026-12-07 spike): the request runs outside it."""
+
+    def test_lock_is_free_during_the_request_and_a_timeout_is_retried(self):
+        import fcntl
+        calls = []
+        def fake_post(url, data=None, **kw):
+            with open(str(self.cfg) + ".lock", "a") as fh:   # another process can take the lock meanwhile
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertEqual(kw.get("timeout"), mcp_client.TOKEN_TIMEOUT)
+            calls.append(1)
+            if len(calls) == 1:
+                raise mcp_client.requests.exceptions.Timeout("read timed out")
+            resp = mock.Mock(status_code=200, text="")
+            resp.json.return_value = {"access_token": "at"}
+            return resp
+        with mock.patch.object(mcp_client.requests, "post", side_effect=fake_post), \
+                mock.patch.object(mcp_client.time, "sleep"):
+            self.assertEqual(mcp_client.MCPClient(connections.load_config("other")).authenticate(), "at")
+        self.assertEqual(len(calls), 2)

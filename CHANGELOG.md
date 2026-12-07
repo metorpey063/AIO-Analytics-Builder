@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — MCP login never holds the config lock over a network call (v2.44.7)
+
+### Fixed
+- v2.44.4 held `config.json.lock` while the MCP token request ran. A token call that stalled (seen once, 12+ minutes) kept the lock the whole time, so every other AIO process that saves config (token refreshes, builds) waited on it. Refreshes now queue on a lock inside the process only, the token call has a 60-second read timeout, and a stalled call is retried like `concurrent_request`. Test in `tests/test_mcp_token_owner.py` (fails on the v2.44.4 code)
+
+---
+
 ## 2026-12-07 — A failed data app publish keeps Claude's change (v2.44.6)
 
 ### Fixed

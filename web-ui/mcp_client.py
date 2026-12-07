@@ -7,6 +7,7 @@ Authenticates with the MCP ECA OAuth credentials (mcp_api scope).
 import json
 import os
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -17,6 +18,8 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import aio_http as requests  # noqa: E402  (requests with a default timeout; lives in the project root)
 
 MCP_ENDPOINT = "https://api.salesforce.com/platform/mcp/v1/analytics/tableau-next-pilot"
+TOKEN_TIMEOUT = (15, 60)            # a token call answers in a second or two; a stalled one is retried
+_REFRESH_LOCK = threading.Lock()    # one MCP refresh at a time in this process
 
 
 class MCPClient:
@@ -48,24 +51,31 @@ class MCPClient:
             raise RuntimeError("No MCP refresh token. Click 'Authorize MCP' in Setup to authenticate.")
 
         # Salesforce refuses a refresh while another one on the same token is in flight (400
-        # concurrent_request; Brad 2026-12-07, after a 26-minute redesign, at the publish step). AIO's
-        # own refreshes queue on the config lock; a refresh from outside AIO is waited out and retried
+        # concurrent_request; Brad 2026-12-07, after a 26-minute redesign, at the publish step). This
+        # process's refreshes queue on a thread lock; one from another process is waited out and retried
         # with whatever token the connection holds by then (the other refresh may have rotated it).
-        from connections import config_lock
-        owner = None
+        # Never hold config_lock() over the request: a token call that stalled held it 12+ minutes and
+        # would have stopped every other AIO process from saving config.
+        owner, r, err = None, None, ""
         for wait in (2, 4, 8, 15, 0):
-            with config_lock():
+            with _REFRESH_LOCK:
                 owner, refresh_token = self._current_refresh_token(owner, refresh_token)
-                r = self._refresh(refresh_token)
-                if r.status_code == 200:
+                try:
+                    r, err = self._refresh(refresh_token), ""
+                except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+                    r, err = None, f"no answer from {self.sf_login_url} ({type(e).__name__})"
+                if r is not None and r.status_code == 200:
                     self._save_rotated(r.json(), refresh_token, owner)
                     break
-            if r.status_code != 400 or "concurrent_request" not in r.text or not wait:
+            busy = r is None or (r.status_code == 400 and "concurrent_request" in r.text)
+            if not busy or not wait:
                 break
-            print(f"  MCP login: Salesforce is busy with another refresh of this login; retrying in {wait}s",
-                  flush=True)
+            print(f"  MCP login: {err or 'Salesforce is busy with another refresh of this login'}; "
+                  f"retrying in {wait}s", flush=True)
             time.sleep(wait)
 
+        if r is None:
+            raise RuntimeError(f"MCP auth failed: {err}")
         if r.status_code != 200:
             raise RuntimeError(f"MCP auth failed: {r.status_code} {r.text[:300]}")
         return self.access_token
@@ -78,12 +88,12 @@ class MCPClient:
         }
 
         # Try without code_verifier first (works for most ECAs)
-        r = requests.post(f"{self.sf_login_url}/services/oauth2/token", data=data)
+        r = requests.post(f"{self.sf_login_url}/services/oauth2/token", data=data, timeout=TOKEN_TIMEOUT)
 
         # If that fails with "invalid code verifier", retry WITH the verifier (PKCE-enforced ECAs)
         if r.status_code != 200 and "code verifier" in r.text.lower() and self.sf.get("mcp_code_verifier"):
             data["code_verifier"] = self.sf["mcp_code_verifier"]
-            r = requests.post(f"{self.sf_login_url}/services/oauth2/token", data=data)
+            r = requests.post(f"{self.sf_login_url}/services/oauth2/token", data=data, timeout=TOKEN_TIMEOUT)
         return r
 
     def _current_refresh_token(self, owner, refresh_token):
