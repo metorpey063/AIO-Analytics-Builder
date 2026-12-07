@@ -4,6 +4,14 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — Data apps: rate KPIs show as %, room around the logo (v2.45.2)
+
+### Fixed
+- Tableau Next data app KPI tiles showed 0-1 rates as 0.86 instead of 86%: the UI kit only formats percent when the query result marks it, and a Percentage calc can come back unmarked. The reference now has Claude pass `format` on rate tiles, and the app check flags a rate tile without one before publishing
+- A branded Next app's logo sat tight against the top-left corner: the branding instructions now give the header padding
+
+---
+
 ## 2026-12-07 — MCP logins reuse their access token (v2.45.1)
 
 ### Fixed

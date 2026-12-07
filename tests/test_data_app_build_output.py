@@ -129,3 +129,25 @@ class BuildPhase(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KpiRateFormat(unittest.TestCase):
+    """A 0-1 rate KPI with no format showed 0.86 (VV Next app, 2026-12-07): the check asks for one."""
+
+    def problems(self, tile, value):
+        page = GOOD_PAGE.replace('<KpiTile queryId="kpi" label="X" trendQueryId="trend" />', tile)
+        with mock.patch.object(nxt, "run_query", return_value=([{"x": value}], None, [])):
+            return [p for p in nxt.check_app(None, PROF, spec("kpi", "trend"), page, "AIO_vv_demo")[0] if "KpiTile" in p]
+
+    def test_rate_without_format_is_flagged(self):
+        got = self.problems('<KpiTile queryId="kpi" label="CSAT" trendQueryId="trend" />', 0.86)
+        self.assertEqual(len(got), 1)
+        self.assertIn("0.86", got[0])
+
+    def test_rate_with_format_passes(self):
+        tile = '<KpiTile queryId="kpi" label="CSAT" trendQueryId="trend" format={(v) => `${(v * 100).toFixed(1)}%`} />'
+        self.assertEqual(self.problems(tile, 0.86), [])
+
+    def test_other_values_pass(self):
+        self.assertEqual(self.problems('<KpiTile queryId="kpi" label="Minutes" trendQueryId="trend" />', 12.8), [])
+        self.assertEqual(self.problems('<KpiTile queryId="kpi" label="Count" trendQueryId="trend" />', 1), [])

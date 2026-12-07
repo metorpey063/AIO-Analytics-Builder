@@ -164,8 +164,10 @@ def brand_brief(brand, platform, slug):
     else:
         lines.append(f"- Set accent: '{brand['primary']}' in the PageShell theme")
         lines.append("- `import { LOGO, BRAND_FONT } from '../brand';` (AIO supplies this file): " +
-                     ("show the logo in the header, e.g. <img src={LOGO} alt=\"\" style={{ height: 32 }} /> beside the "
-                      "AppHeader; " if has_logo else "LOGO is an empty string (no logo was found), so don't show it; ") +
+                     ("show the logo in the header with room around it (it sat tight against the top-left corner), e.g. "
+                      "<div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '12px 8px 6px' }}>"
+                      "<img src={LOGO} alt=\"\" style={{ height: 32, display: 'block' }} /><AppHeader … /></div>; "
+                      if has_logo else "LOGO is an empty string (no logo was found), so don't show it; ") +
                      "put fontFamily: BRAND_FONT on the page's outer wrapper")
     return "\n".join(lines)
 

@@ -431,6 +431,7 @@ def check_app(org, prof, spec, page, app_name, brand=False):
         problems.append("the page must not call fetch or set raw HTML")
     # Queries: each must run and return rows
     used = set(re.findall(r"""(?:queryId|trendQueryId|optionsId)\s*[=:]\s*\{?\s*['"]([^'"]+)['"]""", page))
+    first_rows = {}
     for q in queries:
         inner = (q.get("query") or {}).get("query") or {}
         kind = (q.get("query") or {}).get("kind")
@@ -450,12 +451,55 @@ def check_app(org, prof, spec, page, app_name, brand=False):
             problems.append(f'query {q.get("id")} returns no rows')
         else:
             q["_rows"] = len(rows)
+            first_rows[q.get("id")] = rows
         if q.get("id") not in used and q.get("id") not in [((f.get("options") or {}).get("options") or {}).get("queryId")
                                                            for f in spec["data"].get("filters") or []]:
             notes.append(f'{q.get("id")}: in the spec but not used on the page')
     for q in queries:
         q.pop("_rows", None)
+    problems += _kpi_format_problems(page, first_rows)
     return problems, notes
+
+
+def _jsx_tags(page, name):
+    """The attribute text of every <name …> tag, read with brace depth (attributes hold `=>`)."""
+    out, i = [], 0
+    while True:
+        i = page.find(f"<{name}", i)
+        if i < 0:
+            return out
+        j, depth = i + len(name) + 1, 0
+        if j < len(page) and (page[j].isalnum() or page[j] == "_"):   # <KpiTileShell: another component
+            i = j
+            continue
+        while j < len(page):
+            c = page[j]
+            if c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+            elif c == ">" and depth == 0:
+                break
+            j += 1
+        out.append(page[i + len(name) + 1:j])
+        i = j
+
+
+def _kpi_format_problems(page, results):
+    """A KpiTile showing a 0-1 rate needs its own format: the semantic engine doesn't always mark a Percentage calc
+    as percent in the result, and the tile then shows 0.86 (VV, 2026-12-07)."""
+    problems = []
+    for attrs in _jsx_tags(page, "KpiTile"):
+        m = re.search(r"""\bqueryId\s*=\s*\{?\s*['"]([^'"]+)['"]""", attrs)
+        if not m or re.search(r"\bformat\s*=", attrs) or m.group(1) not in results:
+            continue
+        rows = results[m.group(1)]
+        nums = [v for v in (rows[0] if len(rows) == 1 and isinstance(rows[0], dict) else {}).values()
+                if isinstance(v, (int, float)) and not isinstance(v, bool)]
+        if nums and all(0 <= v <= 1 for v in nums) and any(0 < v < 1 for v in nums):
+            problems.append(f'KpiTile "{m.group(1)}" shows a 0-1 rate ({nums[0]:.2f}) with no format, so it reads '
+                            f'"{nums[0]:.2f}": add format={{(v) => `${{(v * 100).toFixed(1)}}%`}}')
+    return problems
 
 
 def author(org, prof, slug, app_name, label, story, ask, current=None, feedback=None, brand=False):

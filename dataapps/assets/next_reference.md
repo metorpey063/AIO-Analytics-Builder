@@ -44,8 +44,8 @@ AppField: set exactly ONE of `field` / `calculatedFieldApiName` / `calculation`,
   - Before/after a recent window as two measures:
     `AVG(IF [Display_Date] >= DATEADD('month', -3, TODAY()) THEN [Obj].[field] END)` (and `<` for before).
   - A formula that calls SUM/AVG/COUNT/COUNTD/MIN/MAX is a measure without `aggregation`.
-  - Multiply a 0-1 rate by 100 in a calculation only when it feeds a chart that has no percent format
-    (calculation results come back as plain numbers; governed calcs keep their percent format).
+  - Multiply a 0-1 rate by 100 in a calculation when it feeds a chart, a label or a table (calculation results
+    come back as plain numbers, and governed Percentage calcs often come back unmarked too, so 0.86 would show).
 
 A monthly trend of a `sum` measure dips in the current, partial month: trend it with `avg` instead.
 
@@ -111,7 +111,9 @@ Components (props are exact; nothing else type-checks, so a wrong prop is a runt
   `trendQueryId` (a monthly query of the same measure, ascending), `trendPoints` (how many months the spark and its
   delta pill cover; 4 = this month vs 3 months back, default 12), `sparkGoodDirection="down"` for lower-is-better,
   `accent` (a 4px stripe on the tile; use it on the primary KPI), `insight` (a sentence shown on hover: what moved and
-  where), `entryIndex`. The value formats itself from the result (percent calcs show as %). The delta pill compares
+  where), `entryIndex`, `format` (a function from the value to its text). Currency and percent values format
+  themselves only when the result marks them, and a Percentage calc often comes back unmarked (it then shows 0.86),
+  so give every 0-1 rate tile ``format={(v) => `${(v * 100).toFixed(1)}%`}``; AIO's check flags one without it. The delta pill compares
   the first and last trend points, so leave the partial current month out of a Sum measure's trend query.
 - `FindingSection` `finding` (slug), `region` (`"hero"` | `"row"` | `"detail"`), `arrangement`
   (`"stacked"` | `"pair"` inside a ChartRow | `"right"` | `"band"`), `form` (a word: `"multi-line"`,
