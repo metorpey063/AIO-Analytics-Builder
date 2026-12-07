@@ -4,6 +4,16 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — Rev Intel walkthrough: Account Lifecycle on the Account page; demo work orders survive the Sunday refresh (v2.44.5)
+
+### Changed
+- The Rev Intel walkthrough's step 5 (the whole account on its record page) is the **Account Lifecycle** dashboard when it's built (it replaced Account 360 on the Account page; Opportunity 360 stays on the Opportunity page), else Account 360 as before. Its lines are read from the featured account's lifecycle rows: the lit tiles and their next steps, the stage path, the most urgent actions and the line to say. The step's screenshot scrolls to the dashboard (`scroll_offset`, a new screenshot option, clears the record page's sticky header). "Before the demo" says to run `lifecycle --load` after the roll
+
+### Fixed
+- The SDO's Field Service Weekly Refresh (Sundays 6 AM ET) set 8 demo work orders to In Progress on 2026-12-06, so the featured account's project kick-off vanished from "Starting in 30 days". `lifecycle --apply` now puts each demo work order back to its planned status (one whose start date has passed stays In Progress)
+
+---
+
 ## 2026-12-07 — MCP login survives a concurrent refresh (v2.44.4)
 
 ### Fixed

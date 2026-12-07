@@ -182,6 +182,23 @@ def _flows(names, version_by_name=None):
     return out
 
 
+def _work_order_moves(today=None):
+    """Puts each demo work order back to its planned status. Org jobs rewrite them: the SDO's Field Service Weekly
+    Refresh (Sundays 6 AM ET) moved 8 of them, Red River's kick-off among them, to In Progress on 2026-12-06.
+    A project planned as New or Scheduled whose start date has passed is In Progress, as it would be for real."""
+    today = today or date.today()
+    want = {r["Demo_External_ID__c"]: r["Status"] for r in plan(today)[0]["WorkOrder"]}
+    moves = []
+    for w in A.query(f"SELECT Demo_External_ID__c, Status, StartDate FROM WorkOrder WHERE Demo_External_ID__c LIKE '{C.EXT_PREFIX}-LC-%'"):
+        status = want.get(w["Demo_External_ID__c"])
+        if status in ("New", "Scheduled") and w.get("StartDate") and w["StartDate"][:10] <= today.isoformat():
+            status = "In Progress"
+        if status and status != w["Status"]:
+            moves.append({"Demo_External_ID__c": w["Demo_External_ID__c"], "Status": status})
+    print(f"  work orders back to their planned status: {len(moves)}")
+    return moves
+
+
 def run(apply=False, reset=False):
     if reset:
         rows = {o: A.query(f"SELECT Id FROM {o} WHERE Demo_External_ID__c LIKE '{C.EXT_PREFIX}-LC-%'") for o in OBJS}
@@ -223,6 +240,7 @@ def run(apply=False, reset=False):
     paused = _flows(PAUSE_ON_WORK_ORDER)
     try:
         A.bulk("upsert", "WorkOrder", strip(recs["WorkOrder"]), ext_id="Demo_External_ID__c", cols=cols(recs["WorkOrder"]))
+        A.bulk("upsert", "WorkOrder", _work_order_moves(), ext_id="Demo_External_ID__c", cols=["Demo_External_ID__c", "Status"])
     finally:
         _flows(PAUSE_ON_WORK_ORDER, paused)
         print(f"  restored flows: {paused}")

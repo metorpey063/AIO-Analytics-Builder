@@ -208,6 +208,56 @@ def _account360(name):
             ("Say:", f"“{close}, and I know what to bring: the product its peers already buy.”")]
 
 
+def _lifecycle(acct_id, name):
+    """Step 5's lines from the Account Lifecycle dashboard (`lifecycle --load`) when it's built: the tiles, the path
+    and the next actions for the featured account, from the same rows the dataset holds. None when it isn't built,
+    and the step falls back to Account 360."""
+    try:
+        from revintel import apply as A, lifecycle as L
+        if not A.load_cp().get("lifecycle_dashboard"):
+            return None
+        rows = [r for r in L.dataset_rows() if r["AccountId"] == acct_id]
+    except (Exception, SystemExit) as ex:   # the walkthrough still builds without it
+        print(f"  (Account Lifecycle step skipped: {str(ex)[:200]})")
+        return None
+    if not rows:
+        return None
+    n = e(name)
+    alerts = sorted((r for r in rows if r["Alert"]), key=lambda r: (r["Priority"], r["Days_Out"] if r["Days_Out"] != "" else 0))
+    lit = [(short, sum(r[f] for r in rows), hint) for f, _, short, _, _, hint in L.TILES]
+    on = [f"<b>{e(s)}</b> {c} (<i>{e(h)}</i>)" for s, c, h in lit if c]
+    off = [e(s) for s, c, _ in lit if not c]
+    stage = lambda k: [r for r in rows if r["Stage"] == k]   # noqa: E731
+    deals, quotes, contracts, projects = (stage(k) for k in ("1 Opportunity", "2 Quote", "3 Contract", "4 Project"))
+    awaiting = sum(1 for r in contracts if r["Status"] == "Awaiting Signature")
+    upcoming = sum(1 for r in projects if r["Status"] in ("New", "Scheduled"))
+    sees = [f"The header reads <b>{len(alerts)} item{'s' if len(alerts) != 1 else ''} need{'' if len(alerts) != 1 else 's'} action</b>. "
+            + (f"Lit tiles: {'; '.join(on)}. " if on else "")
+            + (f"{', '.join(off)} {'read' if len(off) > 1 else 'reads'} <b>All clear</b>." if off else ""),
+            f"The path: <b>{len(deals)}</b> deal{'s' if len(deals) != 1 else ''} ({money(sum(r['Amount'] or 0 for r in deals))} open) › "
+            f"<b>{len(quotes)}</b> proposal{'s' if len(quotes) != 1 else ''} › <b>{len(contracts)}</b> contract{'s' if len(contracts) != 1 else ''}"
+            f" ({awaiting} awaiting signature) › <b>{len(projects)}</b> project{'s' if len(projects) != 1 else ''} ({upcoming} upcoming)."]
+    if alerts:
+        sees.append("<b>Next actions</b>, most urgent first: " + "; ".join(
+            f"{e(r['Signal'])} {e(r['Item'])} ({e(r['Timing'])})" for r in alerts[:5]) + ".")
+    first = alerts[0] if alerts else None
+    starting = next((r for r in alerts if r["F_Starting"]), None)
+    unsigned = next((r for r in alerts if r["F_Unsigned"]), None)
+    if unsigned and starting:
+        close = (f"Crews start {e(starting['Timing'].lower())} on work whose contract has been "
+                 f"{e(unsigned['Timing'].lower())} for a signature. That's the call I make today")
+    elif first:
+        close = f"The first thing to do is right at the top: {e(first['Signal'].split(' ', 1)[-1].lower())}, {e(first['Timing'].lower())}"
+    else:
+        close = "Nothing needs action on this account, and the page says so"
+    return [("Say:", "“I don't have to go to an analytics app for this. The whole lifecycle is on the account itself.”"),
+            ("Action:", f"Open the <b>{n}</b> Account record (the <b>Related</b> tab). <b>Account Lifecycle</b> follows the "
+                        "record, so the tiles, the path and the list are this account only."
+                        + (f" Click <b>{e(first['Item'])}</b> in Next actions: it opens the record." if first else "")),
+            ("Audience sees:", " ".join(sees)),
+            ("Say:", f"“{close}. Opportunity, proposal, contract and project, on the page I already work on.”")]
+
+
 def build(plan=None, categories=None):
     plan = plan or _load(os.path.join(OUT, "plan.json"), None)
     if not plan:
@@ -502,10 +552,12 @@ def build(plan=None, categories=None):
             + ([("Then:", "Whitespace counts anything ever bought, so a dropped product shows as purchased, not as a gap.")] if val else []),
              ("4c", lead_c, EAM_DASH, {"clicks": ["Where to Sell", "Whitespace", "Cluster Analysis"], "select_bar": nm}))
 
-    a360 = _account360(accts[hero[3]]["Name"]) if hero else None
-    if a360:
-        step(f"5. The whole account on its record page", a360,
-             ("5", lead_c, None, {"record": ["Account", accts[hero[3]]["Name"]]}))
+    # the Account page holds Account Lifecycle when it's built (it replaced Account 360 there), else Account 360
+    life = _lifecycle(hero[3], accts[hero[3]]["Name"]) if hero else None
+    a360 = None if life or not hero else _account360(accts[hero[3]]["Name"])
+    if life or a360:
+        step(f"5. The whole account on its record page", life or a360,
+             ("5", lead_c, None, {"record": ["Account", accts[hero[3]]["Name"]], **({"scroll_to": "Account Lifecycle", "scroll_offset": 160} if life else {})}))
 
     part(f"Part Two: Sales Leader ({names.get(leader, leader)})")
     step("6. How is the team pacing?", [
@@ -601,7 +653,8 @@ def build(plan=None, categories=None):
              "<li>On the Update Rev Intel page, run <b>Roll + add deals, then refresh CRM Analytics</b> a day or two before. "
              "It moves deals forward so the “last 7 days” tiles and Changes tabs show activity. The refresh takes about an "
              "hour and the dashboards are half-updated while it runs, so don't run it the day of the demo. "
-             "Account 360 reads the same CRM Analytics datasets, so it updates with the refresh.</li>"
+             "Account 360 reads the same CRM Analytics datasets, so it updates with the refresh. Account Lifecycle doesn't: "
+             "run <code>lifecycle --load</code> after the roll (no refresh needed), so its timing is current.</li>"
              f"<li>Click through once: {lc}'s team shows the Commit deal"
              + (f", {e(accts[hero[3]]['Name'])} is in the EAM list with its product drop" if hero else "")
              + f", and the Commit Calculator opens on the current quarter for {lk}.</li>"

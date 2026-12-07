@@ -235,6 +235,8 @@ def _capture(page, shot, url):
         if t:
             t.scroll_into_view_if_needed()
             t.evaluate("e => e.scrollIntoView({block: 'start'})")   # section heading at the top of the shot
+            if shot.get("scroll_offset"):   # a record page's sticky header covers the top: stop this many px short
+                page.mouse.wheel(0, -shot["scroll_offset"])
             page.wait_for_timeout(3000)
         else:
             notes.append(f"{shot['scroll_to']!r} not on the page")
