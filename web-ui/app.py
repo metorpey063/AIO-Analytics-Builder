@@ -671,22 +671,22 @@ def test_tableau():
 
         ds_count = 0
         try:
-            all_ds, _ = server.datasources.get()
-            ds_count = len(all_ds) if all_ds else 0
+            _, page = server.datasources.get()   # one page; the total is the whole site (it capped at 100)
+            ds_count = page.total_available or 0
         except Exception:
             pass
 
         project_count = 0
         try:
-            all_proj, _ = server.projects.get()
-            project_count = len(all_proj) if all_proj else 0
+            _, page = server.projects.get()
+            project_count = page.total_available or 0
         except Exception:
             pass
 
         wb_count = 0
         try:
-            all_wb, _ = server.workbooks.get()
-            wb_count = len(all_wb) if all_wb else 0
+            _, page = server.workbooks.get()
+            wb_count = page.total_available or 0
         except Exception:
             pass
 
@@ -1434,7 +1434,11 @@ def build_start():
     if existing and existing.running():
         # Already building this one (double click, or a reload mid-build): show that build's
         # progress, replayed from the start, instead of starting a second one over the same folder
-        return jsonify({"ok": True, "build_id": build_id, "already_running": True})
+        # Say so: the settings in this request (a Data App ticked since, say) don't reach the running build
+        # (2026-12-07: a second Build click with Data App ticked was silently attached to the first build)
+        return jsonify({"ok": True, "build_id": build_id, "already_running": True,
+                        "note": "This demo is already building, so this shows that build. Changes made since it "
+                                "started (outputs, Data App, branding) don't apply to it: build again when it finishes."})
     channel = progress_queues[build_id] = ProgressChannel()
     _prune_channels(progress_queues)
 

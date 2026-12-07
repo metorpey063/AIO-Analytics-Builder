@@ -168,8 +168,9 @@ def ensure_validation_datasource(server, auth_token, site_id, server_url):
 
     # Publish
     proj_name = "Pulse Validator"
-    all_projects, _ = server.projects.get()
-    proj = next((p for p in all_projects if p.name == proj_name), None)
+    opts = TSC.RequestOptions(pagesize=1000)   # every page: the first 100 can miss it and create a duplicate
+    opts.filter.add(TSC.Filter(TSC.RequestOptions.Field.Name, TSC.RequestOptions.Operator.Equals, proj_name))
+    proj = next((p for p in TSC.Pager(server.projects, opts) if p.name == proj_name), None)
     if not proj:
         proj = server.projects.create(TSC.ProjectItem(name=proj_name))
 

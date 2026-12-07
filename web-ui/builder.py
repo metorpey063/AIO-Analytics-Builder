@@ -322,7 +322,13 @@ _build_log = threading.local()
 
 
 def start_build_log(q, path, header):
-    """Create a build's log file and attach it to that build's progress channel and thread."""
+    """Create a build's log file and attach it to that build's progress channel and thread. The previous run's log
+    is kept as <name>.prev.log: a rebuild used to overwrite the only record of why the first run skipped a step."""
+    if os.path.exists(path):
+        try:
+            os.replace(path, path[:-4] + ".prev.log" if path.endswith(".log") else path + ".prev")
+        except OSError:
+            pass
     with open(path, "w") as f:
         f.write(header)
     _build_log.path = path
@@ -2112,7 +2118,7 @@ def pulse_build(build_id, df, slug, company, config, metric_config, story_config
             from twb_builder import build_twb, publish_twb, get_datasource_content_url
 
             ds_content_url = get_datasource_content_url(
-                cp["pulse_datasource_name"], cp["pulse_project_id"], server)
+                cp["pulse_datasource_name"], cp["pulse_project_id"], server, cp.get("pulse_datasource_id", ""))
             site_name = config["tableau"].get("site_name", "")
             server_pod = config["tableau"]["server_url"].replace("https://", "").rstrip("/")
 

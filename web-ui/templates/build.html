@@ -1535,6 +1535,13 @@ async function startBuild() {
         document.getElementById(labelId).textContent = 'Error: ' + (j.error || 'Unknown');
         return;
     }
+    if (j.already_running && j.note) {
+        const div = document.createElement('div');
+        div.className = 'log-line';
+        div.style.fontWeight = '600';
+        div.textContent = '⚠ ' + j.note;
+        document.getElementById(logId).appendChild(div);
+    }
 
     const es = new EventSource('/api/build/progress/' + j.build_id);
     es.onmessage = (e) => {

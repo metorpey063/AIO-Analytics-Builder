@@ -4,6 +4,15 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — Pulse builds on big sites get their Tableau dashboard (v2.46.2)
+
+### Fixed
+- A Pulse build skipped its Tableau dashboard on sites with more than 100 datasources: the workbook looked up its datasource in the first page of the site's list only (TransPerfect, on a site with 376). It now looks it up by ID, or by name across every page. The same first-page lists made the Connections page's datasource, project and workbook counts stop at 100, and the Pulse validator could create a second "Pulse Validator" project
+- A second **Build Demo** click while that demo was already building (e.g. after ticking Data App) quietly showed the running build and dropped the new settings. The page now says the running build won't pick them up
+- A rebuild overwrote the only log of the previous run; that log is now kept as `{slug}_build.prev.log`
+
+---
+
 ## 2026-12-07 — Pulse workbook business preferences are attached automatically (v2.46.1)
 
 ### Changed

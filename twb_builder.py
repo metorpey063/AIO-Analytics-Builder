@@ -179,10 +179,15 @@ def build_twb(config: dict) -> str:
     return output_path
 
 
-def get_datasource_content_url(datasource_name: str, project_id: str, server) -> str:
-    """Look up a published datasource's content_url by name and project."""
-    all_ds, _ = server.datasources.get()
-    for ds in all_ds:
+def get_datasource_content_url(datasource_name: str, project_id: str, server, datasource_id: str = "") -> str:
+    """Look up a published datasource's content_url: by its ID when known, else by name in the project, across every
+    page. `datasources.get()` alone returns the first 100, and on a site with 376 the demo's datasource wasn't among
+    them, so the Pulse workbook was silently skipped (TransPerfect, 2026-12-07)."""
+    if datasource_id:
+        return server.datasources.get_by_id(datasource_id).content_url
+    opts = TSC.RequestOptions(pagesize=1000)
+    opts.filter.add(TSC.Filter(TSC.RequestOptions.Field.Name, TSC.RequestOptions.Operator.Equals, datasource_name))
+    for ds in TSC.Pager(server.datasources, opts):
         if ds.name == datasource_name and ds.project_id == project_id:
             return ds.content_url
     raise ValueError(f"Datasource '{datasource_name}' not found in project {project_id}")
