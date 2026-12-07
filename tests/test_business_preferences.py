@@ -60,3 +60,40 @@ class BusinessPreferences(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WorkbookPackage(unittest.TestCase):
+    """The preferences ride inside the published .twbx at Resources/Agent/BusinessPreferences.md (verified 2026-12-07)."""
+
+    def setUp(self):
+        import tempfile, shutil
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.twb = str(Path(self.tmp) / "Acme — Dashboard.twb")
+        Path(self.twb).write_text("<workbook/>")
+
+    def test_package_holds_the_twb_and_the_preferences(self):
+        import zipfile
+        import twb_builder
+        twbx = twb_builder.package_with_business_preferences(self.twb, "# one\n# two\n")
+        z = zipfile.ZipFile(twbx)
+        self.assertEqual(sorted(z.namelist()), ["Acme — Dashboard.twb", "Resources/Agent/BusinessPreferences.md"])
+        self.assertEqual(z.read("Resources/Agent/BusinessPreferences.md").decode(), "# one\n\n# two\n")
+
+    def test_publish_sends_the_twbx_only_with_preferences(self):
+        from unittest import mock
+        import twb_builder
+        server = mock.Mock()
+        server.workbooks.publish.return_value = mock.Mock(id="wb1", name="x")
+        with mock.patch("builtins.print"), mock.patch.object(twb_builder, "TSC", mock.Mock()):
+            twb_builder.publish_twb(self.twb, "p", "Acme", server, business_preferences="# one\n")
+            self.assertTrue(server.workbooks.publish.call_args[0][1].endswith(".twbx"))
+            twb_builder.publish_twb(self.twb, "p", "Acme", server)
+            self.assertTrue(server.workbooks.publish.call_args[0][1].endswith(".twb"))
+
+    def test_walkthrough_says_they_are_on_when_embedded(self):
+        on = "".join(builder.workbook_bp_section_html("s", "VV", STORY, METRICS, {"pulse_wb_bp_embedded": True}, self.tmp))
+        off = "".join(builder.workbook_bp_section_html("s", "VV", STORY, METRICS, {}, self.tmp))
+        self.assertIn("already on", on)
+        self.assertNotIn("already on", off)
+        self.assertIn("Upload File", off)

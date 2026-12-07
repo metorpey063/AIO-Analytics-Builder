@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-07 — Pulse workbook business preferences are attached automatically (v2.46.1)
+
+### Changed
+- The Pulse build now publishes its workbook with the Tableau Agent business preferences already inside, so the SE has nothing to upload. Tableau Cloud keeps a workbook's Dashboard Q&A preferences as `Resources/Agent/BusinessPreferences.md` in the `.twbx`; `twb_builder.publish_twb(..., business_preferences=...)` packages the workbook that way (verified: Tableau Agent lists all 16 preferences of a workbook AIO published). The walkthrough section says they're on and keeps the file for a re-upload after a republish from Tableau Desktop
+
+---
+
 ## 2026-12-07 — Business preferences for the Pulse workbook (Tableau Agent) (v2.46.0)
 
 ### Added

@@ -188,15 +188,33 @@ def get_datasource_content_url(datasource_name: str, project_id: str, server) ->
     raise ValueError(f"Datasource '{datasource_name}' not found in project {project_id}")
 
 
-def publish_twb(twb_path: str, project_id: str, workbook_name: str, server) -> str:
+BUSINESS_PREFERENCES_PATH = "Resources/Agent/BusinessPreferences.md"
+
+
+def package_with_business_preferences(twb_path: str, text: str) -> str:
+    """A .twbx of the workbook with its Tableau Agent business preferences inside. That's where Tableau Cloud keeps
+    a workbook's Dashboard Q&A preferences: a workbook saved after an upload in the UI came back as a .twbx with only
+    this file added (the .twb doesn't mention it), and one published this way kept it (verified 2026-12-07)."""
+    import zipfile
+    prefs = [line for line in text.splitlines() if line.strip()]
+    twbx = os.path.splitext(twb_path)[0] + ".twbx"
+    with zipfile.ZipFile(twbx, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(twb_path, os.path.basename(twb_path))
+        z.writestr(BUSINESS_PREFERENCES_PATH, "\n\n".join(prefs) + "\n")   # Tableau stores a blank line between them
+    return twbx
+
+
+def publish_twb(twb_path: str, project_id: str, workbook_name: str, server, business_preferences: str = "") -> str:
     """
-    Publish a .twb to Tableau Cloud using TSC.
+    Publish a .twb to Tableau Cloud using TSC. With business_preferences (one `# ` line each), it goes up as a .twbx
+    carrying them for Tableau Agent in Dashboard Q&A.
 
     Returns the published workbook LUID.
     """
+    path = package_with_business_preferences(twb_path, business_preferences) if business_preferences else twb_path
     wb_item = TSC.WorkbookItem(project_id=project_id, name=workbook_name)
     published = server.workbooks.publish(
-        wb_item, twb_path, mode=TSC.Server.PublishMode.Overwrite
+        wb_item, path, mode=TSC.Server.PublishMode.Overwrite
     )
     print(f"  Published workbook: {published.name} (LUID: {published.id})")
     return published.id

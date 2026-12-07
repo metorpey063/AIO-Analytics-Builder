@@ -1672,21 +1672,23 @@ def workbook_bp_section_html(slug, company, story_config, metric_config, checkpo
     with open(path) as f:
         text = f.read()
     wb = checkpoint.get("pulse_wb_name") or f"{company} — Dashboard"
-    return [
-        "<h1>Business Preferences (Tableau Agent)</h1>",
-        f"<p>These tell Tableau Agent in Dashboard Q&amp;A how {e(company)} talks about this data: what "
-        "&ldquo;worst&rdquo; means, which metric leads, which dimension to break down by first, and the counter-trend. "
-        "Tableau Cloud has no API to attach them, so upload the file once (about a minute):</p>",
-        "<ol>"
-        f'<li>Download <a href="{e(name)}" download>{e(name)}</a> (it sits next to this walkthrough).</li>'
-        f"<li>In Tableau Cloud, open the workbook <b>{e(wb)}</b>, click <b>Edit</b>, open the dashboard and the "
-        "<b>Tableau Agent</b> pane.</li>"
-        "<li><b>Configure Settings → Dashboard Q&amp;A → Configure Business Preferences → Edit → Upload File</b>, "
-        "pick the file, then <b>Publish</b> the workbook.</li></ol>",
-        "<p>Needs Tableau Cloud+ or Tableau+ (Tableau Cloud 2026.2.6 or later) and AI Access on the workbook. "
-        "Republishing the workbook from Tableau Desktop removes the file, so upload it again after that.</p>",
-        f"<pre>{e(text)}</pre>",
-    ]
+    where = (f"In Tableau Cloud, open the workbook <b>{e(wb)}</b>, click <b>Edit</b>, open the dashboard and the "
+             "<b>Tableau Agent</b> pane: <b>Configure Settings → Dashboard Q&amp;A → Configure Business Preferences</b>")
+    h = ["<h1>Business Preferences (Tableau Agent)</h1>",
+         f"<p>These tell Tableau Agent in Dashboard Q&amp;A how {e(company)} talks about this data: what "
+         "&ldquo;worst&rdquo; means, which metric leads, which dimension to break down by first, and the counter-trend.</p>"]
+    if checkpoint.get("pulse_wb_bp_embedded"):
+        h += [f"<p>AIO published them inside the workbook, so they're already on. To review or edit: {where}.</p>",
+              "<p>Republishing the workbook from Tableau Desktop removes them: upload "
+              f'<a href="{e(name)}" download>{e(name)}</a> (next to this walkthrough) again there, '
+              "with <b>Edit → Upload File</b>, then <b>Publish</b>.</p>"]
+    else:
+        h += ["<p>Upload the file once (about a minute):</p><ol>"
+              f'<li>Download <a href="{e(name)}" download>{e(name)}</a> (it sits next to this walkthrough).</li>'
+              f"<li>{where} <b>→ Edit → Upload File</b>, pick the file, then <b>Publish</b> the workbook.</li></ol>"]
+    h += ["<p>Needs Tableau Cloud+ or Tableau+ (Tableau Cloud 2026.2.6 or later) and AI Access on the workbook.</p>",
+          f"<pre>{e(text)}</pre>"]
+    return h
 
 
 def generate_walkthrough(slug, company, story_config, metric_config, build_type, checkpoint, demo_dir):
@@ -2191,17 +2193,20 @@ def pulse_build(build_id, df, slug, company, config, metric_config, story_config
             }
 
             twb_path = build_twb(twb_config)
-            wb_luid = publish_twb(twb_path, cp["pulse_project_id"], twb_config["workbook_name"], server)
+            # Tableau Agent business preferences go inside the workbook package (and in a file for a re-upload)
+            bp_text = workbook_business_preferences(company, story_config, metric_config,
+                                                    story_config.get("dimension_values", {}))
+            bp_name = f"{slug}_workbook_business_preferences.md"
+            with open(os.path.join(demo_dir, bp_name), "w") as f:
+                f.write(bp_text)
+            wb_luid = publish_twb(twb_path, cp["pulse_project_id"], twb_config["workbook_name"], server,
+                                  business_preferences=bp_text)
             cp["pulse_twb_path"] = twb_path
             cp["pulse_wb_luid"] = wb_luid
             cp["pulse_wb_name"] = twb_config["workbook_name"]
-            progress(q, "twb", f"Pulse Dashboard published: {wb_luid}", -1)
-            bp_name = f"{slug}_workbook_business_preferences.md"
-            with open(os.path.join(demo_dir, bp_name), "w") as f:
-                f.write(workbook_business_preferences(company, story_config, metric_config,
-                                                      story_config.get("dimension_values", {})))
             cp["pulse_wb_business_preferences"] = bp_name
-            progress(q, "twb", f"Tableau Agent business preferences written ({bp_name}); the walkthrough says where to upload them", -1)
+            cp["pulse_wb_bp_embedded"] = True
+            progress(q, "twb", f"Pulse Dashboard published: {wb_luid} (with Tableau Agent business preferences)", -1)
         except Exception as e:
             progress(q, "warn", f"Pulse Dashboard skipped: {e}", -1)
         _save_cp(cp, slug, demo_dir)
