@@ -8,9 +8,11 @@ emailed to the presenter at 6:30 every morning (the presenter's time zone in Sal
     python3 -m revintel <demo> digest --remove     # unschedule it (the class stays in the org)
 
 The Apex (revintel/assets/digest/) reads the demo's own records (Demo_External_ID__c starting with EXT_PREFIX) and
-applies the Account Lifecycle dashboard's alert rules, so run `lifecycle --apply` first. A run that fails (a 6:30
-run sent nothing on 2026-12-05, a Saturday maintenance morning, with no error on record) emails the error to the
-recipient's user record and retries 20 minutes later, twice at most; the dry run shows pending retries. Emails go to the recipient's
+applies the Account Lifecycle dashboard's alert rules, so run `lifecycle --apply` first. A run that fails emails
+the error to the recipient's user record and retries 20 minutes later, twice at most; the dry run shows pending
+retries. An email that seems missing has usually been filed by a mail filter: Gmail filters for Salesforce mail
+(sender email@<org id>...) label it and skip the inbox. The org's SingleEmail count isn't proof either way: it
+stayed at 0 after a send the debug log showed queued (EMAIL_QUEUE). Emails go to the recipient's
 user record (setTargetObjectId), which doesn't count against the org's daily email limit.
 Tune it with DIGEST = {"reps": "featured" | "all" | ["Name", ...], "recipient": "<username>", "time": "06:30",
 "to": ["you@company.com"]}. Without "to" the emails go to the recipient's user email, which in demo orgs is often a
