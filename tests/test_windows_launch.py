@@ -53,5 +53,34 @@ class RestartHelper(unittest.TestCase):
         self.assertEqual(call.call_args[0][0], [r"C:\A B\.venv\Scripts\python.exe", r"C:\A B\web-ui\app.py"])
 
 
+class FreshFlag(unittest.TestCase):
+    """install_windows.ps1 runs `install.py --fresh`: no "used AIO before?" prompt, install where install.py is."""
+
+    def _main(self, argv):
+        steps = ["banner", "check_python", "create_venv", "install_deps", "ensure_sf_cli",
+                 "ensure_screenshot_browser", "create_config", "create_launcher", "launch_server"]
+        patches = [mock.patch.object(install, n) for n in steps]
+        with mock.patch.object(sys, "argv", argv), \
+                mock.patch.object(install, "choose_install_path", return_value=Path("/elsewhere")) as choose, \
+                mock.patch.object(install, "log"):
+            mocks = [pt.start() for pt in patches]
+            try:
+                install.main()
+            finally:
+                for pt in patches:
+                    pt.stop()
+        return choose, dict(zip(steps, mocks))
+
+    def test_fresh_skips_the_prompt(self):
+        choose, m = self._main(["install.py", "--fresh"])
+        choose.assert_not_called()
+        self.assertEqual(m["create_venv"].call_args[0][0], install.SCRIPT_DIR)
+
+    def test_without_the_flag_it_asks(self):
+        choose, m = self._main(["install.py"])
+        choose.assert_called_once()
+        self.assertEqual(m["create_venv"].call_args[0][0], Path("/elsewhere"))
+
+
 if __name__ == "__main__":
     unittest.main()

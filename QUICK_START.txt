@@ -25,8 +25,8 @@
                    turns pasted quotes curly and breaks it)
 
 
-  OPTION 1: Download from GitHub (recommended)
-  ─────────────────────────────────────────────
+  MAC OPTION 1: Download from GitHub (recommended)
+  ─────────────────────────────────────────────────
   1. Go to: https://github.com/metorpey063/AIO-Analytics-Builder
   2. Click the green "Code" button (top right)
   3. Click "Download ZIP"
@@ -60,16 +60,76 @@
     • Launch the Web UI automatically
 
 
-  OPTION 2: One-Line Terminal Install
-  ────────────────────────────────────
+  MAC OPTION 2: One-Line Terminal Install
+  ────────────────────────────────────────
   Open Terminal (Spotlight → type "Terminal" → Enter)
   and paste:
 
     curl -sL https://raw.githubusercontent.com/metorpey063/AIO-Analytics-Builder/main/install_remote.sh | bash
 
 
-  LAUNCH (every time after install)
-  ──────────────────────────────────
+  WINDOWS: One-Line Install (recommended)
+  ────────────────────────────────────────
+  Open PowerShell (Start → type "PowerShell" → Enter) and paste:
+
+    irm https://raw.githubusercontent.com/metorpey063/AIO-Analytics-Builder/main/install_windows.ps1 | iex
+
+  It will:
+    • Install Python 3.12, Git and the Salesforce CLI if they're
+      missing (no admin rights needed for Python and Git; the
+      Salesforce CLI may need them, and AIO works without it)
+    • Download AIO to C:\Users\<you>\AIO-Analytics-Builder
+    • Set up the Python packages and the screenshot browser
+      (~600 MB, takes a few minutes)
+    • Put "AIO Builder" on your Desktop
+    • Open the Web UI when it's ready
+
+  Running the same line again updates AIO and keeps your
+  connections and demos.
+
+  If Windows Defender Firewall asks about Python, click Allow
+  (private networks is enough). AIO only listens on your own
+  machine.
+
+
+  WINDOWS: Manual Install (if the one-liner is blocked)
+  ──────────────────────────────────────────────────────
+  1. Install Python 3.10+ from
+     https://www.python.org/downloads/windows/
+     On the first screen tick "Add python.exe to PATH".
+     Skip the Microsoft Store version.
+  2. Install Git from https://git-scm.com/download/win
+  3. Optional: the Salesforce CLI (Windows .exe) from
+     https://developer.salesforce.com/tools/salesforcecli
+     Needed for Salesforce Automatic Setup only.
+  4. Open a NEW PowerShell window and paste these one at a time:
+
+       cd $HOME
+       git clone https://github.com/metorpey063/AIO-Analytics-Builder.git
+       cd AIO-Analytics-Builder
+       py install.py --fresh
+
+     Use git clone, not "Download ZIP". A ZIP copy has no git
+     history, so the Update button can't update it.
+
+  WINDOWS: Launch (every time after install)
+  ───────────────────────────────────────────
+    Double-click "AIO Builder" on your Desktop (or AIO Builder.bat
+    in C:\Users\<you>\AIO-Analytics-Builder). Keep the black
+    window open while you use AIO; closing it stops the server.
+    Open http://localhost:5100 if the browser doesn't open on
+    its own.
+
+    Unlike the Mac launcher, it doesn't check for updates. Use
+    the Update button in the Web UI.
+
+    No Desktop shortcut (manual install)? Right-click
+    "AIO Builder.bat" → Show more options → Send to → Desktop
+    (create shortcut).
+
+
+  LAUNCH ON MAC (every time after install)
+  ─────────────────────────────────────────
   Double-click "AIO Builder" on your Desktop.
 
   It automatically:
@@ -103,20 +163,41 @@
 
   TROUBLESHOOTING
   ───────────────
-  Server won't start?
+  Mac: server won't start?
     Close Terminal and double-click AIO Builder again.
 
-  Need a clean update?
+  Mac: need a clean update?
     Open Terminal and paste:
     cd ~/AIO-Analytics-Builder && git reset --hard origin/main && git pull
 
-  Need a full rebuild?
+  Mac: need a full rebuild?
     Open Terminal and paste:
     cd ~/AIO-Analytics-Builder && rm -rf .venv && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
   Lost your connections?
     They're saved in ~/AIO-Analytics-Builder/config.json
+    (Windows: C:\Users\<you>\AIO-Analytics-Builder\config.json)
     and survive updates.
+
+  Windows: "py" or "git" is not recognized?
+    Close PowerShell and open a new one. If it still fails,
+    re-run the Python installer and tick "Add python.exe to PATH".
+
+  Windows: server won't start?
+    Close the black window and double-click AIO Builder.bat again.
+
+  Windows: need a clean update?
+    In PowerShell:
+    cd $HOME\AIO-Analytics-Builder; git fetch origin; git reset --hard origin/main
+
+  Windows: need a full rebuild?
+    In PowerShell:
+    cd $HOME\AIO-Analytics-Builder; Remove-Item -Recurse -Force .venv; py install.py --fresh
+
+  Windows: the one-liner says the folder "isn't a git copy"?
+    That's an old ZIP download in C:\Users\<you>\AIO-Analytics-Builder.
+    Rename that folder, run the one-liner again, then copy
+    config.json and demos\ from the old folder into the new one.
 
 
   WHAT AIO DOES

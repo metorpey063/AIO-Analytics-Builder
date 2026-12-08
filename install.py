@@ -436,7 +436,8 @@ def main():
     banner()
     check_python()
 
-    project_root = choose_install_path()
+    # --fresh (install_windows.ps1): install where this script is, without the "used AIO before?" prompt
+    project_root = SCRIPT_DIR if "--fresh" in sys.argv[1:] else choose_install_path()
     log(f"Installing to: {project_root}")
 
     venv_dir = create_venv(project_root)

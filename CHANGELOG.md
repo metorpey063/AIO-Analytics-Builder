@@ -4,6 +4,15 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-08 — Windows one-line install (v2.48.0)
+
+### Added
+- `install_windows.ps1`: Windows SEs paste one line into PowerShell (`irm https://raw.githubusercontent.com/metorpey063/AIO-Analytics-Builder/main/install_windows.ps1 | iex`). It installs Python 3.12, Git and the Salesforce CLI if they're missing (winget first; otherwise the python.org installer per user and portable MinGit, so no admin rights for Python or Git; the Salesforce CLI is optional and only warns if it can't install), clones AIO to `%USERPROFILE%\AIO-Analytics-Builder` (or updates it), adds an "AIO Builder" Desktop shortcut and runs `install.py --fresh`. Running it again updates AIO and keeps connections and demos. Not yet run on a Windows machine
+- `install.py --fresh` installs where `install.py` is, without the "have you used AIO before?" prompt (tests in `tests/test_windows_launch.py`)
+- QUICK_START.txt has Windows install, launch and troubleshooting steps: the one-liner first, a manual install (git clone, not Download ZIP, so the Update button works) as the fallback
+
+---
+
 ## 2026-12-07 — Pulse metrics show % and $ (v2.47.1)
 
 ### Fixed
