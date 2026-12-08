@@ -400,6 +400,8 @@ if not exist ".venv" (
     exit /b 1
 )
 call .venv\\Scripts\\activate
+rem UTF-8 mode: Windows Python reads files as cp1252 otherwise, and AIO's files are UTF-8
+set PYTHONUTF8=1
 echo.
 echo   AIO Analytics Builder
 echo   Starting web server...
@@ -425,7 +427,9 @@ def launch_server(project_root, venv_dir):
     if platform.system() == "Windows":
         # os.exec* on Windows passes its arguments unquoted, so a folder with a space ("Demo Builder Tool") split
         # into "...\Desktop\Demo" + "Builder", and it hands the prompt back before the server starts. Run it as a child.
-        sys.exit(subprocess.call([python, str(web_app)], cwd=str(project_root)))
+        # PYTHONUTF8: Windows Python reads files as cp1252 otherwise, and AIO's files are UTF-8
+        sys.exit(subprocess.call([python, str(web_app)], cwd=str(project_root),
+                                 env=dict(os.environ, PYTHONUTF8="1")))
     os.execvp(python, [python, str(web_app)])
 
 

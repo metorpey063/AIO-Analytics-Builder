@@ -3005,7 +3005,24 @@ def _load_config() -> dict:
 # Entry point
 # ---------------------------------------------------------------------------
 
+def _windows_utf8_relaunch():
+    """On Windows, run the server in Python's UTF-8 mode (as a child; see the os.exec pitfall).
+
+    Windows Python reads and writes files as cp1252 unless told otherwise, and AIO's files (CHANGELOG,
+    stories, walkthroughs) are UTF-8: the home page failed with "'charmap' codec can't decode byte 0x90"
+    (2026-12-08, first Windows install). PYTHONUTF8=1 also reaches every build/job subprocess and a restart."""
+    if os.name != "nt" or sys.flags.utf8_mode:
+        return
+    env = dict(os.environ, PYTHONUTF8="1")
+    try:
+        code = subprocess.call([sys.executable, "-X", "utf8", os.path.abspath(__file__), *sys.argv[1:]], env=env)
+    except KeyboardInterrupt:
+        code = 0
+    sys.exit(code)
+
+
 if __name__ == "__main__":
+    _windows_utf8_relaunch()
     port = int(os.environ.get("AIO_PORT", 5100))
     try:
         from connections import secure_config_file

@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-08 — Windows: the Web UI runs in UTF-8 mode (v2.48.1)
+
+### Fixed
+- On the first real Windows install the one-liner finished, but the home page returned 500: `'charmap' codec can't decode byte 0x90` reading CHANGELOG.md. Windows Python reads and writes files as cp1252 unless told otherwise, and AIO's files are UTF-8 (about 330 file reads and writes name no encoding). On Windows the server now restarts itself in Python's UTF-8 mode (`-X utf8`, as a child process), and `PYTHONUTF8=1` reaches every build, job and restart it starts. `AIO Builder.bat` and `install.py` set it too. Tests in `tests/test_windows_launch.py`
+
+---
+
 ## 2026-12-08 — Windows one-line install (v2.48.0)
 
 ### Added
