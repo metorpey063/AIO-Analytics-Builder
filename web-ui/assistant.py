@@ -45,6 +45,7 @@ PAGE_HINTS = {
     "/update-rev-intel": "Update Rev Intel Data (tailoring a demo org's Revenue Intelligence data to a customer)",
     "/deploy-sales-insights": "Deploy Sales Insights (deploying the six Sales Insights dashboards to an org with Data Cloud)",
     "/deploy-service-insights": "Deploy Service Insights (deploying the three Service Insights dashboards to an org with Data Cloud from a CSV snapshot; serviceinsights/deploy.py on the Sales Insights engine)",
+    "/agent-analytics": "Agent Analytics (Salesforce's Agentforce analytics with a customer's agent: draft the agent and its story with Claude, then Build turns on Agent Analytics in Setup, installs Service Agent Analytics, publishes the agent and loads ~90 days of sessions; agentanalytics/)",
     "/configure-service-insights": "Configure Service Insights, advanced (loading a story into an org's real Service Insights: cases in CRM plus Agent Work, presence, case history, emails and CSAT through custom objects mapped onto the DMOs; serviceinsights/seed.py)",
     "/transfer-assets": "Transfer Assets (copying Tableau Next dashboards, their SDM and data from one org to another via transfer_assets.py)",
     "/data-apps/next": "Data Apps for Tableau Next (Claude builds a data app on a semantic model; dataapps/next.py checks the queries and deploys it through the tableau-next-pilot MCP; step 4 is a chat that adjusts the built app or answers questions about it, with undo)",

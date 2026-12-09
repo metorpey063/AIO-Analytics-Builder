@@ -17,6 +17,11 @@ Rules this follows (each one blanks a dashboard if broken):
     so End_Timestamp__c (a plain field) is written from the same day offset (seed.py `redate` refreshes it)
 Rows link by External_ID__c (uuid5, seeded: the same config always gives the same keys).
 
+cfg "std_scorers": true (agentanalytics turns it on) also writes Salesforce's session scorers, which the Service
+Agent Analytics dashboards count: a session-level std_Deflection_Score 1-5 (above 3 = deflected), std_Escalation_Score
+and std_Abandonment_Score TRUE/FALSE, and the escalated sessions' SESSION_END step named CLOSED_TRANSFERRED. They
+draw from their own random stream, so the rest of the data is the same with or without them.
+
     sessions, tables = generate(cfg, facts)
 """
 
@@ -48,8 +53,11 @@ def generate(cfg, facts, today=None):
     q_def, q_tags = facts["quality_def"], facts["quality_tags"]       # Quality_Score definition key, {'1'..'5': key}
     T = {k: [] for k in ("sess", "part", "inter", "msg", "step", "mom", "mi", "ta", "tag", "td", "tda")}
 
+    org_id = cfg.get("org_id")   # AIO's own objects carry the org Id (External_Source_Id__c); the QBrix's data kit adds it
     def row(kind, **kw):
         kw["Demo_Identifier__c"] = tag
+        if org_id:
+            kw["External_Source_Id__c"] = org_id
         T[kind].append(kw)
         return kw
 
@@ -65,6 +73,24 @@ def generate(cfg, facts, today=None):
         Created_Days__c=created, Created_Time__c="12:00:00")
     row("tda", Name=f"{agent} quality"[:80], External_ID__c=tda_q, AI_Agent_Api_Name__c=agent, AI_Agent_Tag_Definition_Id__c=q_def,
         Created_Days__c=created, Created_Time__c="12:00:00")
+    scorers = bool(cfg.get("std_scorers"))
+    std = {}   # scorer name -> (tag definition association key, {value: tag key})
+    if scorers:
+        for name, label, values in (("std_Deflection_Score", "Deflection Score", ["1", "2", "3", "4", "5"]),
+                                    ("std_Escalation_Score", "Escalation Score", ["TRUE", "FALSE"]),
+                                    ("std_Abandonment_Score", "Abandonment Score", ["TRUE", "FALSE"])):
+            td_key, tda_key = _id(tag, "std_def", name), _id(tag, "std_tda", name)
+            row("td", Name=name, External_ID__c=td_key, Developer_Name__c=name, Source_Tag_Reference__c=name, Name__c=label,
+                Data_Type__c="Text", Source_Type__c="Standard", Description__c=f"Salesforce session scorer: {label}.",
+                Created_Days__c=created, Created_Time__c="12:00:00")
+            row("tda", Name=f"{agent} {label}"[:80], External_ID__c=tda_key, AI_Agent_Api_Name__c=agent,
+                AI_Agent_Tag_Definition_Id__c=td_key, Created_Days__c=created, Created_Time__c="12:00:00")
+            keys = {}
+            for v in values:
+                keys[v] = _id(tag, "std_tag", name, v)
+                row("tag", Name=f"{label} {v}"[:80], External_ID__c=keys[v], AI_Agent_Tag_Definition_Id__c=td_key, Value__c=v,
+                    Description__c=f"{label}: {v}", Is_Active__c="true", Created_Days__c=created, Created_Time__c="12:00:00")
+            std[name] = (tda_key, keys)
     intent_tag = {}
     for a in cfg["archetypes"]:
         for it in a["intents"]:
@@ -156,8 +182,9 @@ def generate(cfg, facts, today=None):
                 Start_Days__c=-back, Start_Time__c=_hms(cur), End_Days__c=-back, End_Time__c=_hms(cur), Topic_API_Name__c="NOT_SET",
                 Session_Owner__c=owner, Session_Owner_Object__c="User", Individual__c="NOT_SET", Previous_Interaction__c=prev_inter,
                 Telemetry_Trace__c=trace, Telemetry_Trace_Span__c=_id(end_id, "span"))
-            row("step", Name="SESSION_END", External_ID__c=_id(end_id, "step"), AI_Agent_Interaction__c=end_id, Ai_Agent_Interaction_Step_Type__c="SESSION_END",
-                Name__c="SESSION_END", Input_Value__c="NOT_SET", Output_Value__c="escalated" if escalated else "resolved",
+            end_name = "CLOSED_TRANSFERRED" if scorers and escalated else "SESSION_END"   # Service Agent Analytics' escalation
+            row("step", Name=end_name, External_ID__c=_id(end_id, "step"), AI_Agent_Interaction__c=end_id, Ai_Agent_Interaction_Step_Type__c="SESSION_END",
+                Name__c=end_name, Input_Value__c="NOT_SET", Output_Value__c="escalated" if escalated else "resolved",
                 Start_Days__c=-back, Start_Time__c=_hms(cur), End_Days__c=-back, End_Time__c=_hms(cur),
                 Telemetry_Trace_Span_Id__c=_id(end_id, "span"), Previous_Step__c="NOT_SET")
             end_gmt = (cur).strftime("%Y-%m-%dT%H:%M:%S.000Z")
@@ -170,9 +197,34 @@ def generate(cfg, facts, today=None):
                     AI_Agent_Version_Api_Name__c=version, AI_Agent_Type__c="EinsteinServiceAgent", AI_Agent_Session_Participant_Role__c=role,
                     Participant_Object__c=obj, Participant__c=who, Participant_Attribute__c="{}", Individual__c="NOT_SET",
                     Start_Days__c=-back, Start_Time__c=_hms(start), End_Timestamp__c=end_gmt)
-            summaries.append({"days_back": back, "escalated": escalated, "moments": minfo,
+            outcome = None
+            if scorers:
+                outcome = _score_session(std, sid, escalated, [m["score"] for m in minfo], cfg, row, -back, _hms(cur))
+            summaries.append({"days_back": back, "escalated": escalated, "moments": minfo, "outcome": outcome,
                               "turns": sum(len(a["dialog"][0]["turns"]) for a in moments)})
     return summaries, T
+
+
+def _score_session(std, sid, escalated, scores, cfg, row, day, at):
+    """Salesforce's three session scorers for one session, from its escalation and its moments' quality: escalated ->
+    escalation TRUE, deflection 1-2; else abandoned (more likely when quality is low) -> abandonment TRUE, deflection
+    2-3; else deflection follows quality (4-5 for a good session). Returns the outcome for the story check."""
+    srng = random.Random(f"std|{sid}")           # its own draws: the rest of the data doesn't change
+    mean = sum(scores) / len(scores) if scores else 3
+    if escalated:
+        outcome, deflection = "escalated", srng.choice(["1", "2"])
+    elif srng.random() < cfg.get("abandon_rate", 0.06) * (2.5 if mean < 3 else 1):
+        outcome, deflection = "abandoned", srng.choice(["2", "3"])
+    else:
+        d = min(5, max(1, round(mean + srng.choice([-1, 0, 0, 1]))))
+        outcome, deflection = ("deflected" if d > 3 else "unresolved"), str(d)
+    for name, value in (("std_Deflection_Score", deflection), ("std_Escalation_Score", "TRUE" if escalated else "FALSE"),
+                        ("std_Abandonment_Score", "TRUE" if outcome == "abandoned" else "FALSE")):
+        tda_key, keys = std[name]
+        row("ta", Name=f"{name} {value}"[:80], External_ID__c=_id(sid, "std_ta", name), AI_Agent_Session_Id__c=sid,
+            AI_Agent_Tag_Definition_Association_Id__c=tda_key, AI_Agent_Tag_Id__c=keys[value],
+            Created_Days__c=day, Created_Time__c=at)
+    return outcome
 
 
 def story(summaries, cfg):
@@ -188,7 +240,10 @@ def story(summaries, cfg):
             (recent if s["days_back"] <= 30 else early if s["days_back"] > days - 30 else []).append(m["score"])
     avg = lambda xs: round(sum(xs) / len(xs), 2) if xs else None
     esc = sum(s["escalated"] for s in summaries)
+    outcomes = [s.get("outcome") for s in summaries if s.get("outcome")]
+    rate = lambda o: round(outcomes.count(o) / len(outcomes), 3) if outcomes else None
     return {"sessions": len(summaries), "escalation_rate": round(esc / max(1, len(summaries)), 3),
+            "deflection_rate": rate("deflected"), "abandonment_rate": rate("abandoned"),
             "quality_first_30_days": avg(early), "quality_last_30_days": avg(recent),
             "by_topic": sorted(((t, avg(v), len(v)) for t, v in by_topic.items()), key=lambda x: x[1]),
             "by_intent": sorted(((i, avg(v), len(v)) for i, v in by_intent.items()), key=lambda x: x[1])}

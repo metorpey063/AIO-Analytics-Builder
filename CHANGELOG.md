@@ -4,6 +4,21 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-09 — Agent Analytics: Salesforce's Agentforce analytics with a customer's agent and story; Tableau Next features in org setup (v2.49.0)
+
+### Added
+- **Agent Analytics** (`/deploy-agent-analytics`, Web UI page **Agent Analytics**, replacing the Coming soon card): fills the Service Agent Analytics dashboard and Agentforce Studio → Observe (Analytics, Sessions & Intents) on any org with Data Cloud and Agentforce
+  - **Draft:** Claude designs a small service agent named by the SE (4–6 subagents) and ~90 days of its conversations from the customer research, or from an AIO demo already built for that customer. AIO checks the draft by generating it: the subagent the story names as the problem must come out worst. Feedback revises it
+  - **Build** (`run`, resumes): Salesforce's whole Agent Analytics setup (Session Tracing and Audit and Feedback clicked on in Setup, the permission sets for the SE and the Platform Integration User, the Service Agent Analytics app through the App Framework), publishes and activates the agent, waits for Session Tracing to provision, adds AIO's own observability objects, streams and DMO mappings next to Salesforce's, loads the story and reads the dashboard's own metrics back
+  - The story carries what the dashboards count: Salesforce's `std_` deflection / escalation / abandonment scores, `CLOSED_TRANSFERRED` session ends, and the org Id on every row
+  - Verified on a fresh Q Branch org: the tiles show the story's rates and Sessions & Intents lists the customer's sessions
+- **Tableau Next features in AIO's org setup** (`org_bootstrap.py features`, the setup page's last step): turns on Tableau Next itself when it's off, then the 19 features the Tableau Next & Slack org uses, by clicking Setup's toggles and checking each after a reload. Data Apps (Beta) is left to the SE
+
+### Changed
+- `agentobs` loads into either the SDO QBrix objects or AIO's own copies (`object_prefix`); the CFA demo's data is unchanged
+- `org_bootstrap._sf` retries a network blip ("fetch failed") like revintel's CLI helper
+- CLAUDE.md Known Pitfalls: Agent Analytics provisioning order and sole DMO mappings, what the dashboards filter on, per-object relinking, Q Branch example agents arriving unpublished, Setup toggles over metadata
+
 ## 2026-12-09 — Rev Intel demo-prep fixes: Concierge forecast check, "untouched" accounts, Account Lifecycle labels (v2.48.2)
 
 ### Fixed

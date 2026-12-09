@@ -1,0 +1,2381 @@
+{
+ "AIO_AIAgentInteractionMessa_v2__c": {
+  "category": "Engagement",
+  "dlo_fields": [
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Id",
+    "name": "KQ_Id__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Individual",
+    "name": "Individual_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Interaction Message Type",
+    "name": "AI_Agent_Interaction_Message_Type_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "External ID",
+    "name": "External_ID_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Session",
+    "name": "AI_Agent_Session_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "System Modstamp",
+    "name": "SystemModstamp__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Parent Message",
+    "name": "Parent_Message_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Session Participant",
+    "name": "AI_Agent_Session_Participant_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "Message Sent Timestamp",
+    "name": "Message_Sent_Timestamp_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_PartitionDate",
+    "name": "cdp_sys_PartitionDate__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Session Owner",
+    "name": "Session_Owner_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Interaction",
+    "name": "AI_Agent_Interaction_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "label": "Record ID",
+    "name": "Id__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Content",
+    "name": "Content_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Session Owner Object",
+    "name": "Session_Owner_Object_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Ai Agent Interaction Msg Content Type",
+    "name": "Ai_Agent_Interaction_Msg_Content_Type_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "SfdcOrganizationId",
+    "name": "SfdcOrganizationId__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source",
+    "name": "DataSource__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source Object",
+    "name": "DataSourceObject__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_SourceVersion",
+    "name": "cdp_sys_SourceVersion__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_AI_Agent_Session_Participant_c",
+    "name": "KQ_AI_Agent_Session_Participant_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_AI_Agent_Interaction_c",
+    "name": "KQ_AI_Agent_Interaction_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Individual_c",
+    "name": "KQ_Individual_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_AI_Agent_Session_c",
+    "name": "KQ_AI_Agent_Session_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Parent_Message_c",
+    "name": "KQ_Parent_Message_c__c"
+   }
+  ],
+  "dmo": "ssot__AiAgentInteractionMessage__dlm",
+  "eventDateTimeFieldName": "Message_Sent_Timestamp_c",
+  "fieldMapping": [
+   {
+    "sourceFieldDeveloperName": "Session_Owner_Object_c__c",
+    "targetFieldDeveloperName": "ssot__SessionOwnerObject__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Session_Participant_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentSessionParticipantId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Interaction_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentInteractionId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Ai_Agent_Interaction_Msg_Content_Type_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentInteractionMsgContentType__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Interaction_Message_Type_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentInteractionMessageType__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Individual_c__c",
+    "targetFieldDeveloperName": "ssot__IndividualId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Message_Sent_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__MessageSentTimestamp__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Session_Owner_c__c",
+    "targetFieldDeveloperName": "ssot__SessionOwnerId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Session_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentSessionId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Parent_Message_c__c",
+    "targetFieldDeveloperName": "ssot__ParentMessageId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Id__c",
+    "targetFieldDeveloperName": "ssot__Id__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Content_c__c",
+    "targetFieldDeveloperName": "ssot__ContentText__c"
+   },
+   {
+    "sourceFieldDeveloperName": "External_Source_Id_c__c",
+    "targetFieldDeveloperName": "ssot__ExternalSourceId__c"
+   }
+  ],
+  "recordModifiedFieldName": "SystemModstamp",
+  "source": "SDO_Analytics_AIAgentInteractionMessa_v2__c",
+  "sourceFields": [
+   {
+    "dataType": "DateTime",
+    "name": "SystemModstamp"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Interaction_Message_Type__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Ai_Agent_Interaction_Msg_Content_Type__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Session__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Session_Participant__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Content__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_ID__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Individual__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "Message_Sent_Timestamp__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Parent_Message__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Session_Owner__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Session_Owner_Object__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Interaction__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_Source_Id__c"
+   }
+  ]
+ },
+ "AIO_AIAgentInteractionStep_v2__c": {
+  "category": "Profile",
+  "dlo_fields": [
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Id",
+    "name": "KQ_Id__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Interaction",
+    "name": "AI_Agent_Interaction_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "Start Timestamp",
+    "name": "Start_Timestamp_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Attribute",
+    "name": "Attribute_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "External ID",
+    "name": "External_ID_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Gen AI Gateway Response",
+    "name": "Gen_AI_Gateway_Response_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Input Value",
+    "name": "Input_Value_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Error Message",
+    "name": "Error_Message_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Generation",
+    "name": "Generation_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "label": "Record ID",
+    "name": "Id__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Name",
+    "name": "Name_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Telemetry Trace Span Id",
+    "name": "Telemetry_Trace_Span_Id_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Gen AI Gateway Request",
+    "name": "Gen_AI_Gateway_Request_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "End Timestamp",
+    "name": "End_Timestamp_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Previous Step",
+    "name": "Previous_Step_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Post-step Variable",
+    "name": "Post_step_Variable_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Pre-step Variable",
+    "name": "Pre_step_Variable_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Ai Agent Interaction Step Type",
+    "name": "Ai_Agent_Interaction_Step_Type_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Output Value",
+    "name": "Output_Value_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "System Modstamp",
+    "name": "SystemModstamp__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "SfdcOrganizationId",
+    "name": "SfdcOrganizationId__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source",
+    "name": "DataSource__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source Object",
+    "name": "DataSourceObject__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_SourceVersion",
+    "name": "cdp_sys_SourceVersion__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_AI_Agent_Interaction_c",
+    "name": "KQ_AI_Agent_Interaction_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Telemetry_Trace_Span_Id_c",
+    "name": "KQ_Telemetry_Trace_Span_Id_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Previous_Step_c",
+    "name": "KQ_Previous_Step_c__c"
+   }
+  ],
+  "dmo": "ssot__AiAgentInteractionStep__dlm",
+  "eventDateTimeFieldName": null,
+  "fieldMapping": [
+   {
+    "sourceFieldDeveloperName": "Gen_AI_Gateway_Request_c__c",
+    "targetFieldDeveloperName": "ssot__GenAiGatewayRequestId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Name_c__c",
+    "targetFieldDeveloperName": "ssot__Name__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Error_Message_c__c",
+    "targetFieldDeveloperName": "ssot__ErrorMessageText__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Post_step_Variable_c__c",
+    "targetFieldDeveloperName": "ssot__PostStepVariableText__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Interaction_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentInteractionId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Start_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__StartTimestamp__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Ai_Agent_Interaction_Step_Type_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentInteractionStepType__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Pre_step_Variable_c__c",
+    "targetFieldDeveloperName": "ssot__PreStepVariableText__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Telemetry_Trace_Span_Id_c__c",
+    "targetFieldDeveloperName": "ssot__TelemetryTraceSpanId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Gen_AI_Gateway_Response_c__c",
+    "targetFieldDeveloperName": "ssot__GenAiGatewayResponseId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Output_Value_c__c",
+    "targetFieldDeveloperName": "ssot__OutputValueText__c"
+   },
+   {
+    "sourceFieldDeveloperName": "End_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__EndTimestamp__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Attribute_c__c",
+    "targetFieldDeveloperName": "ssot__AttributeText__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Id__c",
+    "targetFieldDeveloperName": "ssot__Id__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Previous_Step_c__c",
+    "targetFieldDeveloperName": "ssot__PrevStepId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Generation_c__c",
+    "targetFieldDeveloperName": "ssot__GenerationId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Input_Value_c__c",
+    "targetFieldDeveloperName": "ssot__InputValueText__c"
+   },
+   {
+    "sourceFieldDeveloperName": "External_Source_Id_c__c",
+    "targetFieldDeveloperName": "ssot__ExternalSourceId__c"
+   }
+  ],
+  "recordModifiedFieldName": "SystemModstamp",
+  "source": "SDO_Analytics_AIAgentInteractionStep_v2__c",
+  "sourceFields": [
+   {
+    "dataType": "Text",
+    "name": "Telemetry_Trace_Span_Id__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Ai_Agent_Interaction_Step_Type__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Attribute__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "End_Timestamp__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Error_Message__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Generation__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Gen_AI_Gateway_Request__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Gen_AI_Gateway_Response__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_ID__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Input_Value__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Name__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Output_Value__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Post_step_Variable__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Previous_Step__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Pre_step_Variable__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Interaction__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "Start_Timestamp__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "SystemModstamp"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_Source_Id__c"
+   }
+  ]
+ },
+ "AIO_AIAgentMomentInteractio_v2__c": {
+  "category": "Engagement",
+  "dlo_fields": [
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Id",
+    "name": "KQ_Id__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "label": "Record ID",
+    "name": "Id__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "Start Timestamp",
+    "name": "Start_Timestamp_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_PartitionDate",
+    "name": "cdp_sys_PartitionDate__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Moment Id",
+    "name": "AI_Agent_Moment_Id_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "System Modstamp",
+    "name": "SystemModstamp__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "External ID",
+    "name": "External_ID_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Interaction Id",
+    "name": "Interaction_Id_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "SfdcOrganizationId",
+    "name": "SfdcOrganizationId__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source",
+    "name": "DataSource__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source Object",
+    "name": "DataSourceObject__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_SourceVersion",
+    "name": "cdp_sys_SourceVersion__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Interaction_Id_c",
+    "name": "KQ_Interaction_Id_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_AI_Agent_Moment_Id_c",
+    "name": "KQ_AI_Agent_Moment_Id_c__c"
+   }
+  ],
+  "dmo": "ssot__AiAgentMomentInteraction__dlm",
+  "eventDateTimeFieldName": "Start_Timestamp_c",
+  "fieldMapping": [
+   {
+    "sourceFieldDeveloperName": "Interaction_Id_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentInteractionId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Start_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__StartTimestamp__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Id__c",
+    "targetFieldDeveloperName": "ssot__Id__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Moment_Id_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentMomentId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "External_Source_Id_c__c",
+    "targetFieldDeveloperName": "ssot__ExternalSourceId__c"
+   }
+  ],
+  "recordModifiedFieldName": "SystemModstamp",
+  "source": "SDO_Analytics_AIAgentMomentInteractio_v2__c",
+  "sourceFields": [
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Moment_Id__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_ID__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Interaction_Id__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "Start_Timestamp__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "SystemModstamp"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_Source_Id__c"
+   }
+  ]
+ },
+ "AIO_AIAgentMoment_v2__c": {
+  "category": "Engagement",
+  "dlo_fields": [
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Id",
+    "name": "KQ_Id__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Response Summary Text",
+    "name": "Response_Summary_Text_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "End Timestamp",
+    "name": "End_Timestamp_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "External ID",
+    "name": "External_ID_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent API Name",
+    "name": "AI_Agent_API_Name_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "label": "Record ID",
+    "name": "Id__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Version API Name",
+    "name": "AI_Agent_Version_API_Name_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "Start Timestamp",
+    "name": "Start_Timestamp_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_PartitionDate",
+    "name": "cdp_sys_PartitionDate__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Request Summary Text",
+    "name": "Request_Summary_Text_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "System Modstamp",
+    "name": "SystemModstamp__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Session",
+    "name": "AI_Agent_Session_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "SfdcOrganizationId",
+    "name": "SfdcOrganizationId__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source",
+    "name": "DataSource__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source Object",
+    "name": "DataSourceObject__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_SourceVersion",
+    "name": "cdp_sys_SourceVersion__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_AI_Agent_Session_c",
+    "name": "KQ_AI_Agent_Session_c__c"
+   }
+  ],
+  "dmo": "ssot__AiAgentMoment__dlm",
+  "eventDateTimeFieldName": "Start_Timestamp_c",
+  "fieldMapping": [
+   {
+    "sourceFieldDeveloperName": "Response_Summary_Text_c__c",
+    "targetFieldDeveloperName": "ssot__ResponseSummaryText__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Version_API_Name_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentVersionApiName__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Session_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentSessionId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "End_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__EndTimestamp__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Start_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__StartTimestamp__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Request_Summary_Text_c__c",
+    "targetFieldDeveloperName": "ssot__RequestSummaryText__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_API_Name_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentApiName__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Id__c",
+    "targetFieldDeveloperName": "ssot__Id__c"
+   },
+   {
+    "sourceFieldDeveloperName": "External_Source_Id_c__c",
+    "targetFieldDeveloperName": "ssot__ExternalSourceId__c"
+   }
+  ],
+  "recordModifiedFieldName": "SystemModstamp",
+  "source": "SDO_Analytics_AIAgentMoment_v2__c",
+  "sourceFields": [
+   {
+    "dataType": "DateTime",
+    "name": "SystemModstamp"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Session__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Version_API_Name__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "End_Timestamp__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_ID__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Request_Summary_Text__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Response_Summary_Text__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_API_Name__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "Start_Timestamp__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_Source_Id__c"
+   }
+  ]
+ },
+ "AIO_AIAgentSessionParticipa_v2__c": {
+  "category": "Engagement",
+  "dlo_fields": [
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Id",
+    "name": "KQ_Id__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "End Timestamp",
+    "name": "End_Timestamp_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Participant Object",
+    "name": "Participant_Object_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Participant",
+    "name": "Participant_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "label": "Record ID",
+    "name": "Id__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Template Api Name",
+    "name": "AI_Agent_Template_Api_Name_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Participant Attribute",
+    "name": "Participant_Attribute_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "External ID",
+    "name": "External_ID_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Individual",
+    "name": "Individual_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Version Api Name",
+    "name": "AI_Agent_Version_Api_Name_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "Start Timestamp",
+    "name": "Start_Timestamp_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_PartitionDate",
+    "name": "cdp_sys_PartitionDate__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "System Modstamp",
+    "name": "SystemModstamp__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Api Name",
+    "name": "AI_Agent_Api_Name_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Session",
+    "name": "AI_Agent_Session_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Type",
+    "name": "AI_Agent_Type_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Session Participant Role",
+    "name": "AI_Agent_Session_Participant_Role_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "SfdcOrganizationId",
+    "name": "SfdcOrganizationId__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source",
+    "name": "DataSource__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source Object",
+    "name": "DataSourceObject__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_SourceVersion",
+    "name": "cdp_sys_SourceVersion__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Individual_c",
+    "name": "KQ_Individual_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_AI_Agent_Session_c",
+    "name": "KQ_AI_Agent_Session_c__c"
+   }
+  ],
+  "dmo": "ssot__AiAgentSessionParticipant__dlm",
+  "eventDateTimeFieldName": "Start_Timestamp_c",
+  "fieldMapping": [
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Type_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentType__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Participant_Attribute_c__c",
+    "targetFieldDeveloperName": "ssot__ParticipantAttributeText__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Start_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__StartTimestamp__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Version_Api_Name_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentVersionApiName__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Template_Api_Name_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentTemplateApiName__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Individual_c__c",
+    "targetFieldDeveloperName": "ssot__IndividualId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Participant_Object_c__c",
+    "targetFieldDeveloperName": "ssot__ParticipantObject__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Session_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentSessionId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "End_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__EndTimestamp__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Session_Participant_Role_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentSessionParticipantRole__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Participant_c__c",
+    "targetFieldDeveloperName": "ssot__ParticipantId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Id__c",
+    "targetFieldDeveloperName": "ssot__Id__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Api_Name_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentApiName__c"
+   },
+   {
+    "sourceFieldDeveloperName": "External_Source_Id_c__c",
+    "targetFieldDeveloperName": "ssot__ExternalSourceId__c"
+   }
+  ],
+  "recordModifiedFieldName": "SystemModstamp",
+  "source": "SDO_Analytics_AIAgentSessionParticipa_v2__c",
+  "sourceFields": [
+   {
+    "dataType": "DateTime",
+    "name": "SystemModstamp"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Session__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Session_Participant_Role__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Template_Api_Name__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Type__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Version_Api_Name__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "End_Timestamp__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_ID__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Individual__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Participant_Attribute__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Participant__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Participant_Object__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Api_Name__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "Start_Timestamp__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_Source_Id__c"
+   }
+  ]
+ },
+ "AIO_AIAgentSession_v2__c": {
+  "category": "Profile",
+  "dlo_fields": [
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Id",
+    "name": "KQ_Id__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "System Modstamp",
+    "name": "SystemModstamp__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "Start Timestamp",
+    "name": "Start_Timestamp_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Session End Type",
+    "name": "AI_Agent_Session_End_Type_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "label": "Record ID",
+    "name": "Id__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Variable",
+    "name": "Variable_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "External ID",
+    "name": "External_ID_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Previous Session Id",
+    "name": "Previous_Session_Id_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Individual",
+    "name": "Individual_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Channel Type",
+    "name": "AI_Agent_Channel_Type_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Session Owner",
+    "name": "Session_Owner_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Session Owner Object",
+    "name": "Session_Owner_Object_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "End Timestamp",
+    "name": "End_Timestamp_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Related Voice Call",
+    "name": "Related_Voice_Call_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Related Messaging Session",
+    "name": "Related_Messaging_Session_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "SfdcOrganizationId",
+    "name": "SfdcOrganizationId__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source",
+    "name": "DataSource__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source Object",
+    "name": "DataSourceObject__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_SourceVersion",
+    "name": "cdp_sys_SourceVersion__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Previous_Session_Id_c",
+    "name": "KQ_Previous_Session_Id_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Individual_c",
+    "name": "KQ_Individual_c__c"
+   }
+  ],
+  "dmo": "ssot__AiAgentSession__dlm",
+  "eventDateTimeFieldName": null,
+  "fieldMapping": [
+   {
+    "sourceFieldDeveloperName": "Session_Owner_Object_c__c",
+    "targetFieldDeveloperName": "ssot__SessionOwnerObject__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Previous_Session_Id_c__c",
+    "targetFieldDeveloperName": "ssot__PreviousSessionId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Start_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__StartTimestamp__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Variable_c__c",
+    "targetFieldDeveloperName": "ssot__VariableText__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Session_End_Type_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentSessionEndType__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Individual_c__c",
+    "targetFieldDeveloperName": "ssot__IndividualId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Session_Owner_c__c",
+    "targetFieldDeveloperName": "ssot__SessionOwnerId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "End_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__EndTimestamp__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Channel_Type_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentChannelType__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Id__c",
+    "targetFieldDeveloperName": "ssot__Id__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Related_Messaging_Session_c__c",
+    "targetFieldDeveloperName": "ssot__RelatedMessagingSessionId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "External_Source_Id_c__c",
+    "targetFieldDeveloperName": "ssot__ExternalSourceId__c"
+   }
+  ],
+  "recordModifiedFieldName": "SystemModstamp",
+  "source": "SDO_Analytics_AIAgentSession_v2__c",
+  "sourceFields": [
+   {
+    "dataType": "Text",
+    "name": "Variable__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Session_End_Type__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "End_Timestamp__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_ID__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Individual__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Previous_Session_Id__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Related_Messaging_Session__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Session_Owner__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Session_Owner_Object__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Channel_Type__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "Start_Timestamp__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "SystemModstamp"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_Source_Id__c"
+   }
+  ]
+ },
+ "AIO_AIAgentTagAssociation_v2__c": {
+  "category": "Engagement",
+  "dlo_fields": [
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Id",
+    "name": "KQ_Id__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "System Modstamp",
+    "name": "SystemModstamp__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Association Reason",
+    "name": "Association_Reason_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Tag Id",
+    "name": "AI_Agent_Tag_Id_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "External ID",
+    "name": "External_ID_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Session Id",
+    "name": "AI_Agent_Session_Id_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "label": "Record ID",
+    "name": "Id__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Moment Id",
+    "name": "AI_Agent_Moment_Id_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "Created Timestamp",
+    "name": "Created_Timestamp_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_PartitionDate",
+    "name": "cdp_sys_PartitionDate__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Tag Definition Association Id",
+    "name": "AI_Agent_Tag_Definition_Association_Id_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "SfdcOrganizationId",
+    "name": "SfdcOrganizationId__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source",
+    "name": "DataSource__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source Object",
+    "name": "DataSourceObject__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_SourceVersion",
+    "name": "cdp_sys_SourceVersion__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_AI_Agent_Session_Id_c",
+    "name": "KQ_AI_Agent_Session_Id_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_AI_Agent_Tag_Definition_Association_I",
+    "name": "KQ_AI_Agent_Tag_Definition_Association_I__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_AI_Agent_Tag_Id_c",
+    "name": "KQ_AI_Agent_Tag_Id_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_AI_Agent_Moment_Id_c",
+    "name": "KQ_AI_Agent_Moment_Id_c__c"
+   }
+  ],
+  "dmo": "ssot__AiAgentTagAssociation__dlm",
+  "eventDateTimeFieldName": "Created_Timestamp_c",
+  "fieldMapping": [
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Session_Id_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentSessionId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Tag_Definition_Association_Id_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentTagDefinitionAssociationId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Tag_Id_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentTagId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Id__c",
+    "targetFieldDeveloperName": "ssot__Id__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Moment_Id_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentMomentId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Association_Reason_c__c",
+    "targetFieldDeveloperName": "ssot__AssociationReasonText__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Created_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__CreatedDate__c"
+   },
+   {
+    "sourceFieldDeveloperName": "External_Source_Id_c__c",
+    "targetFieldDeveloperName": "ssot__ExternalSourceId__c"
+   }
+  ],
+  "recordModifiedFieldName": "SystemModstamp",
+  "source": "SDO_Analytics_AIAgentTagAssociation_v2__c",
+  "sourceFields": [
+   {
+    "dataType": "DateTime",
+    "name": "SystemModstamp"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Session_Id__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Tag_Definition_Association_Id__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Tag_Id__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Association_Reason__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "Created_Timestamp__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_ID__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Moment_Id__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_Source_Id__c"
+   }
+  ]
+ },
+ "AIO_AIAgentTagDefinitionAss_v2__c": {
+  "category": "Other",
+  "dlo_fields": [
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Id",
+    "name": "KQ_Id__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "Created Timestamp",
+    "name": "Created_Timestamp_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "System Modstamp",
+    "name": "SystemModstamp__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "label": "Record ID",
+    "name": "Id__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "External ID",
+    "name": "External_ID_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Prompt Template Id",
+    "name": "AI_Prompt_Template_Id_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Api Name",
+    "name": "AI_Agent_Api_Name_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Tag Definition Id",
+    "name": "AI_Agent_Tag_Definition_Id_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "SfdcOrganizationId",
+    "name": "SfdcOrganizationId__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source",
+    "name": "DataSource__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source Object",
+    "name": "DataSourceObject__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_SourceVersion",
+    "name": "cdp_sys_SourceVersion__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_AI_Agent_Tag_Definition_Id_c",
+    "name": "KQ_AI_Agent_Tag_Definition_Id_c__c"
+   }
+  ],
+  "dmo": "ssot__AiAgentTagDefinitionAssociation__dlm",
+  "eventDateTimeFieldName": null,
+  "fieldMapping": [
+   {
+    "sourceFieldDeveloperName": "AI_Prompt_Template_Id_c__c",
+    "targetFieldDeveloperName": "ssot__AiPromptTemplateId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Id__c",
+    "targetFieldDeveloperName": "ssot__Id__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Api_Name_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentApiName__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Tag_Definition_Id_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentTagDefinitionId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Created_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__CreatedDate__c"
+   },
+   {
+    "sourceFieldDeveloperName": "External_Source_Id_c__c",
+    "targetFieldDeveloperName": "ssot__ExternalSourceId__c"
+   }
+  ],
+  "recordModifiedFieldName": "SystemModstamp",
+  "source": "SDO_Analytics_AIAgentTagDefinitionAss_v2__c",
+  "sourceFields": [
+   {
+    "dataType": "DateTime",
+    "name": "Created_Timestamp__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Tag_Definition_Id__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Prompt_Template_Id__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Api_Name__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_ID__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "SystemModstamp"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_Source_Id__c"
+   }
+  ]
+ },
+ "AIO_AIAgentTagDefinition_v2__c": {
+  "category": "Other",
+  "dlo_fields": [
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Id",
+    "name": "KQ_Id__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "Created Timestamp",
+    "name": "Created_Timestamp_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "label": "Record ID",
+    "name": "Id__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Developer Name",
+    "name": "Developer_Name_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Name",
+    "name": "Name_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Description",
+    "name": "Description_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "System Modstamp",
+    "name": "SystemModstamp__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Source Type",
+    "name": "Source_Type_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Type",
+    "name": "Data_Type_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "External ID",
+    "name": "External_ID_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "SfdcOrganizationId",
+    "name": "SfdcOrganizationId__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source",
+    "name": "DataSource__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source Object",
+    "name": "DataSourceObject__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_SourceVersion",
+    "name": "cdp_sys_SourceVersion__c"
+   }
+  ],
+  "dmo": "ssot__AiAgentTagDefinition__dlm",
+  "eventDateTimeFieldName": null,
+  "fieldMapping": [
+   {
+    "sourceFieldDeveloperName": "Source_Type_c__c",
+    "targetFieldDeveloperName": "ssot__SourceType__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Name_c__c",
+    "targetFieldDeveloperName": "ssot__Name__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Developer_Name_c__c",
+    "targetFieldDeveloperName": "ssot__DeveloperName__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Description_c__c",
+    "targetFieldDeveloperName": "ssot__Description__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Data_Type_c__c",
+    "targetFieldDeveloperName": "ssot__DataType__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Id__c",
+    "targetFieldDeveloperName": "ssot__Id__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Created_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__CreatedDate__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Source_Tag_Reference_c__c",
+    "targetFieldDeveloperName": "ssot__SourceTagReferenceName__c"
+   },
+   {
+    "sourceFieldDeveloperName": "External_Source_Id_c__c",
+    "targetFieldDeveloperName": "ssot__ExternalSourceId__c"
+   }
+  ],
+  "recordModifiedFieldName": "SystemModstamp",
+  "source": "SDO_Analytics_AIAgentTagDefinition_v2__c",
+  "sourceFields": [
+   {
+    "dataType": "DateTime",
+    "name": "SystemModstamp"
+   },
+   {
+    "dataType": "Text",
+    "name": "Data_Type__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Description__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Developer_Name__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_ID__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Name__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "Created_Timestamp__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Source_Type__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Source_Tag_Reference__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_Source_Id__c"
+   }
+  ]
+ },
+ "AIO_AIAgentTag_v2__c": {
+  "category": "Other",
+  "dlo_fields": [
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Id",
+    "name": "KQ_Id__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "label": "Record ID",
+    "name": "Id__c"
+   },
+   {
+    "dataType": "Boolean",
+    "isPrimaryKey": false,
+    "label": "Is Active",
+    "name": "Is_Active_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "System Modstamp",
+    "name": "SystemModstamp__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Value",
+    "name": "Value_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "External ID",
+    "name": "External_ID_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Tag Definition Id",
+    "name": "AI_Agent_Tag_Definition_Id_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Description",
+    "name": "Description_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "Created Timestamp",
+    "name": "Created_Timestamp_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "SfdcOrganizationId",
+    "name": "SfdcOrganizationId__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source",
+    "name": "DataSource__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source Object",
+    "name": "DataSourceObject__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_SourceVersion",
+    "name": "cdp_sys_SourceVersion__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_AI_Agent_Tag_Definition_Id_c",
+    "name": "KQ_AI_Agent_Tag_Definition_Id_c__c"
+   }
+  ],
+  "dmo": "ssot__AiAgentTag__dlm",
+  "eventDateTimeFieldName": null,
+  "fieldMapping": [
+   {
+    "sourceFieldDeveloperName": "Description_c__c",
+    "targetFieldDeveloperName": "ssot__Description__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Value_c__c",
+    "targetFieldDeveloperName": "ssot__Value__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Is_Active_c__c",
+    "targetFieldDeveloperName": "ssot__IsActive__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Id__c",
+    "targetFieldDeveloperName": "ssot__Id__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Tag_Definition_Id_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentTagDefinitionId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Created_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__CreatedDate__c"
+   },
+   {
+    "sourceFieldDeveloperName": "External_Source_Id_c__c",
+    "targetFieldDeveloperName": "ssot__ExternalSourceId__c"
+   }
+  ],
+  "recordModifiedFieldName": "SystemModstamp",
+  "source": "SDO_Analytics_AIAgentTag_v2__c",
+  "sourceFields": [
+   {
+    "dataType": "Text",
+    "name": "Value__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "Created_Timestamp__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Description__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_ID__c"
+   },
+   {
+    "dataType": "Boolean",
+    "name": "Is_Active__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Tag_Definition_Id__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "SystemModstamp"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_Source_Id__c"
+   }
+  ]
+ },
+ "AIO_AiAgentInteraction_v2__c": {
+  "category": "Engagement",
+  "dlo_fields": [
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Id",
+    "name": "KQ_Id__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "System Modstamp",
+    "name": "SystemModstamp__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Attribute",
+    "name": "Attribute_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "End Timestamp",
+    "name": "End_Timestamp_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Telemetry Trace Span",
+    "name": "Telemetry_Trace_Span_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Ai Agent Interaction Type",
+    "name": "Ai_Agent_Interaction_Type_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "Start Timestamp",
+    "name": "Start_Timestamp_c__c"
+   },
+   {
+    "dataType": "DateTime",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_PartitionDate",
+    "name": "cdp_sys_PartitionDate__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "External ID",
+    "name": "External_ID_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "AI Agent Session",
+    "name": "AI_Agent_Session_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": true,
+    "label": "Record ID",
+    "name": "Id__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Previous Interaction",
+    "name": "Previous_Interaction_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Individual",
+    "name": "Individual_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Session Owner Object",
+    "name": "Session_Owner_Object_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Topic API Name",
+    "name": "Topic_API_Name_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Session Owner",
+    "name": "Session_Owner_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Telemetry Trace",
+    "name": "Telemetry_Trace_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "SfdcOrganizationId",
+    "name": "SfdcOrganizationId__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source",
+    "name": "DataSource__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "Data Source Object",
+    "name": "DataSourceObject__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "cdp_sys_SourceVersion",
+    "name": "cdp_sys_SourceVersion__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Individual_c",
+    "name": "KQ_Individual_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Telemetry_Trace_Span_c",
+    "name": "KQ_Telemetry_Trace_Span_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_AI_Agent_Session_c",
+    "name": "KQ_AI_Agent_Session_c__c"
+   },
+   {
+    "dataType": "Text",
+    "isPrimaryKey": false,
+    "label": "KQ_Previous_Interaction_c",
+    "name": "KQ_Previous_Interaction_c__c"
+   }
+  ],
+  "dmo": "ssot__AiAgentInteraction__dlm",
+  "eventDateTimeFieldName": "Start_Timestamp_c",
+  "fieldMapping": [
+   {
+    "sourceFieldDeveloperName": "Session_Owner_Object_c__c",
+    "targetFieldDeveloperName": "ssot__SessionOwnerObject__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Start_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__StartTimestamp__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Telemetry_Trace_c__c",
+    "targetFieldDeveloperName": "ssot__TelemetryTraceId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Individual_c__c",
+    "targetFieldDeveloperName": "ssot__IndividualId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Telemetry_Trace_Span_c__c",
+    "targetFieldDeveloperName": "ssot__TelemetryTraceSpanId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Session_Owner_c__c",
+    "targetFieldDeveloperName": "ssot__SessionOwnerId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "AI_Agent_Session_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentSessionId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Topic_API_Name_c__c",
+    "targetFieldDeveloperName": "ssot__TopicApiName__c"
+   },
+   {
+    "sourceFieldDeveloperName": "End_Timestamp_c__c",
+    "targetFieldDeveloperName": "ssot__EndTimestamp__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Attribute_c__c",
+    "targetFieldDeveloperName": "ssot__AttributeText__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Previous_Interaction_c__c",
+    "targetFieldDeveloperName": "ssot__PrevInteractionId__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Ai_Agent_Interaction_Type_c__c",
+    "targetFieldDeveloperName": "ssot__AiAgentInteractionType__c"
+   },
+   {
+    "sourceFieldDeveloperName": "Id__c",
+    "targetFieldDeveloperName": "ssot__Id__c"
+   },
+   {
+    "sourceFieldDeveloperName": "External_Source_Id_c__c",
+    "targetFieldDeveloperName": "ssot__ExternalSourceId__c"
+   }
+  ],
+  "recordModifiedFieldName": "SystemModstamp",
+  "source": "SDO_Analytics_AiAgentInteraction_v2__c",
+  "sourceFields": [
+   {
+    "dataType": "Text",
+    "name": "Topic_API_Name__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "AI_Agent_Session__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Attribute__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "End_Timestamp__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_ID__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Individual__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Previous_Interaction__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Session_Owner__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Session_Owner_Object__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Ai_Agent_Interaction_Type__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "Start_Timestamp__c"
+   },
+   {
+    "dataType": "DateTime",
+    "name": "SystemModstamp"
+   },
+   {
+    "dataType": "Text",
+    "name": "Telemetry_Trace__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "Telemetry_Trace_Span__c"
+   },
+   {
+    "dataType": "Text",
+    "name": "External_Source_Id__c"
+   }
+  ]
+ }
+}

@@ -27,6 +27,7 @@ tests the Data Cloud exchange, and saves everything to profiles.{KEY}.salesforce
 
 import argparse
 import json
+import os
 import re
 import platform
 import shutil
@@ -115,12 +116,23 @@ def cli_text(r):
     return out.replace(_INTERCEPT_TAG, "").strip()
 
 
+_TRANSIENT = ("fetch failed", "ECONNRESET", "ETIMEDOUT", "socket hang up")   # network blips worth one more try
+
+
 def _sf(args, cwd=None, timeout=600):
-    """Run an `sf` command with --json and return the parsed result (raises on failure)."""
-    r = subprocess.run(["sf", *args, "--json"], cwd=cwd, capture_output=True, text=True, timeout=timeout)
-    # Something on some machines intercepts the CLI's stdout and writes it to stderr
-    # ("[stdout-intercepted] {...}"), so look in stderr when stdout has no answer
-    body = cli_body(r)
+    """Run an `sf` command with --json and return the parsed result (raises on failure). A network blip
+    ("fetch failed") is retried up to 3 times, as revintel's CLI helper does."""
+    for attempt in range(4):
+        r = subprocess.run(["sf", *args, "--json"], cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        # Something on some machines intercepts the CLI's stdout and writes it to stderr
+        # ("[stdout-intercepted] {...}"), so look in stderr when stdout has no answer
+        body = cli_body(r)
+        msg = (body or {}).get("message", "") if body is not None else (r.stderr or r.stdout)
+        failed = body is None or body.get("status") != 0
+        if failed and attempt < 3 and any(t in str(msg) for t in _TRANSIENT):
+            time.sleep(5 * (attempt + 1))
+            continue
+        break
     if body is None:
         raise RuntimeError(f"sf {' '.join(args[:3])} failed: {(r.stderr or r.stdout)[:300]}")
     if body.get("status") != 0:
@@ -505,6 +517,173 @@ def _ensure_mcp_servers(alias):
     return out
 
 
+# ── Tableau Next features ───────────────────────────────────────────────────
+# Setup > Tableau Next Features, as on the Tableau Next & Slack org (2026-12-08). Turned on by clicking each toggle,
+# as an admin would: Session Tracing showed that a metadata deploy can flip a setting without Salesforce's setup side
+# effects. Off on purpose: Org Hierarchies, Autonomous Insights, Discover Tableau Next in Object Home Pages,
+# Predictive Insights, Tableau Next Thumbnails (uses credits). Data Apps (Beta) stays a manual switch while it's a beta.
+TABLEAU_FEATURES = [
+    "Collaborate with Slack and Tableau Next", "Tableau Agent", "Beta Connectors", "Data Analysis",
+    "Tableau Agent: Data Alerting", "Semantic Model Curation (Beta)", "SDM AI Optimization (Beta)", "Semantic Built-In AI",
+    "AI Semantic Description Generator (Beta)", "Tableau Following", "Metric Insight Summary",
+    "Templated Data Cloud Home Org Operations Enabled", "Tableau Next Marketplace", "Enhanced Visualization Authoring UI",
+    "Stream user feedback to Q&A Calibration", "Maps", "Tableau Next Auditing (Beta)", "Agentic Data Transforms (Beta)",
+    "Tableau Generate Visualization"]   # the Agentforce visualization-authoring skill (not on every org's page)
+TABLEAU_MANUAL = {"Data Apps (Beta)": "Turn it on in Setup > Tableau Next Features (a beta, so AIO leaves it to you)."}
+TABLEAU_FEATURES_PATH = "/lightning/setup/AnalyticsSettings/home"
+TABLEAU_SETUP_PATH = "/lightning/setup/EasySetup/home"           # Setup > Tableau Next Setup
+_ALL_TOGGLES = TABLEAU_FEATURES + list(TABLEAU_MANUAL) + [
+    "Org Hierarchies", "Autonomous Insights", "Discover Tableau Next in Object Home Pages (Beta)", "Predictive Insights",
+    "Tableau Next Thumbnails"]
+
+def _tableau_platform_on(alias):
+    d = tempfile.mkdtemp(prefix="aio_tn_")
+    try:
+        _sf(["project", "retrieve", "start", "-o", alias, "-m", "Settings:Analytics", "--target-metadata-dir", "out",
+             "--unzip", "--api-version", "68.0"], cwd=d, timeout=600)   # outside the repo: its project pins an older API
+        p = next((os.path.join(r, f) for r, _, fs in os.walk(d) for f in fs if f == "Analytics.settings"), None)
+        return bool(p) and "<enableTableauPlatform>true</enableTableauPlatform>" in open(p).read()
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def ensure_tableau_features(alias, features=None, dry_run=False):
+    """
+    Turn on the Tableau Next features AIO's demos use (Setup > Tableau Next Features), by clicking each toggle in
+    Playwright's bundled Chromium through a CLI login URL. Returns {feature: {"status": "already_on"|"turned_on"|
+    "would_turn_on"|"failed"|"manual"|"not_found", "error"?, "hint"?}}. Never raises: setup works without them.
+    """
+    want = features or TABLEAU_FEATURES
+    try:
+        out = {}
+        if not _tableau_platform_on(alias):
+            if dry_run:
+                return {"Enable Tableau Next": {"status": "would_turn_on"}}
+            out = _enable_tableau_next(alias)
+            if out["Enable Tableau Next"]["status"] != "turned_on":
+                return out
+        # Some toggles only appear once another is on (Data Analysis, Data Alerting and Generate Visualization under
+        # Tableau Agent), and some only stick once the ones before them have: pass again while a pass changed something
+        result = {}
+        for _ in range(1 if dry_run else 3):
+            todo = [f for f in want if result.get(f, {}).get("status") not in ("already_on", "turned_on")]
+            res = _click_toggles(alias, TABLEAU_FEATURES_PATH, todo, _ALL_TOGGLES, dry_run, TABLEAU_MANUAL)
+            for k, v in res.items():
+                if not (result.get(k, {}).get("status") == "turned_on" and v["status"] == "already_on"):
+                    result[k] = v
+            if not any(v["status"] == "turned_on" for v in res.values()) or \
+                    all(result.get(f, {}).get("status") in ("already_on", "turned_on") for f in want):
+                break
+        out.update(result)
+        return out
+    except Exception as e:
+        return {"_all": {"status": "failed", "error": str(e)[:300]}}
+
+
+def _enable_tableau_next(alias, wait=600):
+    """Setup > Tableau Next Setup > Enable Tableau Next (it assigns the clicking user Tableau Next Admin and Data 360
+    Architect). Needs its 'Install Data 360 Components' step done, which the org's Data Cloud setup does."""
+    label = "Enable Tableau Next"
+    res = _click_toggles(alias, TABLEAU_SETUP_PATH, [label], [label], False, {})
+    if res.get(label, {}).get("status") == "not_found":
+        res[label] = {"status": "failed", "error": "no Enable Tableau Next toggle on Setup > Tableau Next Setup",
+                      "hint": "Its Install Data 360 Components step may still be running: wait for the org's Data Cloud setup."}
+        return res
+    if res.get(label, {}).get("status") not in ("turned_on", "already_on"):
+        return res
+    deadline = time.time() + wait   # the feature list only appears once the platform setting is on
+    while time.time() < deadline:
+        if _tableau_platform_on(alias):
+            return {label: {"status": "turned_on"}}
+        time.sleep(30)
+    return {label: {"status": "failed", "error": f"turned on, but Tableau Next still read as off after {wait // 60} minutes",
+                    "hint": "Run this again in a few minutes."}}
+
+
+def _click_toggles(alias, path, want, labels, dry_run, manual):
+    """Turn on Setup toggles by name on one page. labels: every toggle name on the page (so each switch is matched to
+    the right row); manual: {name: hint} for toggles reported but never clicked."""
+    import deps
+    if not deps.browser_ready().get("ok"):
+        return {"_all": {"status": "failed", "error": "Playwright's Chromium isn't installed (python3 deps.py)."}}
+    from playwright.sync_api import sync_playwright
+    url = _sf(["org", "open", "-o", alias, "--url-only", "--path", path])["url"]
+    out = {}
+    with sync_playwright() as p:
+        b = p.chromium.launch(headless=True)
+        try:
+            pg = b.new_page(viewport={"width": 1500, "height": 1400})
+            pg.goto(url, wait_until="domcontentloaded")
+            pg.wait_for_timeout(25000)
+
+            def switches():
+                """{feature: (frame, switch)}. The names sit in shadow DOM, out of reach of an ancestor's text, so each
+                name is matched to the toggle on its row: the nearest switch vertically, to its right."""
+                found = {}
+                for f in pg.frames:
+                    sws = f.get_by_role("switch")
+                    boxes = [(sws.nth(i), sws.nth(i).bounding_box()) for i in range(sws.count())]
+                    boxes = [(el, bx) for el, bx in boxes if bx]
+                    if not boxes:
+                        continue
+                    for label in labels:
+                        t = f.get_by_text(label, exact=True)
+                        if not t.count():
+                            continue
+                        tb = t.first.bounding_box()
+                        if not tb:
+                            continue
+                        ty = tb["y"] + tb["height"] / 2
+                        right = [(abs(bx["y"] + bx["height"] / 2 - ty), el) for el, bx in boxes if bx["x"] > tb["x"]]
+                        if right:
+                            dist, el = min(right, key=lambda r: r[0])
+                            if dist < 40:
+                                found[label] = (f, el)
+                return found
+
+            found = switches()
+            for label, hint in manual.items():
+                if label in found:
+                    on = found[label][1].is_checked()
+                    out[label] = {"status": "already_on"} if on else {"status": "manual", "hint": hint}
+            for label in want:
+                if label not in found:
+                    out[label] = {"status": "not_found", "error": "not on this org's Setup page"}
+                    continue
+                f, el = found[label]
+                if el.is_checked():
+                    out[label] = {"status": "already_on"}
+                    continue
+                if dry_run:
+                    out[label] = {"status": "would_turn_on"}
+                    continue
+                try:
+                    # the real <input> sits under Lightning's styled toggle, so click the toggle drawn beside it
+                    faux = el.locator("xpath=following-sibling::*[1]")
+                    (faux.first if faux.count() else el).click(timeout=10000)
+                    pg.wait_for_timeout(2500)
+                    for name in ("Enable", "Turn On", "Accept", "Confirm", "OK", "Save"):   # a terms or confirm dialog
+                        btn = f.get_by_role("button", name=name, exact=True)
+                        if btn.count() and btn.first.is_visible():
+                            btn.first.click(timeout=5000)
+                            pg.wait_for_timeout(2500)
+                            break
+                    pg.wait_for_timeout(3000)
+                    out[label] = {"status": "turned_on"}
+                except Exception as e:
+                    out[label] = {"status": "failed", "error": str(e)[:200]}
+            if not dry_run and any(v["status"] == "turned_on" for v in out.values()):
+                pg.reload(wait_until="domcontentloaded")   # trust the page after a reload, not the click
+                pg.wait_for_timeout(25000)
+                found = switches()
+                for label, v in out.items():
+                    if v["status"] == "turned_on" and not (label in found and found[label][1].is_checked()):
+                        out[label] = {"status": "failed", "error": "clicked, but it still shows off after a reload"}
+        finally:
+            b.close()
+    return out
+
+
 # ── AIO login + profile save ────────────────────────────────────────────────
 
 def authorize_and_save(profile_key, my_domain, rest_key, mcp_key="", label=None, alias=""):
@@ -589,7 +768,8 @@ def _print(obj):
 def main():
     sys.path.insert(0, str(Path(__file__).parent))
     p = argparse.ArgumentParser(description="Zero-click Salesforce org setup for AIO")
-    p.add_argument("command", choices=["preflight", "login", "apps", "wait", "authorize", "mcp", "all"])
+    p.add_argument("command", choices=["preflight", "login", "apps", "wait", "authorize", "mcp", "features", "all"])
+    p.add_argument("--dry-run", action="store_true", help="features: show what would be turned on")
     p.add_argument("--alias", default="aio-org")
     p.add_argument("--profile", help="config.json profile key to save into")
     p.add_argument("--label", help="display label for a new profile")
@@ -610,6 +790,10 @@ def main():
         _print({"step": "login", **info})
         if a.command == "login":
             return
+
+    if a.command == "features":
+        _print({"step": "tableau_features", "features": ensure_tableau_features(a.alias, dry_run=a.dry_run)})
+        return
 
     info = org_info(a.alias)
     my_domain = info["instance_url"]
@@ -645,6 +829,7 @@ def main():
         _print({"step": "mcp_servers", "servers": servers})
         crma = servers.get("crma-beta", {}).get("status") in ("already_active", "activated")
         ok, msg = register_claude_mcp(apps["mcp"]["consumer_key"], my_domain if crma else None)
+        _print({"step": "tableau_features", "features": ensure_tableau_features(a.alias)})
         _print({"step": "mcp", "ok": ok, "message": msg,
                 "next": "Run /mcp in Claude Code, select tableau-next-pilot" + (" and crma-beta" if crma else "")
                         + ", and log in."})

@@ -27,10 +27,19 @@ from serviceinsights.seed import Seed  # noqa: E402  (shared org helpers: bulk, 
 
 from agentobs import generate as G  # noqa: E402
 
-OBJ = {k: f"SDO_Analytics_{v}__c" for k, v in dict(
+QBRIX_PREFIX = "SDO_Analytics_"   # the SDO Observability QBrix; AIO's own copies (agentanalytics) use "AIO_"
+SUFFIX = dict(
     td="AIAgentTagDefinition_v2", tda="AIAgentTagDefinitionAss_v2", tag="AIAgentTag_v2", sess="AIAgentSession_v2",
     part="AIAgentSessionParticipa_v2", inter="AiAgentInteraction_v2", msg="AIAgentInteractionMessa_v2",
-    step="AIAgentInteractionStep_v2", mom="AIAgentMoment_v2", mi="AIAgentMomentInteractio_v2", ta="AIAgentTagAssociation_v2").items()}
+    step="AIAgentInteractionStep_v2", mom="AIAgentMoment_v2", mi="AIAgentMomentInteractio_v2", ta="AIAgentTagAssociation_v2")
+
+
+def objects(prefix=QBRIX_PREFIX):
+    """{key: object API name} for one set of observability objects."""
+    return {k: f"{prefix}{v}__c" for k, v in SUFFIX.items()}
+
+
+OBJ = objects()
 ORDER = list(OBJ)                      # parents first; delete in reverse
 QUALITY_DEF = "Quality_Score"
 
@@ -45,6 +54,13 @@ class ObsSeed(Seed):
         os.makedirs(self.out, exist_ok=True)
         self.cp_path = os.path.join(self.dir, "obs_checkpoint.json")
         self.cp = json.load(open(self.cp_path)) if os.path.exists(self.cp_path) else {"done": []}
+        self.prefix = self.cfg.get("object_prefix", QBRIX_PREFIX)   # obs_config "object_prefix": "AIO_" on AIO-deployed orgs
+        self.obj = objects(self.prefix)
+
+    @property
+    def stream_prefix(self):
+        """Every observability object (and its CRM stream) starts {prefix}AI / {prefix}Ai; other AIO_ streams don't."""
+        return self.prefix + "AI"
 
     # ── read-only ───────────────────────────────────────────────────────────
     def facts(self):
@@ -53,12 +69,13 @@ class ObsSeed(Seed):
                               "ORDER BY DeveloperName DESC")
         if not planners:
             raise SystemExit(f"No planner for {agent}: deploy and activate the agent first (Agent Script bundle, then `sf agent activate`).")
-        qdef = self.query(f"SELECT External_ID__c FROM {OBJ['td']} WHERE Developer_Name__c = '{QUALITY_DEF}' LIMIT 1")
+        qdef = self.query(f"SELECT Id, External_ID__c FROM {self.obj['td']} WHERE Developer_Name__c = '{QUALITY_DEF}' LIMIT 1")
         if not qdef:
             raise SystemExit("No Quality_Score tag definition in the QBrix objects; is the Observability QBrix installed?")
         qkey = qdef[0]["External_ID__c"]
+        # a tag's definition link holds the External ID key, or (agentanalytics relinks) the definition's record Id
         qtags = {r["Value__c"]: r["External_ID__c"] for r in self.query(
-            f"SELECT Value__c, External_ID__c FROM {OBJ['tag']} WHERE AI_Agent_Tag_Definition_Id__c = '{qkey}'")}
+            f"SELECT Value__c, External_ID__c FROM {self.obj['tag']} WHERE AI_Agent_Tag_Definition_Id__c IN ('{qkey}', '{qdef[0]['Id']}')")}
         if set(qtags) < {"1", "2", "3", "4", "5"}:
             raise SystemExit(f"Quality_Score tags 1-5 missing (found {sorted(qtags)})")
         users = [r["Id"] for r in self.query("SELECT Id FROM User WHERE IsActive = true AND UserType = 'Standard' ORDER BY CreatedDate LIMIT 40")]
@@ -77,7 +94,7 @@ class ObsSeed(Seed):
         st = G.story(summaries, self.cfg)
         print(f"Agentforce observability demo {self.slug} for {self.cfg['agent_api']} on {self.alias} (dry run, nothing written)")
         for k, rows in tables.items():
-            print(f"  {OBJ[k]:46} {len(rows):6} rows")
+            print(f"  {self.obj[k]:46} {len(rows):6} rows")
         print(f"  total {sum(len(v) for v in tables.values())} rows, demo tag {self.cfg['demo_tag']}")
         print(f"\nStory: {st['sessions']} sessions over {self.cfg.get('days', 90)} days, {st['escalation_rate']:.0%} escalated; "
               f"average quality {st['quality_first_30_days']} (first 30 days) -> {st['quality_last_30_days']} (last 30)")
@@ -86,7 +103,7 @@ class ObsSeed(Seed):
         print("\nPreflight:")
         bot = self.sql(f'SELECT COUNT(*) FROM "ssot__Bot__dlm" WHERE "ssot__DeveloperName__c" = \'{self.cfg["agent_api"]}\'')[0][0]
         print(f"  Bot row for {self.cfg['agent_api']} (gates Optimization): {'yes' if bot else '** missing: activate the agent and sync BotDefinition_Home **'}")
-        have = self.query(f"SELECT COUNT(Id) n FROM {OBJ['sess']} WHERE Demo_Identifier__c = '{self.cfg['demo_tag']}'")[0]["n"]
+        have = self.query(f"SELECT COUNT(Id) n FROM {self.obj['sess']} WHERE Demo_Identifier__c = '{self.cfg['demo_tag']}'")[0]["n"]
         print(f"  this demo's sessions already loaded: {have}")
         return facts, summaries, tables
 
@@ -95,11 +112,11 @@ class ObsSeed(Seed):
         facts, summaries, tables = self.plan(quiet=True)
         tag = self.cfg["demo_tag"]
         for k in ORDER:
-            have = {r["External_ID__c"] for r in self.query(f"SELECT External_ID__c FROM {OBJ[k]} WHERE Demo_Identifier__c = '{tag}'")}
+            have = {r["External_ID__c"] for r in self.query(f"SELECT External_ID__c FROM {self.obj[k]} WHERE Demo_Identifier__c = '{tag}'")}
             todo = [r for r in tables[k] if r["External_ID__c"] not in have]
-            print(f"  {OBJ[k]}: {len(have)} loaded, {len(todo)} to insert")
+            print(f"  {self.obj[k]}: {len(have)} loaded, {len(todo)} to insert")
             for i in range(0, len(todo), 5000):
-                self.bulk("import", OBJ[k], todo[i:i + 5000])
+                self.bulk("import", self.obj[k], todo[i:i + 5000])
         self.cp["applied"] = str(date.today())
         self.save()
         self.refresh()
@@ -107,7 +124,7 @@ class ObsSeed(Seed):
 
     def streams(self):
         st, body = self.rest("GET", "/services/data/v62.0/ssot/data-streams?limit=200")
-        return [s["name"] for s in (body or {}).get("dataStreams", []) if s["name"].startswith("SDO_Analytics_")]
+        return [s["name"] for s in (body or {}).get("dataStreams", []) if s["name"].lower().startswith(self.stream_prefix.lower())]
 
     def refresh(self):
         for n in self.streams():
@@ -115,7 +132,7 @@ class ObsSeed(Seed):
             print(f"  sync {n}: {'started' if st < 300 else f'{st} {str(body)[:120]}'}")
 
     def full_refresh(self):
-        """Full Refresh each SDO_Analytics_* stream from the Data Cloud UI. An API-started run is incremental (it never
+        """Full Refresh each of the observability objects' streams from the Data Cloud UI. An API-started run is incremental (it never
         drops deleted rows) and ignores refreshMode; the full refresh only runs from an interactive session. This opens
         one in Playwright's bundled Chromium (managed Chrome can block remote debugging) through a CLI login URL.
         A new full refresh cancels one already running (which then reads FAILURE), so busy streams are skipped."""
@@ -124,7 +141,7 @@ class ObsSeed(Seed):
         if not deps.browser_ready().get("ok"):
             raise SystemExit("Playwright's Chromium isn't installed (python3 deps.py).")
         from playwright.sync_api import sync_playwright
-        rows = self.query("SELECT Id, Name, ImportRunStatus FROM DataStream WHERE Name LIKE 'SDO_Analytics_%' ORDER BY Name")
+        rows = self.query(f"SELECT Id, Name, ImportRunStatus FROM DataStream WHERE Name LIKE '{self.stream_prefix}%' ORDER BY Name")
         app = self.query("SELECT DurableId FROM AppDefinition WHERE DeveloperName = 'Audience360'")   # the Data Cloud app
         if not app:
             raise SystemExit("Data Cloud app (Audience360) not found")
@@ -170,11 +187,11 @@ class ObsSeed(Seed):
         want = {r["External_ID__c"]: moved(r["End_Timestamp__c"]) for k in ("sess", "part") for r in tables[k]}
         tag = self.cfg["demo_tag"]
         for k in ORDER:
-            rows = self.query(f"SELECT Id, External_ID__c FROM {OBJ[k]} WHERE Demo_Identifier__c = '{tag}'")
+            rows = self.query(f"SELECT Id, External_ID__c FROM {self.obj[k]} WHERE Demo_Identifier__c = '{tag}'")
             upd = [{"Id": r["Id"], "End_Timestamp__c": want[r["External_ID__c"]]} if k in ("sess", "part") and r["External_ID__c"] in want
                    else {"Id": r["Id"], "Demo_Identifier__c": tag} for r in rows]
             for i in range(0, len(upd), 5000):
-                self.bulk("update", OBJ[k], upd[i:i + 5000])
+                self.bulk("update", self.obj[k], upd[i:i + 5000])
         self.cp["redated"] = str(date.today())
         self.save()
         self.refresh()
@@ -182,8 +199,8 @@ class ObsSeed(Seed):
     def reset(self):
         tag = self.cfg["demo_tag"]
         for k in reversed(ORDER):
-            rows = self.query(f"SELECT Id FROM {OBJ[k]} WHERE Demo_Identifier__c = '{tag}'")
-            self.bulk("delete", OBJ[k], [{"Id": r["Id"]} for r in rows])
+            rows = self.query(f"SELECT Id FROM {self.obj[k]} WHERE Demo_Identifier__c = '{tag}'")
+            self.bulk("delete", self.obj[k], [{"Id": r["Id"]} for r in rows])
         self.cp.pop("applied", None)
         self.save()
         print("Deleted this demo's rows. Run `refresh` so Data Cloud drops them.")
@@ -191,8 +208,8 @@ class ObsSeed(Seed):
     def verify(self):
         agent = self.cfg["agent_api"]
         rows = {r["Name"]: r for r in self.query(
-            "SELECT Name, ImportRunStatus, LastRefreshDate, TotalNumberOfRowsAdded FROM DataStream WHERE Name LIKE 'SDO_Analytics_%'")}
-        print("QBrix streams:")
+            f"SELECT Name, ImportRunStatus, LastRefreshDate, TotalNumberOfRowsAdded FROM DataStream WHERE Name LIKE '{self.stream_prefix}%'")}
+        print("Observability streams:")
         for n, r in sorted(rows.items()):
             print(f"  {n:44} {r['ImportRunStatus']:9} last {r['LastRefreshDate']}  rows {r['TotalNumberOfRowsAdded']}")
         q = lambda s: self.sql(s)

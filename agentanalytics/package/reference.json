@@ -1,0 +1,56 @@
+{
+ "td": [
+  {
+   "Created_Days__c": -51,
+   "Created_Time__c": "17:00:00",
+   "Data_Type__c": "Integer",
+   "Description__c": "The relevance score indicates how the agent performed in responding to a user's specific request. Its possible values are integers that can range from 1 (lowest) to 5 (highest).",
+   "Developer_Name__c": "Quality_Score",
+   "External_ID__c": "62e184f6-69ac-31fb-b710-582b38532bac",
+   "Name__c": "Relevance Score",
+   "Source_Type__c": "Predefined"
+  }
+ ],
+ "tag": [
+  {
+   "AI_Agent_Tag_Definition_Id__c": "62e184f6-69ac-31fb-b710-582b38532bac",
+   "Created_Days__c": -51,
+   "Created_Time__c": "17:00:00",
+   "External_ID__c": "49d356f9-326e-30c2-8004-4341a04049c7",
+   "Is_Active__c": true,
+   "Value__c": "1"
+  },
+  {
+   "AI_Agent_Tag_Definition_Id__c": "62e184f6-69ac-31fb-b710-582b38532bac",
+   "Created_Days__c": -51,
+   "Created_Time__c": "17:00:00",
+   "External_ID__c": "a5e74f74-1db3-39a0-b0bc-4d6b8d23d6c6",
+   "Is_Active__c": true,
+   "Value__c": "2"
+  },
+  {
+   "AI_Agent_Tag_Definition_Id__c": "62e184f6-69ac-31fb-b710-582b38532bac",
+   "Created_Days__c": -51,
+   "Created_Time__c": "17:00:00",
+   "External_ID__c": "b545c946-5fd8-359b-9115-45228c0a7ac5",
+   "Is_Active__c": true,
+   "Value__c": "3"
+  },
+  {
+   "AI_Agent_Tag_Definition_Id__c": "62e184f6-69ac-31fb-b710-582b38532bac",
+   "Created_Days__c": -51,
+   "Created_Time__c": "17:00:00",
+   "External_ID__c": "c8c32567-002f-350b-8a71-4fd1912b1a20",
+   "Is_Active__c": true,
+   "Value__c": "4"
+  },
+  {
+   "AI_Agent_Tag_Definition_Id__c": "62e184f6-69ac-31fb-b710-582b38532bac",
+   "Created_Days__c": -51,
+   "Created_Time__c": "17:00:00",
+   "External_ID__c": "a6c14296-1302-3b38-b45f-5497cc759d21",
+   "Is_Active__c": true,
+   "Value__c": "5"
+  }
+ ]
+}

@@ -1140,6 +1140,7 @@ const AUTO_STEPS = {
     wait:      {label: 'Wait for the apps to go live', hint: 'Salesforce takes 20 seconds to 4 minutes to activate new apps. Keep this page open.'},
     authorize: {label: 'Connect AIO', hint: 'A Salesforce tab opened: click Allow. AIO then checks Data Cloud and sets up the Ingest connector.'},
     mcp:       {label: 'Connect the MCP server', hint: 'One more Salesforce tab opened: click Allow.'},
+    features:  {label: 'Turn on Tableau Next features', hint: 'AIO turns on the Tableau Next features its demos use (Setup → Tableau Next Features). About 2 minutes.'},
 };
 let autoRun = null;
 
@@ -1220,13 +1221,37 @@ async function runAutoMcp() {
     }
 }
 
+// Tableau Next features never stop the connection: a problem is reported, with what to do
+async function runAutoFeatures() {
+    if (!autoRun || !autoRun.ids.includes('features')) autoStart(['features']);
+    autoBegin('features');
+    let j;
+    try {
+        const r = await fetch('/api/setup/auto/features', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+        j = await r.json();
+    } catch (e) { j = {ok: false, error: e.message}; }
+    const f = (j && j.features) || {};
+    const platform = f._platform || f._all;
+    if (!j.ok || platform) {
+        const why = platform ? platform.error + (platform.hint ? ' — ' + platform.hint : '') : (j.error || 'failed');
+        autoEnd('features', false, why);
+        return 'Tableau Next features: ' + why;
+    }
+    const by = st => Object.entries(f).filter(([, v]) => v.status === st).map(([n]) => n);
+    const on = by('turned_on'), failed = by('failed'), manual = Object.entries(f).filter(([, v]) => v.status === 'manual');
+    autoEnd('features', !failed.length, failed.length
+        ? `couldn't turn on ${failed.join(', ')}`
+        : `${on.length} turned on, ${by('already_on').length} already on`);
+    return manual.map(([n, v]) => `${n}: ${v.hint}`).join(' ');
+}
+
 async function runAutoSetup(updateExisting) {
     const btn = document.getElementById('w-auto-btn');
     const updBtn = document.getElementById('w-auto-update-btn');
     const includeMcp = document.getElementById('w-auto-mcp').checked;
     const sandbox = getSetupVal('sf-login-url') === 'https://test.salesforce.com';
     const ids = [...(updateExisting ? [] : ['login']), 'apps', ...(includeMcp ? ['servers'] : []),
-                 'wait', 'authorize', ...(includeMcp ? ['mcp'] : [])];
+                 'wait', 'authorize', ...(includeMcp ? ['mcp'] : []), 'features'];
     autoStart(ids);
     btn.disabled = true;
     updBtn.classList.add('hidden');
@@ -1273,8 +1298,9 @@ async function runAutoSetup(updateExisting) {
         const mcpSecretField = document.getElementById('w-mcp-client-secret');
         if (mcpSecretField) mcpSecretField.value = '';
         if (s.mcp_client_id && !(await runAutoMcp())) return;
+        const notes = await runAutoFeatures();
         autoFinish(true, 'All set — your org is connected.');
-        showResult('w-auto-result', true, 'Click Save & Return to finish.');
+        showResult('w-auto-result', true, 'Click Save & Return to finish.' + (notes ? ' ' + notes : ''));
     } catch (e) {
         autoFinish(false, 'Setup stopped.');
         showResult('w-auto-result', false, e.message + ' — you can retry, or use manual setup below.');

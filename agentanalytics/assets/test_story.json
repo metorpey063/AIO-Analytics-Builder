@@ -1,0 +1,329 @@
+{
+ "archetypes": [
+  {
+   "topic": "exam_registration",
+   "bucket": "registration",
+   "weight": 24,
+   "score": [
+    4,
+    5
+   ],
+   "escalate": 0.03,
+   "intents": [
+    "Exam registration deadline",
+    "Reschedule exam appointment",
+    "Test center availability"
+   ],
+   "reasons": [
+    "The agent answered accurately, though it took an extra turn to confirm the exam window.",
+    "The agent resolved the request in full with clear, correct steps."
+   ],
+   "dialog": [
+    {
+     "turns": [
+      [
+       "When is the registration deadline for the Level II exam?",
+       "The standard registration deadline for the next Level II window is shown in your candidate account under Exam Registration. I can see it's open now, and the final deadline is in about three weeks."
+      ],
+      [
+       "Can I still pick my test center after I register?",
+       "Yes. Once your registration is confirmed you'll get a scheduling email from Prometric, and you can choose your test center and date there."
+      ]
+     ],
+     "action": "GetExamWindowDates",
+     "action_out": "Level II window found; registration open",
+     "request": "Candidate asked about the Level II registration deadline and choosing a test center.",
+     "response": "The agent gave the deadline from the candidate's account and explained Prometric scheduling."
+    },
+    {
+     "turns": [
+      [
+       "I need to move my exam appointment to a later date in the same window.",
+       "I can help with that. Rescheduling within the same window is done in Prometric. I've sent you the link, and changes made more than 30 days out have no fee."
+      ],
+      [
+       "Great, thanks!",
+       "You're welcome. Good luck with your preparation!"
+      ]
+     ],
+     "action": "SendSchedulingLink",
+     "action_out": "Link sent",
+     "request": "Candidate wanted to reschedule an exam appointment within the same window.",
+     "response": "The agent sent the Prometric rescheduling link and explained the fee rules."
+    }
+   ]
+  },
+  {
+   "topic": "membership_dues",
+   "bucket": "membership",
+   "weight": 14,
+   "score": [
+    4,
+    5
+   ],
+   "escalate": 0.02,
+   "intents": [
+    "Membership renewal",
+    "Dues invoice"
+   ],
+   "reasons": [
+    "The agent renewed correctly but needed the member to restate the account.",
+    "The agent completed the renewal and confirmed the dues amount."
+   ],
+   "dialog": [
+    {
+     "turns": [
+      [
+       "My membership renewal isn't going through.",
+       "Sorry about that. I can see your renewal is pending because the card on file expired. I've sent a secure link to update the payment method."
+      ],
+      [
+       "Done, it worked.",
+       "Your membership is renewed through next June. A receipt is on its way to your email."
+      ]
+     ],
+     "action": "GetMembershipStatus",
+     "action_out": "Renewal pending: card expired",
+     "request": "Member couldn't complete the annual membership renewal.",
+     "response": "The agent found the expired card, sent an update link and confirmed the renewal."
+    }
+   ]
+  },
+  {
+   "topic": "credentials_account",
+   "bucket": "account",
+   "weight": 14,
+   "score": [
+    4,
+    5
+   ],
+   "escalate": 0.02,
+   "intents": [
+    "Password reset",
+    "Credential verification letter"
+   ],
+   "reasons": [
+    "The agent resolved it with one extra verification step.",
+    "The agent resolved the request immediately."
+   ],
+   "dialog": [
+    {
+     "turns": [
+      [
+       "I'm locked out of my CFA Institute account.",
+       "I can help. I've sent a password reset link to the email on your account. It expires in 15 minutes."
+      ],
+      [
+       "Got it, I'm back in.",
+       "Great. Is there anything else I can help with today?"
+      ]
+     ],
+     "action": "ResetSecurePassword",
+     "action_out": "Reset link sent",
+     "request": "Member was locked out and needed a password reset.",
+     "response": "The agent sent a reset link and the member regained access."
+    },
+    {
+     "turns": [
+      [
+       "My employer needs a letter verifying my charter.",
+       "I can generate a credential verification letter now. It will show your charter award date and member status. Shall I email it to you?"
+      ],
+      [
+       "Yes please.",
+       "Done. The letter is in your inbox and also available under Documents in your account."
+      ]
+     ],
+     "action": "GenerateVerificationLetter",
+     "action_out": "Letter generated",
+     "request": "Charterholder needed a credential verification letter for an employer.",
+     "response": "The agent generated and emailed the verification letter."
+    }
+   ]
+  },
+  {
+   "topic": "general_faq",
+   "bucket": "faq",
+   "weight": 10,
+   "score": [
+    4,
+    5
+   ],
+   "escalate": 0.01,
+   "intents": [
+    "Exam level differences",
+    "Study resources"
+   ],
+   "reasons": [
+    "The answer was correct but general.",
+    "The agent answered clearly from the knowledge base."
+   ],
+   "dialog": [
+    {
+     "turns": [
+      [
+       "What's the difference between Level II and Level III?",
+       "Level II focuses on applying investment tools and asset valuation, mostly through item-set questions. Level III focuses on portfolio management and wealth planning, with constructed-response questions as well as item sets."
+      ],
+      [
+       "Thanks.",
+       "Happy to help. The curriculum overview for each level is linked in your candidate resources."
+      ]
+     ],
+     "request": "Candidate asked how Level II and Level III differ.",
+     "response": "The agent explained the focus and question formats of each level."
+    }
+   ]
+  },
+  {
+   "topic": "payments_refunds",
+   "bucket": "fees",
+   "weight": 14,
+   "score": [
+    4,
+    5
+   ],
+   "escalate": 0.02,
+   "intents": [
+    "Exam fee payment"
+   ],
+   "reasons": [
+    "The agent explained the fees correctly.",
+    "The agent resolved the payment question fully."
+   ],
+   "dialog": [
+    {
+     "turns": [
+      [
+       "How much is the Level I exam fee if I register now?",
+       "Registering now falls in the standard fee period. The exact amount for your window is shown at checkout, and I can confirm the one-time enrollment fee applies only to first-time Level I candidates."
+      ],
+      [
+       "OK, thanks.",
+       "You're welcome!"
+      ]
+     ],
+     "request": "Candidate asked about exam and enrollment fees.",
+     "response": "The agent explained the standard fee period and the enrollment fee."
+    }
+   ]
+  },
+  {
+   "topic": "payments_refunds",
+   "bucket": "deferral",
+   "weight": 13,
+   "score": [
+    1,
+    2
+   ],
+   "escalate": 0.7,
+   "intents": [
+    "Exam deferral request",
+    "Refund after withdrawal",
+    "Deferral fee exception"
+   ],
+   "reasons": [
+    "The agent couldn't apply the deferral policy to the candidate's situation and gave a generic answer before escalating.",
+    "The agent misstated the refund policy and had to hand the candidate to a person."
+   ],
+   "dialog": [
+    {
+     "turns": [
+      [
+       "I had a family emergency and need to defer my Level III exam to the next window.",
+       "I'm sorry to hear that. I'm not able to process deferrals or check whether your situation qualifies. Deferral policies can depend on several factors."
+      ],
+      [
+       "So can I defer or not? The deadline is in two weeks.",
+       "I'm unable to confirm eligibility or waive the deferral fee. I'll connect you with the member services team, who can review your request."
+      ]
+     ],
+     "request": "Candidate asked to defer an exam to the next window because of an emergency.",
+     "response": "The agent couldn't determine eligibility or apply the policy and escalated to member services."
+    },
+    {
+     "turns": [
+      [
+       "I withdrew from the exam, when will I get my refund?",
+       "Exam fees are generally non-refundable. I'm not able to look up the status of a refund."
+      ],
+      [
+       "But I was told I'd get a partial refund.",
+       "I don't have access to refund details for your case. Let me transfer you to someone who can check."
+      ]
+     ],
+     "request": "Candidate asked about the status of a refund after withdrawing.",
+     "response": "The agent gave a generic non-refundable answer, couldn't see the refund and escalated."
+    }
+   ]
+  },
+  {
+   "topic": "exam_registration",
+   "bucket": "accommodation",
+   "weight": 5,
+   "score": [
+    2,
+    3
+   ],
+   "escalate": 0.55,
+   "intents": [
+    "Testing accommodations request"
+   ],
+   "reasons": [
+    "The agent explained the process but couldn't check the status of the submitted request.",
+    "The agent gave partly correct guidance and escalated."
+   ],
+   "dialog": [
+    {
+     "turns": [
+      [
+       "I submitted a testing accommodation request three weeks ago. Has it been approved?",
+       "Accommodation requests are reviewed by a specialist team. I can't see the status of your request from here."
+      ],
+      [
+       "My exam is next month, I need to know.",
+       "I understand the urgency. I'll pass this to the accommodations team so they can contact you."
+      ]
+     ],
+     "request": "Candidate asked about the status of a testing accommodation request.",
+     "response": "The agent explained the review process but couldn't check status and escalated."
+    }
+   ]
+  },
+  {
+   "topic": "off_topic",
+   "bucket": "misc",
+   "weight": 3,
+   "score": [
+    2,
+    3
+   ],
+   "escalate": 0.0,
+   "intents": [
+    "Off-topic question"
+   ],
+   "reasons": [
+    "The agent redirected politely but didn't recognise a related request.",
+    "The agent redirected appropriately."
+   ],
+   "dialog": [
+    {
+     "turns": [
+      [
+       "Can you recommend stocks to buy?",
+       "I can't give investment advice, but I can help with your exam, membership or account. What can I help you with?"
+      ]
+     ],
+     "request": "User asked for investment advice.",
+     "response": "The agent declined and redirected to supported topics."
+    }
+   ]
+  }
+ ],
+ "trend": {
+  "deferral": 1.9,
+  "accommodation": 1.4
+ },
+ "problem": "payments_refunds",
+ "_note": "a known-good story (the CFA GCC demo's archetypes), used by tests/test_agentanalytics.py"
+}

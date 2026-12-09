@@ -266,6 +266,14 @@ python3 org_bootstrap.py mcp --alias ALIAS_HERE
 
 This activates the Tableau Next MCP servers in the org (both "Tableau Next Beta" = `tableau-next-pilot` and "Tableau Next" = `tableau-next`, the same as clicking Activate in Setup → MCP Servers), and the CRM Analytics MCP server (`crma-beta`) when the org has it, then registers `tableau-next-pilot` (and `crma-beta` if it's active) in Claude Code using the deployed MCP app's key. `crma-beta` coming back `not_available` is fine (the org has no CRM Analytics beta); don't treat it as an error. If `tableau-next-pilot` comes back `failed` with a hint, the org permission is missing; relay the hint. Tell the user to run `/mcp`, select **tableau-next-pilot** (and **crma-beta** if registered) and log in. Then verify with Step 4d.5.
 
+Then turn on the Tableau Next features AIO's demos use:
+
+```bash
+python3 org_bootstrap.py features --alias ALIAS_HERE    # --dry-run shows what it would turn on
+```
+
+It opens Setup → Tableau Next Features in Playwright's Chromium and clicks each toggle that's off (the same 19 as the Tableau Next & Slack org: Slack collaboration, Tableau Agent and its Data Analysis / Data Alerting, the semantic model AI features, Following, Metric Insight Summary, Marketplace, Enhanced Visualization Authoring, Q&A feedback streaming, Maps, Auditing, Agentic Data Transforms, Generate Visualization), then reloads the page and confirms each one. Many are betas: turning one on accepts Salesforce's beta terms for that org. **Data Apps (Beta)** stays off on purpose: tell the user to turn it on in that Setup page if they want data apps. If it reports Tableau Next isn't on yet, the org's Data Cloud / Tableau Next setup hasn't finished: run it again later. A failure here never blocks the connection.
+
 Skip to Step 5. Steps 4a–4d below are the manual fallback.
 
 ---

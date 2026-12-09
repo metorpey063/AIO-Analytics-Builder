@@ -1068,6 +1068,17 @@ def auto_setup_authorize():
         return jsonify({"ok": False, "error": str(e)})
 
 
+@app.route("/api/setup/auto/features", methods=["POST"])
+def auto_setup_features():
+    """Automatic setup, last step: turn on the Tableau Next features AIO's demos use (Setup > Tableau Next Features)."""
+    try:
+        import org_bootstrap as ob
+        _, _, _, alias = _auto_ctx()
+        return jsonify({"ok": True, "features": ob.ensure_tableau_features(alias)})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)})
+
+
 @app.route("/api/oauth/mcp", methods=["POST"])
 def oauth_mcp():
     """Run OAuth flow specifically for the MCP ECA to get an MCP refresh token."""
@@ -1758,6 +1769,112 @@ def service_config_run():
 
 @app.route("/api/service-config/job/<job_id>")
 def service_config_job(job_id):
+    job = SI_JOBS.get(job_id)
+    if not job:
+        return jsonify({"ok": False, "error": "Unknown job (the server may have restarted)."}), 404
+    since = int(request.args.get("since", 0))
+    return jsonify({"ok": True, "lines": job["lines"][since:], "next": len(job["lines"]), "state": job["state"],
+                    "action": job["action"], "slug": job.get("slug")})
+
+
+# ── Agent Analytics: Salesforce's Agentforce analytics with a customer's agent and story (agentanalytics) ──
+AA_SAFE = {"draft", "preflight", "verify"}
+AA_WRITES = {"run", "redate", "remove", "refresh"}
+AA_INPUTS = ("customer", "industry", "use_case", "agent_name", "problem", "from_demo", "research")
+
+
+@app.route("/agent-analytics")
+def agent_analytics_page():
+    return render_template("agent_analytics.html", slug=request.args.get("slug", ""))
+
+
+@app.route("/api/agent-analytics/demos")
+def agent_analytics_demos():
+    """Demos with an obs_config.json (their inputs, draft and run state), and built AIO demos to draw the story from."""
+    import re as _re
+    out, sources = [], []
+    for d in sorted((PROJECT_ROOT / "demos").iterdir()):
+        if not d.is_dir() or not _re.fullmatch(r"[a-z0-9_]{2,60}", d.name):
+            continue
+        cfg_f, spec_f, cp_f = d / "obs_config.json", d / "agent_spec.json", d / "obs_checkpoint.json"
+        if cfg_f.exists() and (spec_f.exists() or (json.loads(cfg_f.read_text()).get("inputs"))):
+            try:
+                cfg = json.loads(cfg_f.read_text())
+                spec = json.loads(spec_f.read_text()) if spec_f.exists() else None
+                cp = json.loads(cp_f.read_text()) if cp_f.exists() else {}
+            except (OSError, ValueError):
+                continue
+            out.append({"slug": d.name, "org_alias": cfg.get("org_alias"), "inputs": cfg.get("inputs") or (spec or {}).get("inputs") or {},
+                        "spec": spec, "done": cp.get("done", []), "run_done": cp.get("run_done"),
+                        "running": SI_RUNNING.get(f"aa:{d.name}")})
+        cpf = d / f"{d.name}_checkpoint.json"
+        if cpf.exists() or (d / "service_config.json").exists():
+            try:
+                company = ((json.loads(cpf.read_text()).get("story_config") or {}).get("company") if cpf.exists()
+                           else json.loads((d / "service_config.json").read_text()).get("customer"))
+            except (OSError, ValueError):
+                company = None
+            if company:
+                sources.append({"slug": d.name, "company": company})
+    return jsonify({"ok": True, "demos": out, "sources": sources})
+
+
+@app.route("/api/agent-analytics/save", methods=["POST"])
+def agent_analytics_save():
+    """Create or update demos/{slug}/obs_config.json with the org and the page's story inputs (other keys kept)."""
+    data = request.get_json() or {}
+    try:
+        d = _revintel_dir(data.get("slug"))
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    if not data.get("org_alias"):
+        return jsonify({"ok": False, "error": "Pick the org."}), 400
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / "obs_config.json"
+    cfg = json.loads(f.read_text()) if f.exists() else {}
+    cfg["org_alias"] = data["org_alias"]
+    cfg["inputs"] = {k: (data.get(k) or "").strip() for k in AA_INPUTS}
+    f.write_text(json.dumps(cfg, indent=1))
+    return jsonify({"ok": True})
+
+
+@app.route("/api/agent-analytics/run", methods=["POST"])
+def agent_analytics_run():
+    """Run one `agentanalytics demos/{slug} <action>` in the background (draft takes the saved inputs)."""
+    data = request.get_json() or {}
+    action = data.get("action")
+    if action not in AA_SAFE | AA_WRITES:
+        return jsonify({"ok": False, "error": f"Unknown action {action!r}"}), 400
+    if action in AA_WRITES and not data.get("confirmed"):
+        return jsonify({"ok": False, "error": "This writes to the org — confirm first."}), 400
+    try:
+        d = _revintel_dir(data.get("slug"))
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    f = d / "obs_config.json"
+    if not f.exists():
+        return jsonify({"ok": False, "error": "Save the demo first."}), 400
+    if SI_RUNNING.get(f"aa:{d.name}"):
+        return jsonify({"ok": True, "job_id": SI_RUNNING[f"aa:{d.name}"], "already_running": True})
+    cmd = [sys.executable, "-u", "-m", "agentanalytics", f"demos/{d.name}", action]
+    if action == "draft":
+        i = json.loads(f.read_text()).get("inputs") or {}
+        missing = [k for k in ("customer", "use_case", "agent_name", "problem") if not i.get(k)]
+        if missing:
+            return jsonify({"ok": False, "error": "Fill in " + ", ".join(m.replace("_", " ") for m in missing) + "."}), 400
+        for k, flag in (("customer", "--customer"), ("use_case", "--use-case"), ("agent_name", "--agent-name"),
+                        ("problem", "--problem"), ("industry", "--industry"), ("from_demo", "--from-demo"), ("research", "--research")):
+            if i.get(k):
+                cmd += [flag, i[k]]
+        if (data.get("feedback") or "").strip():
+            cmd += ["--feedback", data["feedback"].strip()]
+    job_id = _cli_job("Agent Analytics", f"aa:{d.name}", cmd, d / "out" / f"aa_{action}.log",
+                      {"kind": "aa", "slug": d.name, "action": action})
+    return jsonify({"ok": True, "job_id": job_id})
+
+
+@app.route("/api/agent-analytics/job/<job_id>")
+def agent_analytics_job(job_id):
     job = SI_JOBS.get(job_id)
     if not job:
         return jsonify({"ok": False, "error": "Unknown job (the server may have restarted)."}), 404
