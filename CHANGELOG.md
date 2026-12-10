@@ -4,6 +4,19 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-09 — Rev Intel demo-prep fixes: Concierge forecast check, "untouched" accounts, Account Lifecycle labels (v2.48.2)
+
+### Fixed
+- `revintel agent`: the forecast check asked "What are my team's commit and best case forecasts this quarter?", and "forecasts" made Concierge project the metric forward: it answered Commit and Best Case as -0.00 and still passed (the question checks no numbers). It now asks "How much of my team's open pipeline closing this quarter is in Commit and how much is in Best Case?", which reads the current totals (Osmose: $2,053,500 / $5,420,900, matching CRM)
+- `revintel agent-model`: a new business preference sends "untouched", "not touched", "no activity" and "gone quiet" questions to the Account Lifecycle alert "Account untouched 90+ days". The new Agentforce analytics agent used the account health table's Days Since Last Activity instead, and Einstein Account Management doesn't leave that blank on an account with no activity at all (Palouse Country read 20 days with no task, event or `LastActivityDate`), so it answered "none of your 14 accounts" when one was flagged
+- `revintel lifecycle --load`: the Account Lifecycle dashboard's section labels (The Lifecycle, Coming Up, Next Actions) were one grid row tall and cut off on the Account page; they're two rows now, and the widgets below move down to make room
+
+### Known issues
+- Generated tasks are all `TaskSubtype = Task` / `Type = Call`, even the "Email – …" ones, so the Einstein Account Management Inspector's per-contact Calls and Email counts read 0. `TaskSubtype` can only be set on create, so existing tasks have to be re-created; that gives them today's `CreatedDate`. To be fixed in `revintel/generate.py` and `roll.py`
+- In the agent model a sent proposal's Days Out is negative, so "how many days has each proposal been out?" returns nothing; "Which of my proposals have been out more than 90 days?" (the alert) works
+
+---
+
 ## 2026-12-08 — Windows: the Web UI runs in UTF-8 mode (v2.48.1)
 
 ### Fixed

@@ -699,6 +699,8 @@ def business_preferences(names):
         "For forecasts use Forecast Category on open deals: Commit Forecast and Best Case Forecast metrics, by Owner.",
         "'Coming up', 'what's next', 'due soon' or 'in the next N days' means Account Lifecycle rows with Key Date from today to N days ahead (deals closing, contracts ending, projects starting), plus every row whose Alert is not 'None' (overdue calls to action). Group by Lifecycle Stage and list each item with its Account Name, Owner and Key Date, soonest first.",
         "'Calls to action', 'alerts' or 'what needs my attention' across proposals, contracts and projects means Account Lifecycle rows with Has Alert = 'Yes'; count them by Alert.",
+        # EAM's Days Since Last Activity isn't blank on an account with no activity at all (Palouse read 20, 2026-12-09)
+        "'Untouched', 'not touched', 'no activity' or 'gone quiet' for N days means Account Lifecycle rows whose Alert is 'Account untouched 90+ days' (no activity logged, or the last one more than 90 days ago). Do not use the account health Days Since Last Activity for this: it is EAM's engagement measure and is not blank when an account has no activity.",
         *([f"'Business unit', 'BU' or a unit's name ({', '.join(opt('BUSINESS_UNITS', {}).get('units', []))}) means Business Unit on Deals."] if BU else []),
         "Quota attainment is the Quota Attainment metric (closed won divided by quota) in Quota Attainment, by Owner and Quota Month.",
         "Escalated cases are Is Escalated = 'Yes' in Support Cases; use them as service risk on an account.",

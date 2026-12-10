@@ -60,7 +60,9 @@ def questions(n):
         (f"{lead} — Why", f"Which products did {rep}'s customers drop at renewal, and how much churn did that cost?",
          [(n["churn_product"], n["churn_family"])]),
         (f"{lead} — Counter-trend", "Which rep on my team has the highest quota attainment this year?", [n["counter"]]),
-        (f"{lead} — Forecast", "What are my team's commit and best case forecasts this quarter?", []),
+        # "forecasts" makes Concierge project the metric forward (Commit -0.00, 2026-12-09); asking for the
+        # pipeline split reads the current totals
+        (f"{lead} — Forecast", "How much of my team's open pipeline closing this quarter is in Commit and how much is in Best Case?", []),
         (f"{lead} — Win rate", "Which rep on my team has the lowest win rate this year?", []),
     ]
     cp_path = os.path.join(DEMO_DIR, "out", "agent_model.json")

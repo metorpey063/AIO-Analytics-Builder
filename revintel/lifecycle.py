@@ -474,18 +474,18 @@ def dashboard_state():
     widths = [10, 9, 10, 9, 10]
     for i, (f, *_rest) in enumerate(TILES):
         pos.append((f"tile_{f}", 5, sum(widths[:i]), 6, widths[i], dict(card(), backgroundColor=bind("kpi_1", f"B_{f}"))))
-    pos.append(("label_path", 12, 0, 1, 48, clear))
+    pos.append(("label_path", 12, 0, 2, 48, clear))   # 2 rows: at 1 the 11px label is cut off
     col = 0
     for i, (key, _, color, _) in enumerate(STAGES):
         k = {"1 Opportunity": "O", "2 Quote": "Q", "3 Contract": "C", "4 Project": "P"}[key]
         w = 11 if i < 3 else 12
-        pos.append((f"stage_{k}", 13, col, 5, w, card(edge=["top"], color=color)))
+        pos.append((f"stage_{k}", 14, col, 5, w, card(edge=["top"], color=color)))
         col += w
         if i < 3:
-            pos.append((f"arrow_{i}", 13, col, 5, 1, clear))
+            pos.append((f"arrow_{i}", 14, col, 5, 1, clear))
             col += 1
-    pos += [("label_coming", 19, 0, 1, 18, clear), ("label_actions", 19, 18, 1, 30, clear),
-            ("coming", 20, 0, 16, 18, card()), ("actions", 20, 18, 16, 30, card())]
+    pos += [("label_coming", 20, 0, 2, 18, clear), ("label_actions", 20, 18, 2, 30, clear),
+            ("coming", 22, 0, 16, 18, card()), ("actions", 22, 18, 16, 30, card())]
     layout = {"name": "Default", "numColumns": 48, "rowHeight": "fine",
               "style": {"alignmentX": "left", "alignmentY": "top", "backgroundColor": PAGE, "cellSpacingX": 8, "cellSpacingY": 8,
                         "fit": "fitwidth", "gutterColor": PAGE},
