@@ -4,6 +4,17 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-11 — Presenter-ready walkthroughs (v2.51.0)
+
+### Added
+- **Story-arc note and runtime** under the Pulse Click Path and Concierge Prompts intros (what's wrong → where it's worst → why → who is at risk → what to do, about N minutes, slow down on "where" and the at-risk example)
+- **Before you start / If it doesn't show** on every Click Path and Concierge step (Pulse indexing lag, the Year to Date filter, Concierge 404 → Retry Concierge, a counter-trend that also declines)
+- **Presenter Tips** section after the click path (no page reloads, set app context first, show the number that matches the story, keep talking through AI waits, name the feature)
+- **Speakable check** (`walkthrough_tips.speakable_problems`): `close_loop.py plan` prints what a presenter or voice would stumble on in each `Say:` line
+- Ideas adapted from the demo-video-producer skill's script format. `walkthrough_tips.py`, `tests/test_walkthrough_tips.py`
+
+---
+
 ## 2026-12-11 — Transfer Assets copies CRM Analytics dashboards (v2.50.0)
 
 ### Added

@@ -71,6 +71,10 @@ The Web UI home page shows this list (title, status, summary) with live vote cou
 - P3: load an existing Tableau Next SDM (not built by AIO) so close-loop can analyze its data
 - Enables close-loop on demos the SE already has without rebuilding
 
+### Demo video output (from salesforce-internal/demo-video-producer)
+- Optional: a narrated MP4 from the story, the `Say:` lines and dashboard URLs. Their pipeline: `beats.json` → Gemini/org voices → Playwright recording with a visible cursor → Swift assembler. macOS-only (`swift`), the org voices are undocumented internal calls, and the brand fonts/artwork are Salesforce-internal, so it can't ship in AIO's repo. Evaluate as a separate integration
+- Still open from the same review: story-generation prompts (name the AI feature, frame the audience credibly, make the proof step about one named entity), and a `Say:` line per Pulse/Concierge step if a spoken script is wanted (the presenter-ready walkthrough changes shipped in v2.51.0)
+
 ## Completed
 
 ### Transfer Assets for CRM Analytics (2026-12-11)

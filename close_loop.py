@@ -32,6 +32,7 @@ import os
 import re
 import sys
 import time
+import walkthrough_tips
 import zipfile
 from datetime import date, datetime, timedelta
 
@@ -1133,6 +1134,8 @@ def cmd_plan(slug, action=None, trigger=None, top_n=5, org=None, profile=None, n
     print(intro)
     for s in steps:
         print(f"\n• {s['title']}\n    Say:     {s['say']}\n    Trigger: {s['trigger']}\n    Result:  {s['result']}")
+        for problem in walkthrough_tips.speakable_problems(s["say"]):
+            print(f"    Read aloud: {problem}")
     print(f"\nPlan: {_payload_path(slug)}")
     return cp, payload
 

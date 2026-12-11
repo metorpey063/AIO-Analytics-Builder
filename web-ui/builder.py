@@ -22,6 +22,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from viz_templates import is_percent_metric, metric_unit
+import walkthrough_tips
 
 TODAY = date.today()
 
@@ -1366,7 +1367,9 @@ def concierge_section_html(checkpoint, metric_config, story_config):
         h.append("<p class='subtitle'>Each question was asked to Concierge at build time. Responses are live AI-generated answers based on the actual demo data.</p>")
     else:
         h.append("<p class='subtitle'><b>Note:</b> Concierge wasn't available during this build. The prompts below are the questions to ask — run them live in the Tableau Next workspace, or use Retry Concierge on the My Demos page to capture the answers.</p>")
-    for title, ask in concierge_prompts(metric_config, story_config):
+    prompts = concierge_prompts(metric_config, story_config)
+    h.append(walkthrough_tips.arc_html(len(prompts)))
+    for title, ask in prompts:
         cr = answered.get(title)
         h.append(f'<div class="step"><h2>{e(title)}</h2>')
         # Show the question as actually asked (it names the drill-down's segment)
@@ -1377,6 +1380,7 @@ def concierge_section_html(checkpoint, metric_config, story_config):
                 h.append(f'<p><b>Check before presenting:</b> this answer has a {e(cr["suspect"])}. Re-ask it live in Concierge.</p>')
         else:
             h.append('<p><b>Expected response:</b> <i>(not captured — run live in Concierge)</i></p>')
+        h.append(walkthrough_tips.extras_html(title, "next"))
         h.append('</div>')
     return h
 
@@ -1794,6 +1798,7 @@ ul{{padding-left:1.5em}}li{{margin:4px 0}}
     if built_pulse:
         h.append(f"<h1>Tableau Pulse — Demo Click Path</h1>")
         h.append("<p class='subtitle'>Each step shows the action to take in Pulse followed by what the audience will see.</p>")
+        _pulse_arc_at = len(h)   # the arc note needs the step count, known after the steps are built
         h.append(_shot(checkpoint, "pulse_workbook", "The Tableau workbook",
                        "The workbook published with the metrics (Pulse metric tiles and the supporting charts)."))
         steps = [
@@ -1828,8 +1833,10 @@ ul{{padding-left:1.5em}}li{{margin:4px 0}}
                        f"The audience now sees the signal ({lead_metric} declining), where it's worst ({dims[0] if dims else 'segment'}), "
                        f"the root cause ({supporting[0]['label'] if supporting else 'supporting metric'}), "
                        f"and can identify at-risk entities for action."))
+        h.insert(_pulse_arc_at, walkthrough_tips.arc_html(len(steps)))
         for title, action, sees in steps:
-            h.append(f'<div class="step"><h2>{e(title)}</h2><p><b>Action:</b> {e(action)}</p><p><b>Audience sees:</b> {e(sees)}</p></div>')
+            h.append(f'<div class="step"><h2>{e(title)}</h2><p><b>Action:</b> {e(action)}</p><p><b>Audience sees:</b> {e(sees)}</p>'
+                     + walkthrough_tips.extras_html(title, "pulse") + '</div>')
 
     # ── Pulse Discover Questions ──────────────────────────────────────────────
     if built_pulse:
@@ -1860,6 +1867,10 @@ ul{{padding-left:1.5em}}li{{margin:4px 0}}
     # ── Section 4: Tableau Next — Concierge Prompts ──────────────────────────
     if built_next:
         h.extend(concierge_section_html(checkpoint, metric_config, story_config))
+
+    # ── Presenter Tips (after the click path / Concierge prompts) ────────────
+    if built_pulse or built_next:
+        h.extend(walkthrough_tips.tips_html())
 
     # ── Business Preferences (Next only) ─────────────────────────────────────
     if built_next:

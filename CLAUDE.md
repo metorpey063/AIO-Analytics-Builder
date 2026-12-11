@@ -141,6 +141,7 @@ Every demo should let the audience *solve a problem*, not just see a chart. Desi
 - `config.json.template` — safe to commit, shows required fields
 - `demos/` — generated demo scripts and exports land here
 - `signal_verifier.py` — reads the generated DataFrame back and checks the story landed: the named culprit is the worst segment, above the measured noise (z >= 2.5), siblings stay quieter, the drill-down cell is >= 1.15x the rest of the culprit, the counter-trend metric improves. `generate_demo_data` (culprit from `signal_plan=` or the multipliers) and the Web UI `generate_data` (from `signal_plan`) call it and redraw a missed draw (3-4 tries, best kept). Tests: `python3 -m unittest tests.test_signal_verifier`
+- `walkthrough_tips.py` — presenter guidance for the HTML walkthroughs: the story-arc note + runtime, a **Before you start:** and **If it doesn't show:** line per Pulse Click Path / Concierge step (matched on the step title), the **Presenter Tips** section, and `speakable_problems()` (a talk-track line over 60 words, `$250K` / `11/6` / `FY26`, bare acronyms, symbols), which `close_loop.py plan` prints under each `Say:`. Called by `builder.generate_walkthrough` and `builder.concierge_section_html`. Tests: `python3 -m unittest tests.test_walkthrough_tips`
 - `walkthrough_nav.py` — contents table + collapsible sections for HTML walkthroughs (`add_nav`), applied by every walkthrough writer
 - `walkthrough_shots.py` — pictures for a demo's HTML walkthrough (Next/CRMA dashboards in the org through the sf CLI + Playwright; the Pulse workbook through TSC). `python3 walkthrough_shots.py <slug>`; builds call `builder.take_walkthrough_pictures()`. Checkpoint key `walkthrough_shots`
 - `viz_templates.py` — chart template definitions and auto-recommendation logic
@@ -310,6 +311,7 @@ Every Web UI build takes them as its last step. My Demos → **Retake pictures**
 - **"Action:" / "Audience sees:"** → for UI navigation sections (Demo Click Path). Describes what to click and what the data shows visually.
 - **"Ask:" / "Expected response:"** → for AI Q&A sections (Concierge Prompts, Pulse Discover Questions, Tableau Studio Skills). Describes questions asked to an AI and the AI's responses.
 - **"Say:" / "Trigger:" / "Result:"** → for the Close the Loop section only. What the presenter says, what fires the follow-up, and what the org does.
+- **"Before you start:" / "If it doesn't show:"** → under the Action/Audience sees or Ask/Expected response lines of a Demo Click Path or Concierge Prompts step (written by `walkthrough_tips.extras_html`). What to have open, and the fallback if the step fails. They add to the step; they never replace its own labels. A **Presenter Tips** H1 follows the click path / Concierge prompts, and a story-arc note sits under their intro.
 
 ## Visualization building (Tableau Next)
 
