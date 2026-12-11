@@ -110,3 +110,23 @@ class OrgCheck(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Bundle(unittest.TestCase):
+    def test_bundle_masks_secrets_and_holds_the_facts(self):
+        import io
+        import zipfile
+        cp = {"company": "Acme", "build_type": "next", "_outputs": {"next": True}, "ingest_done": True, "ingest_state": "JobComplete",
+              "refresh_token": "5AepABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "_token_cache": {"access_token": "00Dxx0000012345!AQEAQabcdefghijklmnopqrstuvwxyz"},
+              "note": "ok sk-ant-oat01-abcdefghijklmnop", "big": "x" * 9000}
+        log = "[ingest] Authorization: Bearer abcdefghijklmnop1234567890\nBuild complete!\n"
+        tmp = make_demo(cp, log)
+        z = zipfile.ZipFile(io.BytesIO(diagnose.build_bundle("acme", tmp, jobs_text="job 1", connections_text="x (pat_secret: abc)")))
+        names = z.namelist()
+        self.assertIn("acme_diagnostics/diagnosis.txt", names)
+        self.assertIn("acme_diagnostics/demo/acme_checkpoint.json", names)
+        everything = "\n".join(z.read(n).decode() for n in names)
+        for secret in ("5AepABCDEF", "00Dxx0000012345", "sk-ant-oat01", "abcdefghijklmnop1234567890", "pat_secret: abc"):
+            self.assertNotIn(secret, everything)
+        self.assertIn("more characters", everything)
+        self.assertIn('"company": "Acme"', everything)

@@ -405,6 +405,20 @@ def delete_demo(slug):
         return jsonify({"ok": False, "error": str(e), "remote_results": remote_results})
 
 
+@app.route("/api/demos/<slug>/diagnostics")
+def demo_diagnostics(slug):
+    """Download a redacted zip of a demo's diagnosis, checkpoints, log tails and the environment, to send to the maintainer."""
+    import io
+    import diagnose
+    try:
+        live = diagnose.check_demo_in_org(slug) if request.args.get("org") == "1" else None
+        data = diagnose.build_bundle(slug, jobs_text=_assistant_jobs(), connections_text=_assistant_connections(), live=live)
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 404
+    return send_file(io.BytesIO(data), mimetype="application/zip", as_attachment=True,
+                     download_name=f"{slug}_diagnostics.zip")
+
+
 @app.route("/api/demos/<slug>/open")
 def open_demo_folder(slug):
     """Open a demo folder in Finder/Explorer."""

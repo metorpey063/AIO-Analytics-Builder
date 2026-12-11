@@ -297,3 +297,91 @@ def check_environment():
     except Exception:
         pass
     return "\n".join(lines)
+
+
+# ---- the diagnostics bundle ------------------------------------------------------------------------------
+
+SECRET_KEY = re.compile(r"(secret|token|password|passwd|api[_-]?key|credential|private[_-]?key|refresh|verifier|cookie|authorization|pat_)", re.I)
+SECRET_TEXT = [
+    (re.compile(r"sk-ant-[A-Za-z0-9_\-]{10,}"), "[redacted-key]"),
+    (re.compile(r"Bearer\s+[A-Za-z0-9._\-~+/=]{12,}", re.I), "Bearer [redacted]"),
+    (re.compile(r"00D[A-Za-z0-9]{12,15}![A-Za-z0-9._]{20,}"), "[redacted-session]"),
+    (re.compile(r"eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}"), "[redacted-jwt]"),
+    (re.compile(r"\b5Aep[A-Za-z0-9._\-]{20,}"), "[redacted-refresh]"),
+    (re.compile(r'(?i)("?(?:access_token|refresh_token|client_secret|pat_secret|password)"?\s*[:=]\s*)"?[^"\s,}]+"?'), r'\1"[redacted]"'),
+]
+MAX_STRING = 5000
+LOG_TAIL = 500
+
+
+def redact_text(text):
+    for rx, repl in SECRET_TEXT:
+        text = rx.sub(repl, text)
+    return text
+
+
+def redact_obj(obj):
+    """Deep copy with secret-named keys blanked, secret-looking text masked and very long strings cut."""
+    if isinstance(obj, dict):
+        return {k: ("[redacted]" if SECRET_KEY.search(str(k)) and not isinstance(v, (bool, int, float, type(None))) else redact_obj(v))
+                for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [redact_obj(v) for v in obj]
+    if isinstance(obj, str):
+        t = redact_text(obj)
+        return t if len(t) <= MAX_STRING else t[:MAX_STRING] + f"…[{len(t) - MAX_STRING} more characters]"
+    return obj
+
+
+def _git(*args):
+    import subprocess
+    try:
+        r = subprocess.run(["git", *args], cwd=str(ROOT), capture_output=True, text=True, timeout=10)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
+def build_bundle(slug, demos_dir=DEMOS, jobs_text="", connections_text="", live=None):
+    """A zip (bytes) an SE can send the maintainer: the diagnosis, the demo's checkpoints and log tails with secrets
+    masked, the environment and the recent jobs. `live` is an optional org-check text. Never reads config.json."""
+    import io
+    import time
+    import zipfile
+    d = _demo_dir(slug, demos_dir)
+    files = {}
+
+    def tail(path, n=LOG_TAIL):
+        lines = Path(path).read_text(errors="replace").splitlines()
+        return redact_text("\n".join((["…(earlier lines cut)"] if len(lines) > n else []) + lines[-n:]))
+
+    files["diagnosis.txt"] = diagnose_build(slug, demos_dir)
+    if live:
+        files["org_check.txt"] = live
+    files["environment.txt"] = "\n".join([
+        check_environment(),
+        f"Git: {_git('rev-parse', '--short', 'HEAD') or '?'} on {_git('rev-parse', '--abbrev-ref', 'HEAD') or '?'}"
+        f"; behind origin/main by {_git('rev-list', '--count', 'HEAD..origin/main') or '?'} (as of the last fetch)",
+        f"Local changes: {len(_git('status', '--porcelain').splitlines())} files"])
+    if connections_text:
+        files["connections.txt"] = redact_text(connections_text)
+    if jobs_text:
+        files["recent_jobs.txt"] = redact_text(jobs_text)
+    for f in sorted(d.glob("*.json")):
+        if f.name.endswith("_checkpoint.json") or "_data_app_" in f.name or f.name in ("obs_checkpoint.json",):
+            files[f"demo/{f.name}"] = json.dumps(redact_obj(_load(f)), indent=2)
+    for f in sorted(d.glob("*.log")):
+        files[f"demo/{f.name}"] = tail(f)
+    for sub in sorted(p for p in d.iterdir() if p.is_dir()):
+        for f in sorted(sub.glob("*.log"))[:5]:
+            files[f"demo/{sub.name}/{f.name}"] = tail(f, 200)
+    files["README.txt"] = (
+        f"AIO diagnostics for demo '{slug}', made {time.strftime('%Y-%m-%d %H:%M')}.\n\n"
+        "Contents: diagnosis.txt (computed facts and findings), environment.txt, the demo's checkpoints and log tails, recent jobs.\n"
+        "Secrets (tokens, keys, passwords, session ids) are masked and config.json is never read. The files do contain the customer "
+        "and demo names, the story and org URLs: look before you send.\n")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, text in files.items():
+            z.writestr(f"{slug}_diagnostics/{name}", text)
+    return buf.getvalue()

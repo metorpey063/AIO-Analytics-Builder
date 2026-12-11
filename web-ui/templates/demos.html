@@ -56,6 +56,9 @@
                 <a href="/api/demos/{{ demo.slug }}/build-log" target="_blank" class="btn btn-ghost btn-sm" title="View build log">
                     Log
                 </a>
+                <a href="/api/demos/{{ demo.slug }}/diagnostics?org=1" class="btn btn-ghost btn-sm" title="Download a zip with this demo's diagnosis, checkpoint and logs (secrets removed) to send to the AIO maintainer">
+                    Diagnostics
+                </a>
                 <button class="btn btn-ghost btn-sm" style="color:var(--red)" title="Delete this demo" onclick="deleteDemo('{{ demo.slug }}', '{{ demo.company or demo.slug }}')">
                     Delete
                 </button>
