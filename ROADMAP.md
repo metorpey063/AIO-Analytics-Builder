@@ -73,6 +73,10 @@ The Web UI home page shows this list (title, status, summary) with live vote cou
 
 ## Completed
 
+### Transfer Assets for CRM Analytics (2026-12-11)
+- `/transfer-assets --kind crma` and the Web UI's **Asset type** toggle: CRM Analytics dashboards copy with the datasets they read (rows, labels, colours) into one new app, checkpointed, with a read-only plan, a row-count and totals check against the source, and a remove that deletes only what it created. Engine: `crma_transfer.py`. Verified Tableau Next & Slack → AIO Dev2 with a 49,152-row dashboard
+- Left: recipes and dataflows (a recipe-written dataset copies as a snapshot), LWC deploy and image upload for widgets that need them, lenses (out of scope: dashboards only), multi-value fields, copying a managed app (install it in the target instead)
+
 ### Data app as a build output, with customer branding (2026-12-07)
 - A **Data App** output on the Build page (and an offer at the end of `/build-demo`), for Pulse and Next builds: once the build finishes, AIO builds a data app on the demo's own semantic model or Pulse datasource with the story, through the existing `dataapps` engine, with Claude's design questions on the form. A **Use customer branding** checkbox pulls the company's logo, colors and fonts from its site (`customer_qa.brand`) and builds the app with them. Tested first on the Virgin Voyages demo (2026-12-07): normal build data is enough for a data app that tells the story on both platforms
 
@@ -82,10 +86,6 @@ The Web UI home page shows this list (title, status, summary) with live vote cou
 
 ### Roadmap voting in the Web UI (2026-11-12)
 - Home page panel: each SE ranks a top 3 (3 / 2 / 1 points) across Top Priorities and Ideas from SEs (live immediately); Suggest an idea. Anonymous, capped per install per day
-### Transfer Assets for CRM Analytics (2026-12-11)
-- `/transfer-assets --kind crma` and the Web UI's **Asset type** toggle: CRM Analytics dashboards copy with the datasets they read (rows, labels, colours) into one new app, checkpointed, with a read-only plan, a row-count and totals check against the source, and a remove that deletes only what it created. Engine: `crma_transfer.py`. Verified Tableau Next & Slack → AIO Dev2 with a 49,152-row dashboard
-- Left: recipes and dataflows (a recipe-written dataset copies as a snapshot), LWC deploy and image upload for widgets that need them, lenses (written, never run against a real lens), multi-value fields, copying a managed app (install it in the target instead)
-
 - Stored in the Tableau Next & Slack org behind the public AIO Roadmap Site; synced to Data Cloud and shown in the AIO Roadmap Votes Tableau Next dashboard
 
 ### CRM Actionability + Close the Loop in the Web UI

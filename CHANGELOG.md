@@ -21,7 +21,7 @@ All notable changes to AIO Analytics Builder are documented here.
 - The Transfer Assets page's result box never appeared: its `showResult` was replaced by the one in `static/js/app.js`. Renamed to `xfShowResult`
 
 ### Not done
-- Lenses (written in the plan, never run: the test orgs have none), recipes and dataflows, multi-value fields
+- Lenses (out of scope: dashboards only), recipes and dataflows, multi-value fields
 - CLAUDE.md Known Pitfalls: dashboard re-POST rules, SAQL paging and the 308 retry, user XMD PUT keys, `showResult` name clash
 ## 2026-12-11 — The assistant diagnoses from facts and proposes repairs you confirm (v2.49.2)
 
