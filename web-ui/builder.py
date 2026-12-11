@@ -1948,6 +1948,12 @@ def pulse_number_format(mc):
     return {"percent": "NUMBER_FORMAT_TYPE_PERCENT", "currency": "NUMBER_FORMAT_TYPE_CURRENCY"}.get(unit, "NUMBER_FORMAT_TYPE_NUMBER")
 
 
+def pulse_index_wait(rows):
+    """Seconds to wait for Tableau Cloud to index a published datasource before creating metrics:
+    30 s up to 50k rows, then 30 s per additional 50k (about 2.5 minutes at 250k)."""
+    return 30 + 30 * (max(0, rows - 50_000) // 50_000)
+
+
 def pulse_build(build_id, df, slug, company, config, metric_config, story_config, demo_dir, q, cp, build_config=None):
     import aio_http as req
     from connections import get_tableau_token, tableau_headers, tableau_pulse_headers
@@ -2016,8 +2022,9 @@ def pulse_build(build_id, df, slug, company, config, metric_config, story_config
     cp["pulse_datasource_name"] = ds_name
     _save_cp(cp, slug, demo_dir)
 
-    progress(q, "index", "Waiting for Tableau Cloud indexing (30s)...", 30)
-    time.sleep(30)
+    index_wait = pulse_index_wait(len(df))
+    progress(q, "index", f"Waiting for Tableau Cloud indexing ({index_wait}s)...", 30)
+    time.sleep(index_wait)
 
     h_pulse = tableau_pulse_headers(auth_token)
     h = tableau_headers(auth_token)
@@ -2279,7 +2286,13 @@ INGEST_WAIT_SECONDS = 20 * 60   # after the build's own 5-minute wait; live inge
 INGEST_POLL_SECONDS = 20
 
 
-def wait_for_ingest(config, cp, q, budget=INGEST_WAIT_SECONDS, poll=INGEST_POLL_SECONDS, sleep=time.sleep):
+def ingest_wait_budget(rows):
+    """Seconds wait_for_ingest may wait: 20 minutes, plus 1 minute per 10k rows past 100k
+    (a 52k-row load was still running after 4 minutes, so 250k rows can run past 20)."""
+    return INGEST_WAIT_SECONDS + 60 * (max(0, (rows or 0) - 100_000) // 10_000)
+
+
+def wait_for_ingest(config, cp, q, budget=None, poll=INGEST_POLL_SECONDS, sleep=time.sleep):
     """Wait until the build's Data Cloud ingest job has finished, then return its state.
 
     The ingest step stops waiting after 5 minutes so the SDM, vizzes and dashboard can be built
@@ -2288,6 +2301,8 @@ def wait_for_ingest(config, cp, q, budget=INGEST_WAIT_SECONDS, poll=INGEST_POLL_
     "0 rows, failed". Returns "JobComplete", "Failed", the last state seen if the budget ran
     out, or "unknown" if there is no job to check. Saves the result in cp["ingest_state"].
     """
+    if budget is None:
+        budget = ingest_wait_budget(cp.get("rows_sent"))
     state = cp.get("ingest_state", "")
     job_id = cp.get("ingest_job_id")
     if state in ("JobComplete", "Failed"):
@@ -2425,7 +2440,7 @@ def _create_ingest_job(dc_domain, dch, job_payload, cp, q, sleep=time.sleep, **w
     raise RuntimeError(f"Couldn't create the ingest job: {r_job.status_code} {r_job.text[:300]}")
 
 
-def _validate_next_build(config, cp, metric_config, q, sleep=time.sleep, ingest_budget=INGEST_WAIT_SECONDS):
+def _validate_next_build(config, cp, metric_config, q, sleep=time.sleep, ingest_budget=None):
     """Post-build validation: query SDM, check metrics and vizzes have data."""
     import aio_http as req
     from connections import get_sf_token, sf_headers

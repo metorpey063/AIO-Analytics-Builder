@@ -386,7 +386,7 @@ def load_next(sc, df, slug, profile):
         if app_cp.get("app_name"):
             from dataapps import next as N
             org = N.org_for(profile)
-            r = N.rest(org, "DELETE", f"v66.0/tableau/dashboards/{app_cp['app_name']}")
+            r = N.rest(org, "DELETE", f"v66.0/tableau/dashboards/{N.dashboard_name(app_cp)}")
             print(f"  removed the data app {app_cp['app_name']} ({r.status_code}); it is rebuilt on the new model", flush=True)
             for k in ("app_id", "revision", "workspace", "workspace_id", "sdm", "url", "asset_id", "job_id"):
                 app_cp.pop(k, None)

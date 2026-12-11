@@ -2229,7 +2229,7 @@ def data_apps_embed(platform):
             if not E.next_trusted(cp["profile"], origin):
                 return jsonify({"ok": False, "needs_trust": True, "origin": origin,
                                 "error": f"The org doesn't let {origin} show Tableau Next content yet."}), 409
-            return jsonify({"ok": True, "app": cp["app_name"], **E.next_embed(cp["profile"])})
+            return jsonify({"ok": True, "app": cp.get("deployed_name") or cp["app_name"], **E.next_embed(cp["profile"])})
         return jsonify({"ok": True, **E.cloud_embed(cp, origin)})
     except SystemExit as e:
         return jsonify({"ok": False, "error": str(e)}), 400

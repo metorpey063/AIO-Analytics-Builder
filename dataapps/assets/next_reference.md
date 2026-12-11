@@ -115,6 +115,12 @@ Components (props are exact; nothing else type-checks, so a wrong prop is a runt
   themselves only when the result marks them, and a Percentage calc often comes back unmarked (it then shows 0.86),
   so give every 0-1 rate tile ``format={(v) => `${(v * 100).toFixed(1)}%`}``; AIO's check flags one without it. The delta pill compares
   the first and last trend points, so leave the partial current month out of a Sum measure's trend query.
+  A Sum measure's one-row tile query covers one bounded period (the last full month, to match its trend), never
+  all time: an all-time sum reads 2.8M under a headline that says 140K a month.
+- Legends and series names show the field's own label: a governed calc (`calculatedFieldApiName`) shows its model
+  label, but a `calculation` shows its raw alias (`cross_pct`, `before_depth`). Where a chart has a legend (dual
+  axis, multiLine, dumbbell), build both measures from governed calcs when the model has them, and say in the
+  section's `text` what each series is.
 - `FindingSection` `finding` (slug), `region` (`"hero"` | `"row"` | `"detail"`), `arrangement`
   (`"stacked"` | `"pair"` inside a ChartRow | `"right"` | `"band"`), `form` (a word: `"multi-line"`,
   `"dumbbell"`, `"bar"`, `"heatmap"`, `"table"`), `lead` (exactly one, the first section), `headline`

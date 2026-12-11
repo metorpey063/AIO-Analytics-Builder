@@ -4,6 +4,18 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-11 — Tableau Next data apps use the server's deployed name; big builds wait longer (v2.51.1)
+
+### Fixed
+- **A Tableau Next data app opened blank.** The server now gives each data app its own name (a hash on the end, cut to fit: `AIO_legal_ma` became `AIO_legal_m_41e7dace9c6f751e036d2982`) and builds the starter page and `src/app.tsx`'s import under it. AIO wrote Claude's page to `src/pages/AIO_legal_ma.tsx`, which nothing imported, so the published app showed the empty starter. `write_draft` now reads `dataApp.name` (on create, and from an existing draft), saves it as `deployed_name`, and writes the page and spec under it. The workspace check, `created`, remove, the "Describe it" rebuild and the embed route use `dashboard_name(cp)`. Before, remove found nothing at the old name, reported "already gone" and left the app behind, and the build log said "app not listed in the workspace yet" on every build. Repair an existing app with `python3 -m dataapps next repackage --slug S`
+- Data app reference: a Sum measure's KPI tile covers one bounded period, not all time (a tile read 2.8M under a "140K a month" headline), and legends show a `calculation`'s raw alias, so charts with a legend should use governed calcs
+
+### Changed
+- Large builds wait longer: the Pulse indexing wait grows past 50k rows (`pulse_index_wait`: 30 s + 30 s per extra 50k) and the ingest wait grows past 100k rows (`ingest_wait_budget`: 20 min + 1 min per extra 10k). Neither is proven at 250k rows yet
+- `tests/test_large_builds.py` covers both waits and the deployed-name write
+
+---
+
 ## 2026-12-11 — Presenter-ready walkthroughs (v2.51.0)
 
 ### Added

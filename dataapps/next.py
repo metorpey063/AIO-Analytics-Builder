@@ -543,6 +543,13 @@ def app_name_for(slug):
     return name[:40].rstrip("_")
 
 
+def dashboard_name(cp):
+    """The deployed AnalyticsDashboard's name. The server adds a hash to the name it's given (and cuts the
+    name to fit), e.g. AIO_legal_ma -> AIO_legal_m_41e7dace9c6f751e036d2982, and scaffolds its starter page,
+    src/app.tsx's import and the URL under that name. Drafts from before that have no deployed_name."""
+    return cp.get("deployed_name") or cp["app_name"]
+
+
 def write_draft(client, cp, app):
     """Create the draft on the first build, then write the spec and page as one new revision. Drafts expire some
     time after publishing ("No data app draft …"): a revise then starts a new draft under the same app name,
@@ -551,6 +558,8 @@ def write_draft(client, cp, app):
         try:
             info = mcp_call(client, "read_data_app_file", {"appId": cp["app_id"]})
             cp["revision"] = int(info.get("revision") or (info.get("dataApp") or {}).get("revision") or cp.get("revision", 1))
+            if (info.get("dataApp") or {}).get("name"):
+                cp["deployed_name"] = info["dataApp"]["name"]
         except MCPError as e:
             if "No data app draft" not in str(e) and "NOT_FOUND" not in str(e):
                 raise
@@ -573,9 +582,12 @@ def write_draft(client, cp, app):
             app["page"] = re.sub(rf"\bfunction\s+{re.escape(base)}\b", f"function {cp['app_name']}", app["page"])
         da = res.get("dataApp") or {}
         cp["app_id"], cp["revision"] = da["appId"], int(da.get("revision", 1))
-        print(f"  created draft {cp['app_id']} ({cp['app_name']})", flush=True)
-    page_path = f"src/pages/{page_name(cp['app_name'])}.tsx"
-    spec = dict(app["spec"], name=cp["app_name"], label=app["label"])
+        cp["deployed_name"] = da.get("name") or cp["app_name"]
+        print(f"  created draft {cp['app_id']} ({cp['deployed_name']})", flush=True)
+    # The starter's src/app.tsx imports its page by the deployed name: write ours there, or the app
+    # shows the empty starter (the page written as AIO_legal_ma.tsx was never imported).
+    page_path = f"src/pages/{dashboard_name(cp)}.tsx"
+    spec = dict(app["spec"], name=dashboard_name(cp), label=app["label"])
     res = mcp_call(client, "edit_data_app", {"appId": cp["app_id"], "baseRevision": cp["revision"], "operations": [
         {"op": "write_file", "path": "src/app.spec.json", "content": json.dumps(spec, indent=2) + "\n"},
         {"op": "write_file", "path": page_path, "content": app["page"]}]
@@ -708,16 +720,16 @@ def build(profile, sdm, workspace, slug=None, ask="", feedback="", repackage=Fal
     C.step("deploy", "done")
 
     C.step("verify", "checking the workspace")
-    url = cp.get("url") or f"/tableau/dataApp/{cp['app_name']}"
+    url = cp.get("url") or f"/tableau/dataApp/{dashboard_name(cp)}"
     cp["url"] = url if url.startswith("http") else org.instance.replace(".my.salesforce.com", ".lightning.force.com") + url
     r = rest(org, "GET", f"v66.0/tableau/workspaces/{cp['workspace']}/assets", params={"limit": 200})
     assets = r.json().get("workspaceAssets", []) if r.ok else []
-    found = [a for a in assets if a.get("name") == cp["app_name"]]
+    found = [a for a in assets if a.get("name") == dashboard_name(cp)]
     if found:
         cp["asset_id"] = found[0].get("assetId")
     cp.setdefault("created", [])
-    if cp["app_name"] not in cp["created"]:
-        cp["created"].append(cp["app_name"])
+    if dashboard_name(cp) not in cp["created"]:
+        cp["created"].append(dashboard_name(cp))
     cp["published"] = time.strftime("%Y-%m-%d %H:%M")
     C.save_cp(slug, "next", cp)
     C.step("verify", "done" if found else "app not listed in the workspace yet (it can lag a minute)")
@@ -737,8 +749,8 @@ def remove(slug):
     if not cp.get("app_name"):
         raise SystemExit(f"No Tableau Next data app recorded in demos/{slug}.")
     org = org_for(cp["profile"])
-    r = rest(org, "DELETE", f"v66.0/tableau/dashboards/{cp['app_name']}")
+    r = rest(org, "DELETE", f"v66.0/tableau/dashboards/{dashboard_name(cp)}")
     if r.status_code not in (200, 204, 404):
-        raise SystemExit(f"Couldn't delete {cp['app_name']}: {r.status_code} {r.text[:300]}")
-    print(f"Deleted data app {cp['app_name']}" + (" (already gone)" if r.status_code == 404 else ""))
+        raise SystemExit(f"Couldn't delete {dashboard_name(cp)}: {r.status_code} {r.text[:300]}")
+    print(f"Deleted data app {dashboard_name(cp)}" + (" (already gone)" if r.status_code == 404 else ""))
     os.remove(C.cp_path(slug, "next"))
