@@ -1749,6 +1749,7 @@ def agent_analytics_save():
 def agent_analytics_run():
     """Run one `agentanalytics demos/{slug} <action>` in the background (draft takes the saved inputs)."""
     data = request.get_json() or {}
+    kind = "crma" if data.get("kind") == "crma" else "next"
     action = data.get("action")
     if action not in AA_SAFE | AA_WRITES:
         return jsonify({"ok": False, "error": f"Unknown action {action!r}"}), 400
@@ -1801,9 +1802,12 @@ XFER_JOBS = {}      # job id -> {action, slug, lines, state, rc}
 XFER_RUNNING = {}   # slug -> job id currently running
 
 
-def _xfer_slug(target, workspace_label):
+def _xfer_slug(target, workspace_label, kind="next"):
+    """Checkpoint folder name. CRM Analytics transfers carry the kind, so a Tableau Next and a CRMA
+    transfer with the same target and name never share a checkpoint."""
     import re as _re
-    return "transfer_" + _re.sub(r"[^a-z0-9]+", "_", f"{target}_{workspace_label}".lower()).strip("_")[:60]
+    prefix = "transfer_crma_" if kind == "crma" else "transfer_"
+    return prefix + _re.sub(r"[^a-z0-9]+", "_", f"{target}_{workspace_label}".lower()).strip("_")[:60]
 
 
 @app.route("/api/transfer/login")
@@ -1815,11 +1819,15 @@ def transfer_login():
 
 @app.route("/api/transfer/dashboards")
 def transfer_dashboards():
-    """Read-only: the Tableau Next dashboards in one org."""
+    """Read-only: the Tableau Next (or, with ?kind=crma, CRM Analytics) dashboards in one org."""
     import transfer_assets as xfer
     key = request.args.get("profile", "")
     try:
-        return jsonify({"ok": True, "dashboards": xfer.list_dashboards(xfer.Org(key, allow_browser=False))})
+        org = xfer.Org(key, allow_browser=False)
+        if request.args.get("kind") == "crma":
+            import crma_transfer
+            return jsonify({"ok": True, "dashboards": crma_transfer.list_dashboards(org)})
+        return jsonify({"ok": True, "dashboards": xfer.list_dashboards(org)})
     except xfer.AuthError as e:
         return jsonify({"ok": False, "error": str(e), "reconnect": e.reconnect}), 400
     except Exception as e:
@@ -1860,16 +1868,20 @@ def transfer_run():
         return jsonify({"ok": False, "error": "Pick at least one dashboard and name the workspace."}), 400
     if action in ("run", "remove") and not data.get("confirmed"):
         return jsonify({"ok": False, "error": "This writes to the target org — confirm first."}), 400
-    slug = _xfer_slug(tgt, label)
+    slug = _xfer_slug(tgt, label, kind)
     if XFER_RUNNING.get(slug):
         return jsonify({"ok": True, "job_id": XFER_RUNNING[slug], "slug": slug, "already_running": True})
     job_id = f"xf_{_uuid.uuid4().hex[:8]}"
     _prune_jobs(XFER_JOBS)
-    job = XFER_JOBS[job_id] = {"action": action, "slug": slug, "lines": [], "state": "running", "rc": None}
+    job = XFER_JOBS[job_id] = {"action": action, "slug": slug, "lines": [], "state": "running", "rc": None, "kind": kind}
     XFER_RUNNING[slug] = job_id
     cmd = [sys.executable, "-u", "transfer_assets.py", action, "--source", src, "--target", tgt,
            "--dashboards", ",".join(names), "--slug", slug]
-    if action == "plan":
+    if kind == "crma":
+        cmd += ["--kind", "crma", "--app-label", label]
+        if action != "remove" and data.get("keep_predicates"):
+            cmd.append("--keep-predicates")
+    elif action == "plan":
         cmd.append("--fresh")
     elif action == "run":
         cmd += ["--workspace-label", label]
@@ -1910,7 +1922,8 @@ def transfer_job(job_id):
         p = PROJECT_ROOT / "demos" / job["slug"] / f"{job['slug']}_transfer_checkpoint.json"
         cp = json.loads(p.read_text()) if p.exists() else None
     return jsonify({"ok": True, "lines": job["lines"][since:], "next": len(job["lines"]), "state": job["state"],
-                    "action": job["action"], "slug": job["slug"], "checkpoint": cp})
+                    "action": job["action"], "slug": job["slug"], "kind": job.get("kind", "next"),
+                    "checkpoint": cp})
 
 
 # ── Customer Q&A (/customer-qa skill): a customer's questions on one branded page ──

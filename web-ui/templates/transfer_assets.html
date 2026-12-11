@@ -6,7 +6,7 @@
 {% block content %}
 <div class="page-header">
     <h1>Transfer Assets</h1>
-    <p class="subtitle">Copy Tableau Next dashboards from one org to another: the dashboards, their vizzes, the semantic model, calculations and metrics. When the target org doesn't have the data yet, the transfer creates the data stream and copies the rows over. The source org is only read, never changed.</p>
+    <p class="subtitle">Copy dashboards from one org to another. <strong>Tableau Next</strong>: the dashboards, their vizzes, the semantic model, calculations and metrics, plus the data stream and rows when the target doesn't have them. <strong>CRM Analytics</strong>: the dashboards, the datasets they read (rows, labels, colours) and the app they live in. The source org is only read, never changed.</p>
 </div>
 
 <!-- 1. Orgs -->
@@ -24,10 +24,14 @@
 <!-- 2. Dashboards -->
 <div class="card story-section" style="padding:16px; margin-bottom:16px">
     <h3><span class="step-num">2</span> Dashboards</h3>
+    <div class="form-group"><label>Asset type</label>
+        <label style="display:inline-block; font-weight:normal; margin-right:16px"><input type="radio" name="xf-kind" value="next" checked onchange="xfSetKind('next')"> Tableau Next</label>
+        <label style="display:inline-block; font-weight:normal"><input type="radio" name="xf-kind" value="crma" onchange="xfSetKind('crma')"> CRM Analytics</label></div>
     <div id="xf-dash" class="form-hint">Pick a source org to list its dashboards.</div>
-    <div class="form-group" style="margin-top:12px"><label>Target workspace name *</label>
+    <div class="form-group" style="margin-top:12px"><label id="xf-label-name">Target workspace name *</label>
         <input type="text" id="xf-label" placeholder="e.g. Acme Retention Demo" oninput="resetPlan()">
-        <div class="form-hint">Every selected dashboard goes into this one new workspace and shares one semantic model. Run the same transfer again with the same name to resume it.</div></div>
+        <div class="form-hint" id="xf-label-hint">Every selected dashboard goes into this one new workspace and shares one semantic model. Run the same transfer again with the same name to resume it.</div>
+        <label id="xf-pred-row" style="font-weight:normal; display:none"><input type="checkbox" id="xf-keep-pred"> Also copy dataset security predicates <span class="form-hint">(they reference users and fields of the source org and can hide every row from the target's users)</span></label></div>
     <div class="wizard-actions">
         <button class="btn btn-secondary" id="xf-plan" onclick="run('plan')">Check transfer</button>
         <span class="form-hint">Read-only: packages the dashboards from the source and checks what the target needs for the data. 1–2 minutes.</span>
@@ -53,7 +57,7 @@
     <h3>Remove</h3>
     <div class="wizard-actions" style="flex-wrap:wrap; gap:8px">
         <button class="btn btn-ghost btn-sm" id="xf-remove" onclick="run('remove')">Remove this transfer</button>
-        <span class="form-hint">Uses the target and workspace name above. Deletes only the dashboards, vizzes, workspace and semantic model this transfer created. The copied data stream stays, and nothing else in either org is touched.</span>
+        <span class="form-hint" id="xf-remove-hint">Uses the target and workspace name above. Deletes only the dashboards, vizzes, workspace and semantic model this transfer created. The copied data stream stays, and nothing else in either org is touched.</span>
     </div>
 </div>
 
@@ -63,12 +67,16 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&
 let profiles = [], dashboards = [], job = null, planned = null;
 const logins = {};   // profile key -> {ok, label, error, reconnect}
 // Step badges: transfer_assets.py prints `[step] detail` while a step runs and `[step] done` after it
-const STEPS = {plan: [['package', 'Package'], ['source', 'Source data'], ['target', 'Target data']],
-               run: [['package', 'Package'], ['data', 'Data'], ['deploy', 'Deploy'], ['verify', 'Verify']]};
+const STEPS_NEXT = {plan: [['package', 'Package'], ['source', 'Source data'], ['target', 'Target data']],
+                    run: [['package', 'Package'], ['data', 'Data'], ['deploy', 'Deploy'], ['verify', 'Verify']]};
+const STEPS_CRMA = {plan: [['package', 'Package'], ['target', 'Target']],
+                    run: [['package', 'Package'], ['app', 'App'], ['datasets', 'Datasets'], ['dashboards', 'Dashboards'], ['verify', 'Verify']]};
+let xfKind = localStorage.getItem('xf-kind') === 'crma' ? 'crma' : 'next';
+const stepsFor = (kind) => kind === 'crma' ? STEPS_CRMA : STEPS_NEXT;
 
 function renderSteps(action, done, current, detail, failed) {
     const box = $(action === 'plan' ? 'xf-plan-steps' : 'xf-run-steps');
-    box.innerHTML = (STEPS[action] || []).map(([k, label]) => {
+    box.innerHTML = (stepsFor(job ? job.kind : xfKind)[action] || []).map(([k, label]) => {
         if (done.includes(k)) return `<span class="badge badge-ok">✓ ${label}</span>`;
         if (k === failed) return `<span class="badge" style="background:var(--red-light); color:var(--red)">✕ ${label}</span>`;
         if (k === current) return `<span class="badge badge-neutral">… ${label}${detail ? ': ' + esc(detail) : ''}</span>`;
@@ -126,10 +134,11 @@ async function onSource() {
     $('xf-dash').textContent = 'Checking login…';
     if (!await checkLogin('source')) { $('xf-dash').textContent = 'Reconnect the source org to list its dashboards.'; return; }
     $('xf-dash').textContent = 'Loading dashboards…';
-    const r = await (await fetch(`/api/transfer/dashboards?profile=${encodeURIComponent(key)}`)).json();
+    const r = await (await fetch(`/api/transfer/dashboards?profile=${encodeURIComponent(key)}&kind=${xfKind}`)).json();
     if (!r.ok) { $('xf-dash').innerHTML = `<span style="color:var(--red)">${esc(r.error)}</span>`; return; }
     dashboards = r.dashboards;
-    if (!dashboards.length) { $('xf-dash').textContent = 'No Tableau Next dashboards in this org.'; return; }
+    if (!dashboards.length) { $('xf-dash').textContent = `No ${xfKind === 'crma' ? 'CRM Analytics' : 'Tableau Next'} dashboards in this org.`; return; }
+    if (xfKind === 'crma') { xfRenderCrma(); return; }
     const byWs = {};
     dashboards.forEach(d => (byWs[d.workspace] = byWs[d.workspace] || []).push(d));
     $('xf-dash').innerHTML = Object.entries(byWs).map(([ws, ds]) =>
@@ -165,7 +174,7 @@ async function loadHealth(key) {
 function onPickDash(box) {
     resetPlan();
     // Keep the selection inside one workspace (one SDM per transfer)
-    if (box.checked) document.querySelectorAll('.xf-pick').forEach(b => { if (b.dataset.ws !== box.dataset.ws) b.checked = false; });
+    if (box.checked && xfKind !== 'crma') document.querySelectorAll('.xf-pick').forEach(b => { if (b.dataset.ws !== box.dataset.ws) b.checked = false; });
     if (box.checked && !$('xf-label').value) $('xf-label').value = box.dataset.ws.replace(/_/g, ' ') + ' Transfer';
 }
 
@@ -188,12 +197,19 @@ function orgName(key) { const p = profiles.find(x => x.key === key); return p ? 
 
 async function run(action) {
     const body = { action, source: $('xf-source').value, target: $('xf-target').value,
-                   dashboards: selected(), workspace_label: $('xf-label').value.trim() };
+                   dashboards: selected(), workspace_label: $('xf-label').value.trim(), kind: xfKind,
+                   keep_predicates: xfKind === 'crma' && $('xf-keep-pred').checked };
     for (const which of action === 'remove' ? ['target'] : ['source', 'target']) {
         const l = logins[body[which]];
         if (body[which] && l && !l.ok) { alert(`Reconnect the ${which} org first (see step 1).`); return; }
     }
-    if (action === 'run') {
+    if (action === 'run' && xfKind === 'crma') {
+        if (!confirm(`Transfer ${body.dashboards.length} CRM Analytics dashboard(s) to ${orgName(body.target)}?\n\nCreates the app "${body.workspace_label}", the datasets the dashboards read (rows copied from the source) and the dashboards.\n\nThe source org is not changed.`)) return;
+        body.confirmed = true;
+    } else if (action === 'remove' && xfKind === 'crma') {
+        if (!confirm(`Remove the transfer "${body.workspace_label}" from ${orgName(body.target)}?\n\nDeletes only the dashboards, lenses, datasets and app this transfer created. This can't be undone.`)) return;
+        body.confirmed = true;
+    } else if (action === 'run') {
         if (!confirm(`Transfer ${body.dashboards.length} dashboard(s) to ${orgName(body.target)}?\n\nCreates the workspace "${body.workspace_label}", a semantic model, the vizzes and dashboards`
             + ((planned && planned.data.some(d => d.action.startsWith('create'))) ? ', and a data stream with the copied rows.' : '.')
             + '\n\nThe source org is not changed.')) return;
@@ -205,7 +221,7 @@ async function run(action) {
     const r = await (await fetch('/api/transfer/run', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body) })).json();
     if (!r.ok) { alert(r.error); return; }
-    job = { id: r.job_id, next: 0, action, done: [], current: null, detail: '' };
+    job = { id: r.job_id, next: 0, action, kind: xfKind, done: [], current: null, detail: '' };
     renderSteps(action, [], null, '', null);
     $('xf-log').classList.remove('hidden');
     $('xf-log').textContent = r.already_running ? '(reconnected to the running job)\n' : '';
@@ -215,6 +231,7 @@ async function run(action) {
 }
 
 function showPlan(p) {
+    if (p.kind === 'crma') { xfShowPlan(p); return; }
     planned = p;
     const dash = p.dashboards.map(d => `<li>${esc(d.label)}: ${d.vizzes} vizzes, ${d.metrics} metrics</li>`).join('');
     const data = p.data.map(d => `<li><code>${esc(d.schema || d.source_dlo)}</code>: ${esc(d.action)}${d.target_dlo ? ` (<code>${esc(d.target_dlo)}</code>)` : ''}</li>`).join('');
@@ -224,7 +241,8 @@ function showPlan(p) {
     $('xf-run').disabled = !p.single_sdm;
 }
 
-function showResult(res) {
+function xfShowResult(res) {
+    if (res.kind === 'crma') { xfShowResultCrma(res); return; }
     const deployed = Object.entries(res.deployed || {});
     const v = (res.verify || {}).metrics || {};
     const bad = Object.keys(v).filter(k => !v[k]);
@@ -245,7 +263,7 @@ async function poll() {
     const log = $('xf-log');
     for (const line of r.lines) {
         if (line.startsWith('PLAN_JSON ')) { showPlan(JSON.parse(line.slice(10))); continue; }
-        if (line.startsWith('RESULT_JSON ')) { showResult(JSON.parse(line.slice(12))); continue; }
+        if (line.startsWith('RESULT_JSON ')) { xfShowResult(JSON.parse(line.slice(12))); continue; }
         if (line.startsWith('ERROR ')) {
             const box = $(job.action === 'plan' ? 'xf-plan-out' : 'xf-result');
             box.innerHTML = `<div style="color:var(--red)">✕ ${esc(line.slice(6))}</div>`;
@@ -259,7 +277,7 @@ async function poll() {
         }
         log.textContent += line + '\n';
         const m = line.match(/^\[(\w+)\](?: (.*))?$/);
-        if (m && (STEPS[job.action] || []).some(([k]) => k === m[1])) {
+        if (m && (stepsFor(job.kind)[job.action] || []).some(([k]) => k === m[1])) {
             if (job.current && job.current !== m[1] && !job.done.includes(job.current)) job.done.push(job.current);
             if (m[2] === 'done') { if (!job.done.includes(m[1])) job.done.push(m[1]); job.current = null; }
             else { job.current = m[1]; job.detail = m[2] || ''; }
@@ -269,8 +287,8 @@ async function poll() {
     job.next = r.next;
     log.scrollTop = log.scrollHeight;
     if (r.state === 'running') { setTimeout(poll, 2000); return; }
-    if (r.state !== 'done' && STEPS[job.action]) {
-        const failed = job.current || (STEPS[job.action].find(([k]) => !job.done.includes(k)) || [])[0];
+    if (r.state !== 'done' && stepsFor(job.kind)[job.action]) {
+        const failed = job.current || (stepsFor(job.kind)[job.action].find(([k]) => !job.done.includes(k)) || [])[0];
         renderSteps(job.action, job.done, null, '', failed);
     }
     log.textContent += r.state === 'done' ? `\n✓ ${({plan: 'Check', run: 'Transfer', remove: 'Remove'})[r.action]} finished\n`
@@ -279,6 +297,62 @@ async function poll() {
     job = null; setBusy(false);
 }
 
+// ── CRM Analytics ────────────────────────────────────────────────────────────
+function xfSetKind(kind) {
+    xfKind = kind;
+    localStorage.setItem('xf-kind', kind);
+    const crma = kind === 'crma';
+    $('xf-label-name').textContent = crma ? 'Target app name *' : 'Target workspace name *';
+    $('xf-label').placeholder = crma ? 'e.g. Acme Analytics' : 'e.g. Acme Retention Demo';
+    $('xf-label-hint').textContent = crma
+        ? 'All selected dashboards and the datasets they read go into this one new app in the target. An app with this name must not exist yet (unless this transfer made it). Run the same transfer again with the same name to resume it.'
+        : 'Every selected dashboard goes into this one new workspace and shares one semantic model. Run the same transfer again with the same name to resume it.';
+    $('xf-pred-row').style.display = crma ? 'block' : 'none';
+    $('xf-remove-hint').textContent = crma
+        ? 'Uses the target and app name above. Deletes only the dashboards, lenses, datasets and app this transfer created.'
+        : 'Uses the target and workspace name above. Deletes only the dashboards, vizzes, workspace and semantic model this transfer created. The copied data stream stays, and nothing else in either org is touched.';
+    resetPlan();
+    $('xf-plan-steps').innerHTML = ''; $('xf-run-steps').innerHTML = '';
+    if ($('xf-source').value) onSource(); else $('xf-dash').textContent = 'Pick a source org to list its dashboards.';
+}
+
+function xfRenderCrma() {
+    const byApp = {};
+    dashboards.forEach(d => (byApp[d.folder.label || 'Private'] = byApp[d.folder.label || 'Private'] || []).push(d));
+    $('xf-dash').innerHTML = Object.entries(byApp).map(([app, ds]) =>
+        `<div style="margin-bottom:8px"><strong>${esc(app)}</strong>` + ds.map(d => d.managed
+            ? `<label style="display:block; margin-left:12px; font-weight:normal; opacity:.55"><input type="checkbox" disabled> ${esc(d.label)} <span class="badge badge-neutral" title="Its data comes from recipes over CRM records. Install the app in the target org instead (or use Update Rev Intel).">managed app</span></label>`
+            : `<label style="display:block; margin-left:12px; font-weight:normal"><input type="checkbox" class="xf-pick" value="${esc(d.id)}" data-ws="${esc(app)}" onchange="onPickDash(this)"> ${esc(d.label)} <code>${esc(d.name)}</code></label>`).join('') + '</div>').join('')
+        + '<div class="form-hint">Each dashboard is copied with every dataset it reads. Managed apps (Revenue Insights, Einstein Account Management…) can\'t be copied: install them in the target.</div>';
+}
+
+function xfShowPlan(p) {
+    const blocked = (p.blocked || []).map(b => `<li style="color:var(--red)">✕ ${esc(b)}</li>`).join('');
+    const warns = (p.warnings || []).map(w => `<li style="color:var(--orange)">⚠ ${esc(w)}</li>`).join('');
+    const ds = p.datasets.map(d => `<li><code>${esc(d.name)}</code>${d.target_name !== d.name ? ` → <code>${esc(d.target_name)}</code>` : ''}: ${esc(d.action)}, ${Number(d.rows).toLocaleString()} rows, ${d.fields} fields</li>`).join('');
+    const db = p.dashboards.map(d => `<li>${esc(d.label)}: ${esc(d.action)}</li>`).join('');
+    $('xf-plan-out').innerHTML = (blocked ? '' : `<div style="color:var(--green)">✓ Ready to transfer from ${esc(p.source || '')} to ${esc(p.target || '')}</div>`)
+        + `<strong>App</strong><ul style="margin:6px 0; padding-left:18px"><li>${esc(p.app.label)}: ${esc(p.app.action)}</li></ul>`
+        + `<strong>Datasets</strong><ul style="margin:6px 0; padding-left:18px">${ds}</ul>`
+        + `<strong>Dashboards</strong><ul style="margin:6px 0; padding-left:18px">${db}</ul>`
+        + (blocked || warns ? `<ul style="margin:6px 0; padding-left:18px">${blocked}${warns}</ul>` : '');
+    planned = (p.blocked || []).length ? null : p;
+    $('xf-run').disabled = !planned;
+}
+
+function xfShowResultCrma(res) {
+    const deployed = Object.entries(res.deployed || {});
+    const v = res.verify || {};
+    const bad = [...Object.entries(v.datasets || {}), ...Object.entries(v.dashboards || {})].filter(([, ok]) => !ok).map(([k]) => k);
+    $('xf-result').innerHTML = `<div style="color:var(--green)">✓ Transferred ${deployed.length} dashboard(s) into the app <code>${esc((res.app || {}).label || '')}</code>.</div>`
+        + `<ul style="margin:6px 0; padding-left:18px">` + deployed.map(([id, d]) => `<li>${esc(d.name)}${d.url ? ` — <a href="${esc(d.url)}" target="_blank">open</a>` : ''}</li>`).join('') + '</ul>'
+        + (bad.length ? `<div style="color:var(--orange)">⚠ These don't match the source yet: ${esc(bad.join(', '))}.</div>`
+                      : '<div>✓ Every dataset has the same row count and totals as the source, and every dashboard query runs.</div>')
+        + '<div><strong>Share the app</strong> in CRM Analytics (Share → the users or roles who should see it): the API can\'t do it.</div>';
+    $('xf-result').classList.remove('hidden');
+}
+
 loadProfiles();
+if (xfKind === 'crma') { document.querySelector('input[name=xf-kind][value=crma]').checked = true; xfSetKind('crma'); }
 </script>
 {% endblock %}

@@ -1,6 +1,6 @@
-# /transfer-assets — Transfer Tableau Next Assets Between Orgs
+# /transfer-assets — Transfer Tableau Next and CRM Analytics Assets Between Orgs
 
-Package a Tableau Next dashboard from one Salesforce org and deploy it to another using the Package & Deploy API.
+Tableau Next: package a dashboard from one Salesforce org and deploy it to another using the Package & Deploy API. CRM Analytics: copy dashboards, the datasets they read and their app (see **CRM Analytics** below, `--kind crma`).
 
 ---
 
@@ -89,6 +89,27 @@ Deletes dashboards, vizzes, workspaces and SDMs listed in `cp["created"]` only. 
 ```bash
 python3 transfer_assets.py verify --source <src> --target <tgt> --slug <slug>
 ```
+
+---
+
+## CRM Analytics (`--kind crma`)
+
+Same five steps, engine `crma_transfer.py` (called through `transfer_assets.py --kind crma`; the Web UI's Transfer Assets page has an **Asset type** toggle). Source org is read-only; every write goes to the target and is recorded in the checkpoint (`demos/{slug}/{slug}_transfer_checkpoint.json`, `"kind": "crma"`). Slug: `transfer_crma_{target}_{app}`.
+
+```bash
+python3 transfer_assets.py list   --kind crma --profile <source>                       # dashboards by app; managed ones flagged
+python3 transfer_assets.py plan   --kind crma --source <a> --target <b> --dashboards <id,id> --slug <s> --app-label "Acme Analytics"   # PLAN_JSON, read-only
+python3 -u transfer_assets.py run --kind crma ... [--keep-predicates] [--max-rows N]      # RESULT_JSON; background it
+python3 transfer_assets.py verify --kind crma --source <a> --target <b> --slug <s>
+python3 transfer_assets.py remove --kind crma --target <b> --slug <s>
+```
+Pass dashboard **ids** (`0FK…`) to `--dashboards`. In a shell that doesn't word-split (zsh), don't put the arguments in a variable.
+
+What `run` does: reads each dashboard and the datasets it uses (SAQL `load`, step `datasets`, query sources, filters) → creates the target app (refuses an existing app it didn't create) → per dataset: pages every row out with SAQL, uploads it with `crma_uploader`, copies the user XMD (labels, formats, member colours) → rewrites each dashboard's state to the target's dataset names/ids (`rewrite_state`), refuses to post while a source id is left (`leftover_ids`), creates it with the **same developer name** so links between transferred dashboards work (second pass patches the new dashboard ids in) → verify (row count + every measure sum per dataset; every `saql` step runs in the target).
+
+Rules the plan enforces: a target dataset or dashboard the transfer didn't create is never overwritten (the dataset is copied as `<name>_copy`; a dashboard with the same name blocks); managed/template dashboards, trended/live datasets and datasets over the row cap are refused; recipe-written (`datapool`) datasets are copied as a static snapshot (warning); security predicates aren't copied unless `--keep-predicates`; LWC widgets, images, record actions and links outside the transfer are warned. Not copied yet: recipes/dataflows, lenses (written but unverified: no lens in the test orgs), multi-value fields (unverified).
+
+Known issues (spike 2026-12-11, `demos/crma_transfer_spike/FINDINGS.md`): a cold dataset answers 503 errorCode 308 (the engine waits and retries); a dashboard POST needs step queries `html.unescape`d, step `datasets` as `{id, name}` only, and `query.sources[].name` renamed; a taken dashboard name returns 409; a user XMD with a field the dataset doesn't have returns errorCode 291; delete dashboards before the dataset they read (409). Dashboards open at `{instance}/analytics/dashboard/{id}`; share the app in the UI afterwards.
 
 ---
 

@@ -450,6 +450,8 @@ def create_dashboard(
     state: dict,
     app_id: Optional[str] = None,
     description: str = "",
+    name: Optional[str] = None,
+    api_version: str = "v61.0",
 ) -> Optional[str]:
     """Create a new CRMA dashboard via the Wave API.
 
@@ -460,18 +462,22 @@ def create_dashboard(
         state: Dashboard state from build_dashboard_state()
         app_id: Optional CRMA app/folder ID to place the dashboard in
         description: Optional description
+        name: Optional developer name (kept as given; a taken name returns 409)
+        api_version: REST version (a re-posted export needs v66.0 or later)
 
     Returns:
         Dashboard ID if created, None on failure
     """
     headers = {"Authorization": f"Bearer {sf_token}", "Content-Type": "application/json"}
-    api_base = f"{sf_instance}/services/data/v61.0"
+    api_base = f"{sf_instance}/services/data/{api_version}"
 
     payload = {
         "label": dashboard_label,
         "state": state,
         "description": description,
     }
+    if name:
+        payload["name"] = name
     if app_id:
         payload["folder"] = {"id": app_id}
 
@@ -493,6 +499,8 @@ def upsert_dashboard(
     app_id: Optional[str] = None,
     description: str = "",
     dashboard_id: Optional[str] = None,
+    name: Optional[str] = None,
+    api_version: str = "v61.0",
 ) -> Optional[str]:
     """Update the demo's CRMA dashboard in place, or create it if there isn't one.
 
@@ -507,7 +515,7 @@ def upsert_dashboard(
     """
     if dashboard_id:
         headers = {"Authorization": f"Bearer {sf_token}", "Content-Type": "application/json"}
-        url = f"{sf_instance}/services/data/v61.0/wave/dashboards/{dashboard_id}"
+        url = f"{sf_instance}/services/data/{api_version}/wave/dashboards/{dashboard_id}"
         r = requests.get(url, headers=headers)
         if r.status_code == 200:
             payload = {"label": dashboard_label, "state": state, "description": description}
@@ -521,7 +529,7 @@ def upsert_dashboard(
             return None
         print(f"  Saved CRMA dashboard {dashboard_id} not found ({r.status_code}) — creating a new one")
     return create_dashboard(sf_instance, sf_token, dashboard_label, state,
-                            app_id=app_id, description=description)
+                            app_id=app_id, description=description, name=name, api_version=api_version)
 
 
 def find_or_create_app(

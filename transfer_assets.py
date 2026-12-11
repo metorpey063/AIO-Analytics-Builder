@@ -668,6 +668,29 @@ def _created_sdm(status):
 
 # ── CLI ───────────────────────────────────────────────────────────────────────
 
+def main_crma(a, names):
+    """The same commands for CRM Analytics dashboards (engine: crma_transfer.py)."""
+    import crma_transfer as ct
+    if a.command == "list":
+        print(json.dumps(ct.list_dashboards(Org(a.profile or a.source)), indent=2))
+    elif a.command == "package":
+        pk = ct.package(Org(a.source), names, a.slug)
+        print(json.dumps({"dashboards": list(pk["dashboards"]), "datasets": {k: v["rows"] for k, v in pk["datasets"].items()}}, indent=2))
+    elif a.command == "plan":
+        print("PLAN_JSON " + json.dumps(ct.plan(a.source, a.target, names, a.slug, a.app_label or a.slug,
+                                                 a.keep_predicates, a.max_rows)))
+    elif a.command == "run":
+        cp = ct.run(a.source, a.target, names, a.slug, a.app_label or a.slug, a.keep_predicates, a.max_rows)
+        print("RESULT_JSON " + json.dumps({"kind": "crma", "app": cp.get("folder"), "verify": cp.get("verify"),
+                                           "deployed": {n: {"url": v.get("url"), "name": v.get("name")}
+                                                        for n, v in cp["deployed"].items()}}))
+    elif a.command == "remove":
+        ct.remove(a.target, a.slug)
+    elif a.command == "verify":
+        res = ct.verify(a.source, a.target, a.slug)
+        sys.exit(0 if all(all(v.values()) for v in res.values()) else 1)
+
+
 def main():
     p = argparse.ArgumentParser(description="Transfer Tableau Next dashboards between orgs")
     p.add_argument("command", choices=["list", "package", "plan", "run", "verify", "remove"])
@@ -680,8 +703,14 @@ def main():
     p.add_argument("--sdm-name")
     p.add_argument("--workspaces", help="remove: only these created workspaces (default: all)")
     p.add_argument("--fresh", action="store_true", help="re-package even if a saved package exists")
+    p.add_argument("--kind", choices=["next", "crma"], default="next", help="Tableau Next (default) or CRM Analytics")
+    p.add_argument("--app-label", help="crma: label of the app (folder) to create in the target")
+    p.add_argument("--keep-predicates", action="store_true", help="crma: copy dataset security predicates")
+    p.add_argument("--max-rows", type=int, default=2_000_000, help="crma: refuse datasets over this many rows")
     a = p.parse_args()
     names = [x for x in a.dashboards.split(",") if x]
+    if a.kind == "crma":
+        return main_crma(a, names)
 
     if a.command == "list":
         print(json.dumps(list_dashboards(Org(a.profile or a.source)), indent=2))

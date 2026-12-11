@@ -4,6 +4,25 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-11 — Transfer Assets copies CRM Analytics dashboards (v2.50.0)
+
+### Added
+- **CRM Analytics in Transfer Assets** (`python3 transfer_assets.py <list|plan|run|verify|remove> --kind crma`, Web UI **Asset type** toggle, skill section): copies dashboards with the datasets they read into one new app in the target org. `crma_transfer.py`:
+  - **Plan (read-only):** per dataset create / update / copy as `<name>_copy`, per dashboard create / update in place / blocked, plus warnings. A dataset or dashboard in the target that the transfer didn't create is never written over
+  - **Run:** rows are paged out of the source with SAQL, uploaded with `crma_uploader`, then the user XMD (labels, formats, member colours) is copied; each dashboard's state is rewritten to the target's datasets and posted with its own developer name (links between transferred dashboards are patched to the new ids), and is never posted while a source id is left in it
+  - **Verify:** row count and every measure total per dataset against the source, and every `saql` step of each dashboard runs in the target
+  - **Remove:** deletes only what the checkpoint says the transfer created, in order (dashboards, datasets, app)
+  - Refused: managed apps (Revenue Insights, EAM…), trended datasets, datasets over `--max-rows` (2,000,000). Warned: recipe-written datasets (static snapshot), security predicates (copied only with `--keep-predicates`), LWC widgets the target lacks, images, links outside the transfer, multi-value fields
+  - Verified Tableau Next & Slack → AIO Dev2 with the Virgin Voyages dashboard (49,152 rows, exact counts and totals), a second run (nothing re-uploaded, dashboard updated in place), remove, and the whole flow from the page
+- `crma_dashboard_builder.create_dashboard` / `upsert_dashboard` take `name` and `api_version` (a re-posted export needs v66.0)
+- `tests/test_crma_transfer.py` (18 tests)
+
+### Fixed
+- The Transfer Assets page's result box never appeared: its `showResult` was replaced by the one in `static/js/app.js`. Renamed to `xfShowResult`
+
+### Not done
+- Lenses (written in the plan, never run: the test orgs have none), recipes and dataflows, multi-value fields
+- CLAUDE.md Known Pitfalls: dashboard re-POST rules, SAQL paging and the 308 retry, user XMD PUT keys, `showResult` name clash
 ## 2026-12-11 — The assistant diagnoses from facts and proposes repairs you confirm (v2.49.2)
 
 ### Added
