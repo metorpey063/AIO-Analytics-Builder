@@ -19,6 +19,7 @@ from flask import Flask, render_template, request, jsonify, Response, abort, red
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from progress import ProgressChannel, prune as _prune_channels
+from demo_cleanup import remove_everything, delete_remote_assets as _delete_remote_assets, demo_connection as _demo_connection  # noqa: F401
 
 app = Flask(__name__)
 app.secret_key = os.urandom(24)
@@ -393,7 +394,7 @@ def delete_demo(slug):
         if cp_path.exists():
             try:
                 cp = json.loads(cp_path.read_text())
-                remote_results = _delete_remote_assets(cp)
+                remote_results = remove_everything(slug, cp)
             except Exception as e:
                 remote_results.append(f"Error reading checkpoint: {e}")
 
@@ -402,115 +403,6 @@ def delete_demo(slug):
         return jsonify({"ok": True, "remote_results": remote_results})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e), "remote_results": remote_results})
-
-
-def _demo_connection(cp, output):
-    """(profile key, config, error) for the connection a demo's output was built in.
-
-    The checkpoint records the connection; deletes must go to that org or site, not to
-    whichever connection happens to be active now. Checkpoints from before this was recorded
-    have no key and fall back to the active connection, as they always did.
-    """
-    from connections import load_config, load_full_config
-    key = cp.get(f"_{output}_profile_key")
-    if not key and (output != "pulse" or cp.get("build_type") == "pulse"):
-        key = cp.get("_profile_key")   # older checkpoints: one key, the build's main connection
-    conn_type = "tableau_cloud" if output == "pulse" else "salesforce"
-    if key and key not in load_full_config().get("profiles", {}):
-        return key, None, (f"the connection this demo was built with ({key}) no longer exists — "
-                           "nothing was deleted there")
-    return key, load_config(key, connection_type=conn_type), None
-
-
-def _delete_remote_assets(cp):
-    """Delete what a build created in Tableau Cloud and/or the Salesforce org, from its checkpoint.
-
-    Only assets the checkpoint tracks are touched: Pulse definitions and project; dashboards,
-    vizzes, SDMs and workspaces; data streams this build created (with their DLOs); and CRM
-    Accounts whose external IDs are scoped to this demo.
-    """
-    import aio_http as req
-    results = []
-    build_type = cp.get("build_type", "")
-    has_pulse = (build_type == "pulse" or cp.get("pulse_def_ids") or cp.get("pulse_project_id")
-                 or cp.get("pulse_group_id"))
-    has_next = build_type == "next" or any(cp.get(k) for k in (
-        "all_dash_apis", "all_viz_apis", "all_sdm_apis", "all_ws_apis", "all_stream_names"))
-
-    if has_pulse:
-        try:
-            from connections import get_tableau_token
-            key, config, err = _demo_connection(cp, "pulse")
-            if err:
-                raise RuntimeError(err)
-            server, auth_token, site_id = get_tableau_token(config)
-            base = server.server_address.rstrip("/")
-            h_pulse = {"x-tableau-auth": auth_token, "Accept": "application/json", "Content-Type": "application/json"}
-
-            for def_id in cp.get("pulse_def_ids", []):
-                r = req.delete(f"{base}/api/-/pulse/definitions/{def_id}", headers=h_pulse, timeout=60)
-                results.append(f"Pulse definition {def_id}: {'deleted' if r.ok else r.status_code}")
-
-            if cp.get("pulse_project_id"):
-                try:
-                    server.projects.delete(cp["pulse_project_id"])
-                    results.append(f"Project {cp.get('pulse_project_name', '')}: deleted")
-                except Exception as e:
-                    results.append(f"Project delete failed: {e}")
-
-            # The group the build created for the metric subscriptions ("{Company} | {timestamp}").
-            # By the ID in the checkpoint only: never by name, which could match someone else's group.
-            if cp.get("pulse_group_id"):
-                r = req.delete(f"{base}/api/{server.version or '3.24'}/sites/{site_id}/groups/{cp['pulse_group_id']}",
-                               headers={"x-tableau-auth": auth_token}, timeout=60)
-                gone = r.ok or r.status_code == 404
-                results.append(f"Group {cp.get('pulse_group_name', cp['pulse_group_id'])}: "
-                               f"{'deleted' if gone else r.status_code}")
-
-            server.auth.sign_out()
-        except Exception as e:
-            results.append(f"Pulse cleanup error: {e}")
-
-    if has_next:
-        try:
-            from connections import get_sf_token, sf_headers
-            key, config, err = _demo_connection(cp, "next")
-            if err:
-                raise RuntimeError(err)
-            sf_token, sf_instance = get_sf_token(config, profile_key=key)
-            h = sf_headers(sf_token)
-
-            def _delete(label, url):
-                r = req.delete(url, headers=h, timeout=60)
-                results.append(f"{label}: {'deleted' if r.ok else r.status_code}")
-
-            for dash in cp.get("all_dash_apis", []):
-                _delete(f"Dashboard {dash}", f"{sf_instance}/services/data/v66.0/tableau/dashboards/{dash}?minorVersion=12")
-            for viz in cp.get("all_viz_apis", []):
-                _delete(f"Viz {viz}", f"{sf_instance}/services/data/v66.0/tableau/visualizations/{viz}?minorVersion=12")
-            for sdm in cp.get("all_sdm_apis", []):
-                _delete(f"SDM {sdm}", f"{sf_instance}/services/data/v65.0/ssot/semantic/models/{sdm}")
-            for ws in cp.get("all_ws_apis", []):
-                _delete(f"Workspace {ws}", f"{sf_instance}/services/data/v65.0/tableau/workspaces/{ws}")
-
-            # Streams this build created (never ones it only found), after the SDMs on them are gone
-            for stream in dict.fromkeys(cp.get("all_stream_names", [])):
-                _delete(f"Data stream {stream}",
-                        f"{sf_instance}/services/data/v62.0/ssot/data-streams/{stream}?shouldDeleteDataLakeObject=true")
-
-            account_ids = list((cp.get("crm_account_ids") or {}).values())
-            if account_ids and cp.get("crm_ids_scoped"):
-                from crm_upserter import delete_records_by_id
-                deleted, failed = delete_records_by_id(sf_token, sf_instance, account_ids)
-                results.append(f"CRM Accounts: {deleted} deleted" + (f", {failed} failed" if failed else ""))
-            elif account_ids:
-                # Built before Account IDs were scoped per demo: another demo may share these records
-                results.append(f"CRM Accounts: {len(account_ids)} left in place "
-                               "(this demo's Account IDs may be shared with other demos in the org)")
-        except Exception as e:
-            results.append(f"Next cleanup error: {e}")
-
-    return results
 
 
 @app.route("/api/demos/<slug>/open")
@@ -1489,6 +1381,7 @@ def build_start():
         "dashboard_templates": data.get("dashboard_templates") or [],
         "brand": data.get("brand", {}),
         "data_app": _build_data_app_options(data.get("data_app")),
+        "fresh_rebuild": bool(data.get("fresh_rebuild")),   # remove the demo's existing assets first
     }
 
     def _run():

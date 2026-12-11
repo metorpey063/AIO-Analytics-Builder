@@ -1154,6 +1154,10 @@ def _generate_data_once(story_config, q=None, advanced=None):
     df = _pd().DataFrame(rows)
     if q:
         progress(q, "data", f"Generated {len(df)} rows, {len(df.columns)} columns", -1)
+        if len(df) > LARGE_DATASET_ROWS:
+            progress(q, "warn", f"⚠ {len(df):,} rows is large ({grain} grain × {len(dim_combos)} dimension "
+                                "combinations × 2). Loading, Pulse indexing and Concierge get slow and can time out; "
+                                "weekly or monthly grain (or fewer dimension values) is safer.", -1)
     return df
 
 
@@ -1419,6 +1423,7 @@ def recapture_concierge(slug, demo_dir, q=None):
     return {"captured": captured, "total": total, "error": failed if not captured else None}
 
 
+LARGE_DATASET_ROWS = 100_000   # above this, loads/indexing/Concierge get slow (a 350k-row build timed out)
 PULSE_INSIGHT_WAIT = 5 * 60   # new metrics answer "not enough data" (or nothing) for a few minutes
 PULSE_INSIGHT_POLL = 20
 PULSE_USELESS = ("don't have enough data", "not enough data", "rephrase your question",
@@ -2480,6 +2485,13 @@ def _validate_next_build(config, cp, metric_config, q, sleep=time.sleep, ingest_
                 if row_count > 0:
                     progress(q, "validate", f"✓ SDM query returned {row_count} rows", -1)
                     checks_passed += 1
+                    sent = cp.get("rows_sent") or 0
+                    if sent and row_count > sent * 1.05:
+                        progress(q, "warn", f"⚠ The table holds {row_count:,} rows but this build sent {sent:,}. "
+                                            f"{row_count - sent:,} are left from an earlier build of this demo "
+                                            "(the load updates matching Record IDs and never deletes the rest), "
+                                            "so metrics mix old and new data. Delete the demo's data stream in "
+                                            "Data Cloud and rebuild for a clean table.", -1)
                 else:
                     progress(q, "validate", "✗ SDM query returned 0 rows after the data load finished", -1)
                     checks_failed += 1
@@ -2884,6 +2896,7 @@ def next_build(build_id, df, slug, company, config, metric_config, story_config,
         cp.pop("ingest_state", None)
         _save_cp(cp, slug, demo_dir)
 
+        cp["rows_sent"] = len(df_ingest)
         csv_buf = io.StringIO()
         df_ingest.to_csv(csv_buf, index=False)
         csv_bytes = csv_buf.getvalue().encode("utf-8")
@@ -4319,6 +4332,15 @@ def run_build(build_id, build_config, progress_queue):
         if os.path.exists(cp_path):
             with open(cp_path) as f:
                 cp = json.load(f)
+            if build_config.get("fresh_rebuild"):
+                # Existing Demo -> Use with "remove the existing assets first": the earlier build's assets
+                # (data apps, dashboards, SDMs, streams with their rows) go, the story and inputs stay
+                import demo_cleanup
+                progress(q, "init", "Removing the demo's existing assets before rebuilding...", 0)
+                for line in demo_cleanup.remove_everything(slug, cp):
+                    progress(q, "init", f"  {line}", -1)
+                cp = demo_cleanup.fresh_checkpoint(cp)
+                _save_cp(cp, slug, demo_dir)
         else:
             cp = {"all_ws_apis": [], "all_sdm_apis": [], "all_viz_apis": [], "all_dash_apis": []}
 

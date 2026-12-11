@@ -4,6 +4,19 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-11 — Clean rebuild: remove a demo's existing assets first; delete covers data apps; big-data warnings (v2.49.1)
+
+### Added
+- **Existing Demo → Use: "Remove the existing assets first"** (on by default). `run_build` removes the demo's earlier data apps, dashboards, vizzes, SDMs, workspaces, data streams with their rows, Pulse definitions/project/group and scoped CRM Accounts, then resets the checkpoint to the story and Build page inputs only (`demo_cleanup.fresh_checkpoint`). Nothing built earlier is resumed or reused
+- `web-ui/demo_cleanup.py`: the remote cleanup moved out of `app.py` (`delete_remote_assets`, `demo_connection`), plus `remove_data_apps` (runs `python3 -m dataapps next|cloud remove`, before the workspace goes) and `remove_everything`. Tests: `tests/test_demo_cleanup.py`
+- Build log warnings: more than 100,000 generated rows (grain × dimension combinations × 2), and a table holding more rows than the build sent (leftovers from an earlier build)
+
+### Fixed
+- Deleting a demo left its Tableau Next and Tableau Cloud data apps behind
+- A rebuild of an existing demo resumed the old checkpoint and loaded over the old stream: the load is an upsert on Record ID, so a rebuild at a coarser grain (daily 350,880 rows, then weekly ~50,000) kept ~300,000 stale rows mixed in. Metrics, Pulse indexing, Concierge (504) and the data app all ran on that table
+
+---
+
 ## 2026-12-09 — Agent Analytics: Salesforce's Agentforce analytics with a customer's agent and story; Tableau Next features in org setup (v2.49.0)
 
 ### Added

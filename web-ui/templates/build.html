@@ -68,7 +68,13 @@
                 </div>
             </div>
 
-            <p id="rebuild-note" class="hidden" style="margin:0 0 14px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; font-size:12.5px"></p>
+            <div id="rebuild-note-box" class="hidden" style="margin:0 0 14px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; font-size:12.5px">
+                <p id="rebuild-note" style="margin:0"></p>
+                <label id="rebuild-fresh-row" style="display:flex; gap:8px; align-items:flex-start; margin-top:8px">
+                    <input type="checkbox" id="rebuild-fresh" checked style="margin-top:2px">
+                    <span><b>Remove the existing assets first (recommended).</b> Deletes this demo's earlier dashboards, models, data streams (and their rows), Pulse metrics and data apps, then rebuilds from the saved story. Leftovers from an earlier build otherwise mix into the new one.</span>
+                </label>
+            </div>
 
             <!-- New demo form -->
             <div id="new-demo-form">
@@ -1012,7 +1018,8 @@ async function selectExistingDemo(slug, company) {
             el.value = `Rebuilding from existing demo: ${slug}. Reuse the same metrics and dimensions.`);
         note.textContent = (why ? why + ' ' : '') + 'The story will be generated again from the company.';
     }
-    note.classList.remove('hidden');
+    document.getElementById('rebuild-fresh-row').style.display = cfg ? 'flex' : 'none';
+    document.getElementById('rebuild-note-box').classList.remove('hidden');
 
     // Switch to new demo form view with fields filled
     setDemoMode('new');
@@ -1385,7 +1392,7 @@ document.addEventListener('input', (e) => {
     if (savedRebuild && e.target.matches && e.target.matches('.sync-field[data-sync="company"]')
             && e.target.value.trim() !== (savedRebuild.inputs.company || '').trim()) {
         savedRebuild = null;
-        document.getElementById('rebuild-note').classList.add('hidden');
+        document.getElementById('rebuild-note-box').classList.add('hidden');
         document.getElementById('story-saved-note').classList.add('hidden');
     }
 });
@@ -1407,7 +1414,7 @@ function showSavedStory() {
 function regenerateStory() {
     savedRebuild = null;
     document.getElementById('story-saved-note').classList.add('hidden');
-    document.getElementById('rebuild-note').classList.add('hidden');
+    document.getElementById('rebuild-note-box').classList.add('hidden');
     generateStory();
 }
 
@@ -1593,6 +1600,7 @@ async function startBuild() {
         notes: getVal('notes') + getUploadedContext(),
         research_depth: document.querySelector('input[name="research-depth"]:checked')?.value || 'quick',
         story_config: finalStoryConfig,
+        fresh_rebuild: !!(savedRebuild && document.getElementById('rebuild-fresh').checked),
         profile_key: document.getElementById('next-profile')?.value || document.getElementById('crma-profile')?.value || selectedProfileKey,
         pulse_profile_key: document.getElementById('pulse-profile')?.value || selectedProfileKey,
         next_profile_key: document.getElementById('next-profile')?.value || selectedProfileKey,
