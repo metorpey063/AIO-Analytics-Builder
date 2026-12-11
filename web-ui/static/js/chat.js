@@ -107,6 +107,8 @@ async function sendChat() {
                         fullText += msg.text;
                         textEl.innerHTML = renderMarkdown(fullText);
                         scrollChat();
+                    } else if (msg.type === 'action') {
+                        appendActionCard(msg.card);
                     } else if (msg.type === 'error') {
                         textEl.textContent = fullText + '\n\n' + msg.text;
                     }
@@ -174,3 +176,51 @@ document.addEventListener('DOMContentLoaded', () => {
     if (input) input.addEventListener('input', autoResizeInput);
     initChatFab();
 });
+
+
+// A repair the assistant proposed: nothing runs until the user clicks Confirm
+function appendActionCard(card) {
+    const container = document.getElementById('chat-messages');
+    const wrap = document.createElement('div');
+    wrap.className = 'chat-msg chat-msg-bot';
+    const box = document.createElement('div');
+    box.className = 'chat-bubble chat-action';
+    const touches = (card.touches || []).map(t => `<li>${escapeHtml(t)}</li>`).join('');
+    box.innerHTML = `<strong>${escapeHtml(card.label)}</strong>` +
+        (card.args && card.args.slug ? ` <code>${escapeHtml(card.args.slug)}</code>` : '') +
+        `<p>${escapeHtml(card.what)}</p>` + (touches ? `<ul>${touches}</ul>` : '') +
+        (card.reason ? `<p class="chat-action-why">Why: ${escapeHtml(card.reason)}</p>` : '') +
+        '<div class="chat-action-buttons"><button class="btn btn-primary btn-sm" data-act="confirm">Confirm</button> ' +
+        '<button class="btn btn-secondary btn-sm" data-act="cancel">Cancel</button></div><p class="chat-action-result"></p>';
+    wrap.appendChild(box);
+    container.appendChild(wrap);
+    scrollChat();
+    const result = box.querySelector('.chat-action-result');
+    const buttons = box.querySelector('.chat-action-buttons');
+    const finish = (text) => {
+        result.textContent = text;
+        chatHistory.push({role: 'assistant', content: `[Action "${card.label}"${card.args && card.args.slug ? ' on ' + card.args.slug : ''}: ${text}]`});
+    };
+    box.querySelector('[data-act="cancel"]').onclick = async () => {
+        buttons.remove();
+        await fetch(`/api/assistant/action/${card.id}/cancel`, {method: 'POST'});
+        finish('cancelled by the user, nothing ran');
+    };
+    box.querySelector('[data-act="confirm"]').onclick = async () => {
+        buttons.remove();
+        result.textContent = 'Running…';
+        let j;
+        try { j = await (await fetch(`/api/assistant/action/${card.id}/confirm`, {method: 'POST'})).json(); }
+        catch (e) { finish('the page lost the server (it may be restarting)'); return; }
+        if (!j.ok) { finish('not run: ' + j.error); return; }
+        for (let i = 0; i < 900; i++) {   // long actions run on a job thread: poll up to ~30 min
+            await new Promise(r => setTimeout(r, 2000));
+            let s;
+            try { s = (await (await fetch(`/api/assistant/action/${card.id}`)).json()).card; } catch (e) { continue; }
+            if (!s) break;
+            if (s.state === 'done') { finish('done. ' + s.result); return; }
+            if (s.state === 'failed') { finish('failed. ' + s.result); return; }
+        }
+        finish('still running, or the server restarted. Check My Demos or ask me to check the build.');
+    };
+}

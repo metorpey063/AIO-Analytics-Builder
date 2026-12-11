@@ -4,6 +4,19 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-11 — The assistant diagnoses from facts and proposes repairs you confirm (v2.49.2)
+
+### Added
+- **Diagnostics for the assistant** (`web-ui/diagnose.py`): `diagnose_build` reads the demo's checkpoint and log and returns grain, expected rows, phases done and not done, the ingest job's last state, Pulse and Concierge captures, data apps, the log's warnings and failed checks, and rule-based FINDINGS (a very large table, data still loading when later steps read it, a build that stopped). `check_demo_in_org` compares with the org read-only: the ingest job now, the table's rows against the rows the build sent (STALE ROWS), and whether the checkpoint's dashboards, vizzes, model and data app still exist. `check_environment` covers version, packages, the picture browser and the Salesforce CLI. The assistant is told to start from these, not to infer a cause from log lines
+- **Confirmed repairs** (`web-ui/assistant_actions.py`): the assistant proposes one fixed action (retry Concierge / Pulse insights / pictures, resume or clean rebuild, remove a demo's assets or one data app, mark phases not done with a checkpoint backup, update AIO, restart) and the chat shows a card with what it will do and what it touches. It runs only on Confirm, once, through the same endpoint as the My Demos button. Refused while a job runs, for an unknown demo or action, and for any phase outside a whitelist. No shell, no code or config changes
+- Tests: `tests/test_diagnose.py`, `tests/test_assistant_actions.py`
+
+### Not done
+- The card in the browser hasn't been clicked through with a live assistant (endpoints and logic are tested)
+- Pulse isn't checked in the site by `check_demo_in_org` (a PAT sign-in ends other sessions)
+
+---
+
 ## 2026-12-11 — Clean rebuild: remove a demo's existing assets first; delete covers data apps; big-data warnings (v2.49.1)
 
 ### Added

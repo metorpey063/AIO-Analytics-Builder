@@ -1,6 +1,6 @@
 """
 "Ask Claude" assistant for the Web UI: Claude with read-only tools over AIO's docs and the user's
-demo files, so it can troubleshoot builds instead of guessing.
+demo files, plus computed diagnostics (diagnose.py), so it can troubleshoot builds instead of guessing.
 
 Read-only by design. Tools can search and read the docs (CLAUDE.md Known Pitfalls, guides, skill
 files), read files under demos/ (checkpoints, logs, configs), see recent job logs held by the server
@@ -80,6 +80,34 @@ TOOLS = [
          "path": {"type": "string", "description": "Path relative to demos/"},
          "tail_lines": {"type": "integer", "description": "Return only the last N lines"}},
          "required": ["path"], "additionalProperties": False}},
+    {"name": "diagnose_build",
+     "description": "FIRST CALL for any problem with a build. Reads the demo's checkpoint and build log and returns computed facts: "
+                    "grain and expected row count, which phases are done or not, the ingest job's last state, Pulse and "
+                    "Concierge captures, data apps, the log's warnings, and FINDINGS (deterministic rules for the usual causes: a "
+                    "very large table, data still loading when later steps read it, a build that stopped). Offline: no org call.",
+     "input_schema": {"type": "object", "properties": {"slug": {"type": "string", "description": "Demo folder name under demos/"}},
+                      "required": ["slug"], "additionalProperties": False}},
+    {"name": "check_demo_in_org",
+     "description": "Read-only check of a Tableau Next demo against its Salesforce org, using the connection it was built in: the ingest "
+                    "job's state now, the data table's row count against the rows the build sent (leftover rows from an earlier build "
+                    "show as STALE ROWS), and whether the dashboards, vizzes, model and data app in the checkpoint still exist. "
+                    "Call after diagnose_build when the data, an asset or a stale table is in question.",
+     "input_schema": {"type": "object", "properties": {"slug": {"type": "string"}}, "required": ["slug"], "additionalProperties": False}},
+    {"name": "check_environment",
+     "description": "AIO's own health on this machine: version, Python, missing packages, the picture browser, the Salesforce CLI.",
+     "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}},
+    {"name": "propose_action",
+     "description": "Propose ONE repair action for the user to confirm. Nothing runs when you call this: the chat shows a card with "
+                    "what it will do and what it touches, and runs it only if the user clicks Confirm. Use it when a fix is one of: "
+                    "retry_concierge, retry_pulse_insights, retake_pictures (slug); resume_build (slug); clean_rebuild (slug; removes "
+                    "the demo's existing assets first, then rebuilds from the saved story); remove_demo_assets (slug); remove_data_app "
+                    "(slug, platform next|cloud); reset_phases (slug, phases); update_aio; restart_server. Propose only what the "
+                    "diagnosis supports, one at a time, and say why. Anything else is something you describe for the user to do.",
+     "input_schema": {"type": "object", "properties": {
+         "action": {"type": "string"}, "slug": {"type": "string"}, "platform": {"type": "string"},
+         "phases": {"type": "array", "items": {"type": "string"}},
+         "reason": {"type": "string", "description": "One sentence on the finding that makes this the fix"}},
+         "required": ["action", "reason"], "additionalProperties": False}},
     {"name": "recent_job_logs",
      "description": "Recent build and deploy jobs run from this Web UI session (Build Demo, Update Rev Intel, Deploy "
                     "Sales Insights) with their latest log lines. Call with no job_id to list them, then with a job_id "
@@ -96,6 +124,10 @@ STATUS = {
     "read_doc": lambda a: f'Reading {a.get("path", "")}…',
     "list_demos": lambda a: "Listing your demos…",
     "read_demo_file": lambda a: f'Reading demos/{a.get("path", "")}…',
+    "diagnose_build": lambda a: f'Checking the {a.get("slug", "")} build…',
+    "check_demo_in_org": lambda a: f'Checking {a.get("slug", "")} in the org…',
+    "check_environment": lambda a: "Checking AIO on this machine…",
+    "propose_action": lambda a: "Preparing a fix for you to confirm…",
     "recent_job_logs": lambda a: "Checking recent job logs…",
     "list_connections": lambda a: "Checking your connections…",
 }
@@ -200,6 +232,15 @@ def run_tool(name, args, providers):
             return list_demos()
         if name == "read_demo_file":
             return read_demo_file(args.get("path"), args.get("tail_lines"))
+        if name == "diagnose_build":
+            import diagnose
+            return _clip(diagnose.diagnose_build(args.get("slug", "")))
+        if name == "check_demo_in_org":
+            import diagnose
+            return _clip(diagnose.check_demo_in_org(args.get("slug", "")))
+        if name == "check_environment":
+            import diagnose
+            return _clip(diagnose.check_environment())
         if name == "recent_job_logs":
             return _clip(providers["jobs"](args.get("job_id")))
         if name == "list_connections":
@@ -207,6 +248,20 @@ def run_tool(name, args, providers):
         return f"Unknown tool {name}"
     except Exception as e:   # a tool failure goes back to Claude as an error result, not a crashed chat
         return f"Tool error: {e}"
+
+
+def propose(args, providers):
+    """(text for the model, card for the page or None). A proposal only queues; the user's click runs it."""
+    try:
+        action = args.get("action", "")
+        rest = {k: v for k, v in args.items() if k in ("slug", "platform", "phases")}
+        card = providers["propose"](action, rest, args.get("reason", ""))
+    except ValueError as e:
+        return f"Not proposed: {e}", None
+    except Exception as e:
+        return f"Couldn't propose that: {str(e)[:200]}", None
+    return ("Proposed to the user as a confirm card. NOTHING HAS RUN. The user decides. Tell them in a sentence what you proposed and "
+            "why, then stop: don't assume it ran, and don't propose another until they answer. The result will come back in the chat."), card
 
 
 # ---- prompt -------------------------------------------------------------------------------------
@@ -229,9 +284,11 @@ def system_prompt(page_context, connections_summary):
     return f"""You are the assistant inside AIO Analytics Builder's Web UI. AIO helps Tableau and Salesforce Solutions Engineers build demos: Tableau Pulse, Tableau Next (Data Cloud, semantic models, vizzes, dashboards), CRM Analytics, close-the-loop Flows, Revenue Intelligence data and the Sales Insights deploy.
 
 You have read-only tools over AIO's docs and the user's demo files. Use them instead of guessing:
-- For any error or failed build, search the docs for the distinctive part of the error first. CLAUDE.md's Known Pitfalls documents most API errors with their exact fix. Then read the demo's checkpoint and log, or the recent job logs.
+- For any problem with a build, call diagnose_build first: it computes the facts (grain, row count, phases, ingest state, the log's warnings) and lists findings, so you don't infer them from log lines. Then check_demo_in_org when the data or an asset is in question. Then search the docs for the distinctive part of any error (CLAUDE.md's Known Pitfalls documents most API errors with their exact fix). A demo's files and the recent job logs are there for what those don't cover.
+- Say what the facts show and what you couldn't check. Don't offer a likely cause you haven't tied to a finding.
 - Cite where an answer comes from (file:line or the log line) so the user can check it.
-- You can't change anything: no writes, no commands, no org calls. When a fix needs an action, say exactly what the user should click, or the command to run in Claude Code or a terminal. Many fixes mean re-running a step: builds and deploys are checkpointed and resume.
+- You can't change anything yourself. For a fix on the propose_action list, call it: the user sees a card saying what will happen and what it touches, and nothing runs unless they click Confirm. Propose only what a finding supports, one action at a time. For anything else (a code bug, a setting in the org, a reconnect), say exactly what the user should click, or send them the diagnosis: AIO's code is changed by its maintainer, never by you.
+- Rebuilds: a rebuild that reuses the old stream mixes the old rows in, so prefer clean_rebuild over resume_build when the table has stale rows or the grain changed.
 - Never ask for, guess at or repeat credentials. They aren't readable by your tools.
 
 The user is on {hint}.
@@ -310,6 +367,12 @@ def chat(cfg, history, page_context, providers):
         for u in uses:
             args = u.get("input") if isinstance(u.get("input"), dict) else {}
             yield {"type": "status", "text": STATUS.get(u["name"], lambda a: "Working…")(args)}
-            results.append({"type": "tool_result", "tool_use_id": u["id"], "content": run_tool(u["name"], args, providers)})
+            if u["name"] == "propose_action":
+                result, card = propose(args, providers)
+                if card:
+                    yield {"type": "action", "card": card}
+            else:
+                result = run_tool(u["name"], args, providers)
+            results.append({"type": "tool_result", "tool_use_id": u["id"], "content": result})
         messages.append({"role": "user", "content": results})   # all results in one message
     yield {"type": "error", "text": "That took more lookups than allowed. Ask a narrower question."}

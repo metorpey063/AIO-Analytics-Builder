@@ -125,14 +125,36 @@ def delete_remote_assets(cp):
     return results
 
 
-def remove_data_apps(slug):
+def cleanup_preview(slug, cp):
+    """What remove_everything would delete, in words (shown on the assistant's confirm card)."""
+    demo_dir = PROJECT_ROOT / "demos" / slug
+    n = lambda k: len(cp.get(k) or [])
+    out = []
+    for platform, label in (("next", "Tableau Next"), ("cloud", "Tableau Cloud")):
+        if (demo_dir / f"{slug}_data_app_{platform}.json").exists():
+            out.append(f"the {label} data app")
+    for key, label in (("all_dash_apis", "dashboard"), ("all_viz_apis", "visualization"), ("all_sdm_apis", "semantic model"),
+                       ("all_ws_apis", "workspace"), ("all_stream_names", "data stream (with its rows)"),
+                       ("pulse_def_ids", "Pulse metric definition")):
+        if n(key):
+            out.append(f"{n(key)} {label}{'s' if n(key) != 1 else ''}")
+    if cp.get("pulse_project_id"):
+        out.append("the Pulse project (datasource and workbook)")
+    if cp.get("pulse_group_id"):
+        out.append("the Pulse subscription group")
+    if cp.get("crm_account_ids") and cp.get("crm_ids_scoped"):
+        out.append(f"{len(cp['crm_account_ids'])} CRM Accounts this demo created")
+    return out
+
+
+def remove_data_apps(slug, platforms=("next", "cloud")):
     """Remove the data apps built on this demo (Tableau Next and Tableau Cloud), through the dataapps engine.
 
     Run before the Next/Pulse assets are deleted: the Next app lives in the demo's workspace. Returns result lines."""
     results = []
     demo_dir = PROJECT_ROOT / "demos" / slug
     for platform, label in (("next", "Tableau Next"), ("cloud", "Tableau Cloud")):
-        if not (demo_dir / f"{slug}_data_app_{platform}.json").exists():
+        if platform not in platforms or not (demo_dir / f"{slug}_data_app_{platform}.json").exists():
             continue
         try:
             p = subprocess.run([sys.executable, "-u", "-m", "dataapps", platform, "remove", "--slug", slug],

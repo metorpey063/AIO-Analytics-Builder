@@ -2837,7 +2837,8 @@ def chat():
     messages = data.get("messages", [])
     if not messages:
         return jsonify({"ok": False, "error": "No messages provided"}), 400
-    providers = {"jobs": _assistant_jobs, "connections": _assistant_connections, "summary": _assistant_summary}
+    providers = {"jobs": _assistant_jobs, "connections": _assistant_connections, "summary": _assistant_summary,
+                 "propose": _assistant_propose}
 
     def stream():
         try:
@@ -2847,6 +2848,55 @@ def chat():
             yield f"data: {json.dumps({'type': 'error', 'text': str(e)[:300]})}\n\n"
 
     return Response(stream(), mimetype="text/event-stream")
+
+
+class _ActionCtx:
+    """What assistant_actions needs from the app: the endpoints it wraps, jobs, and the demos folder."""
+    demos_dir = PROJECT_ROOT / "demos"
+
+    def post(self, path, payload=None):
+        r = app.test_client().post(path, json=payload if payload is not None else {})
+        try:
+            return r.status_code, r.get_json(silent=True) or {}
+        except Exception:
+            return r.status_code, {}
+
+    def running_jobs(self):
+        return _running_jobs()
+
+    def start_job(self, label, fn):
+        return _start_job(label, fn)
+
+    def rebuild_config(self, slug):
+        from builder import rebuild_config
+        return rebuild_config(slug)
+
+
+def _assistant_propose(action, args, reason):
+    import assistant_actions
+    return assistant_actions.propose(action, args, reason, _ActionCtx())
+
+
+@app.route("/api/assistant/action/<pid>/confirm", methods=["POST"])
+def assistant_action_confirm(pid):
+    import assistant_actions
+    try:
+        return jsonify({"ok": True, "card": assistant_actions.confirm(pid, _ActionCtx())})
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)})
+
+
+@app.route("/api/assistant/action/<pid>/cancel", methods=["POST"])
+def assistant_action_cancel(pid):
+    import assistant_actions
+    return jsonify({"ok": True, "card": assistant_actions.cancel(pid)})
+
+
+@app.route("/api/assistant/action/<pid>", methods=["GET"])
+def assistant_action_status(pid):
+    import assistant_actions
+    c = assistant_actions.status(pid)
+    return jsonify({"ok": bool(c), "card": c})
 
 
 @app.route("/api/chat/status", methods=["GET"])
