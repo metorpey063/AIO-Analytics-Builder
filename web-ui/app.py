@@ -1749,7 +1749,6 @@ def agent_analytics_save():
 def agent_analytics_run():
     """Run one `agentanalytics demos/{slug} <action>` in the background (draft takes the saved inputs)."""
     data = request.get_json() or {}
-    kind = "crma" if data.get("kind") == "crma" else "next"
     action = data.get("action")
     if action not in AA_SAFE | AA_WRITES:
         return jsonify({"ok": False, "error": f"Unknown action {action!r}"}), 400
@@ -1857,6 +1856,7 @@ def transfer_run():
     action, src, tgt = data.get("action"), data.get("source"), data.get("target")
     names = [n for n in data.get("dashboards", []) if n]
     label = (data.get("workspace_label") or "").strip()
+    kind = "crma" if data.get("kind") == "crma" else "next"
     profiles = load_full_config().get("profiles", {})
     if action not in ("plan", "run", "remove"):
         return jsonify({"ok": False, "error": f"Unknown action {action!r}"}), 400

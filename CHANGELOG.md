@@ -12,6 +12,9 @@ All notable changes to AIO Analytics Builder are documented here.
 - `tests/test_dataapps.py` `CloudUpload` (through `tests/js/upload_read.js` in Node): CSV quoting, currency, percent and leading-zero values, an openpyxl-written `.xlsx` with dates, percents and XML entities, refused file types, the join, duplicates, unmatched rows, ranking and filters
 - `ENGINEERING_GUIDELINES.md` §17, **Use the right model for the job**: Sonnet for routine and documented work; when a Sonnet session gets Opus-shaped work (a new design, a change to a shared module like `aio.js`, debugging past two fixes, real trade-offs), it says so, writes a handoff summary and asks the user to switch with `/model`
 
+### Fixed
+- **The Web UI's Transfer Assets page failed on every Plan, Run and Remove** (Tableau Next and CRM Analytics) with `NameError: name 'kind' is not defined`: v2.50.0 put the `kind = …` line in `agent_analytics_run` instead of `transfer_run`, which reads it. Moved to `transfer_run`
+
 ### Not verified yet
 - The file picker and drag-and-drop inside Tableau Cloud's extension frame. Tested in Chromium against a stand-in for the Extensions API, not yet on a published app
 
