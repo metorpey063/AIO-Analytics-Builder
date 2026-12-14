@@ -4,6 +4,19 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-14 — Tableau Cloud data apps take a file upload; model-choice guideline (v2.52.0)
+
+### Added
+- **`app.upload` in the Tableau Cloud data app runtime (`aio.js`).** The viewer drops a `.csv` or `.xlsx` on the page (or picks one), and the page joins its rows to a checked query's rows on the dimensions named in `match`, case and spacing ignored. It shows the file's columns beside the data's (tinted), optional `compare` gap columns ranked worst first (a percent gap in points), and which file rows didn't match. The filter bar narrows the file too, and the file survives a filter change. It's read in the browser only: nothing is saved or sent, and a reload clears it. Data that has to persist goes in through a Prep flow. `.xlsx` is read without a library (the zip inflated by the browser's `DecompressionStream`; shared and inline strings, dates from the cell's number format, the 1904 date system); `.xls` is refused with a "save as .xlsx or .csv" message. Limits: 10 MB, 50,000 rows. Asked for by a customer who blends manual Excel files with warehouse data today
+- `cloud_reference.md` documents it for Claude (use it only when the SE asks for an upload; headline it as an action, since its numbers come from the viewer's file), and `check_app` checks the query id an upload names
+- `tests/test_dataapps.py` `CloudUpload` (through `tests/js/upload_read.js` in Node): CSV quoting, currency, percent and leading-zero values, an openpyxl-written `.xlsx` with dates, percents and XML entities, refused file types, the join, duplicates, unmatched rows, ranking and filters
+- `ENGINEERING_GUIDELINES.md` §17, **Use the right model for the job**: Sonnet for routine and documented work; when a Sonnet session gets Opus-shaped work (a new design, a change to a shared module like `aio.js`, debugging past two fixes, real trade-offs), it says so, writes a handoff summary and asks the user to switch with `/model`
+
+### Not verified yet
+- The file picker and drag-and-drop inside Tableau Cloud's extension frame. Tested in Chromium against a stand-in for the Extensions API, not yet on a published app
+
+---
+
 ## 2026-12-11 — Tableau Next data apps use the server's deployed name; big builds wait longer (v2.51.1)
 
 ### Fixed

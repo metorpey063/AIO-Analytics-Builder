@@ -134,3 +134,21 @@ Only delete assets whose names appear in the checkpoint tracking lists (`all_viz
 - Ask before pushing to git — never auto-push
 - Commit verified fixes immediately — don't let working code sit uncommitted
 - Always update CHANGELOG.md with every push
+
+## 17. Use the right model for the job
+
+Sonnet is the default for routine work: running `/build-demo`, known-pitfall fixes, edits that copy a working pattern, docs and walkthrough text, lookups and research. Opus is better for work where a wrong first design is expensive to undo.
+
+If a request in a Sonnet session looks like Opus work, say so before starting, then:
+1. Write a short handoff summary: the goal, what's been decided, the files and modules involved, the constraints (shared runtimes, assets that are live in an org), and the open questions. Save it to memory (`sessions/session_{topic}_{date}.md`) or put it in the chat.
+2. Ask the user to switch (`/model`) and continue from the summary. A session can't change its own model, so don't start the work on Sonnet and promise to "be careful".
+3. If the user says to carry on with the current model, do, and flag the risk areas as you go.
+
+**Switch to Opus when the task is:**
+- A new design with no working pattern to copy (a new runtime feature, a new engine, a new payload shape)
+- A change to a module every build shares (`aio.js`, `builder.py`, `connections.py`, `signal_verifier.py`, `viz_builder.py`) where a mistake reaches every demo
+- Debugging that has survived two or more fixes, or an error that isn't in Known Pitfalls
+- A cross-module refactor, or a decision between approaches with real trade-offs (what's persisted and where, what a user can and can't change)
+- Reviewing a large diff for correctness
+
+**Stay on Sonnet when** the task has a documented pattern, touches one file, or is a retry of a known step.

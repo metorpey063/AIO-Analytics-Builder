@@ -177,3 +177,23 @@ html.aio-dark .aio-card { backdrop-filter: blur(6px); }
 @media (prefers-reduced-motion: reduce) {
   .aio-card, .aio-card-panel, .aio-card-block, .aio-check-row, .aio-cbar-fill, .aio-card-chev { animation: none; transition: none; }
 }
+
+/* File upload: a drop zone, then the file's rows joined to the data (file columns tinted) */
+.aio-upload-input { display: none; }
+.aio-upload-zone { border: 1.5px dashed var(--aio-track); border-radius: 12px; padding: 22px 16px; text-align: center; cursor: pointer;
+  background: color-mix(in srgb, var(--aio-brand) 4%, transparent); transition: border-color .15s, background .15s; }
+.aio-upload-zone:hover, .aio-upload-zone:focus-visible, .aio-upload-zone.aio-drag { border-color: var(--aio-c0); outline: none;
+  background: color-mix(in srgb, var(--aio-brand) 10%, transparent); }
+.aio-upload-title { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.aio-upload-hint { font-size: 12px; color: var(--aio-muted); margin-bottom: 12px; }
+.aio-upload-btn { font: inherit; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--aio-line); background: var(--aio-card); color: var(--aio-text); }
+.aio-upload-btn:hover { border-color: var(--aio-c0); }
+.aio-upload-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.aio-upload-file { font-weight: 600; font-size: 13px; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aio-upload-summary { font-size: 12px; padding: 6px 10px; border-radius: 8px; margin-bottom: 10px; color: var(--aio-good); background: var(--aio-good-bg); }
+.aio-upload-summary.aio-upload-warn { color: var(--aio-warn); background: var(--aio-flat-bg); }
+.aio-upload-table .aio-from-file { background: color-mix(in srgb, var(--aio-c5) 9%, transparent); }
+.aio-delta-good { color: var(--aio-good); font-weight: 600; }
+.aio-delta-bad { color: var(--aio-bad); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .aio-upload-zone { transition: none; } }

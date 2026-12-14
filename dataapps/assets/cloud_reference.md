@@ -113,6 +113,19 @@ API (nothing else exists):
   - `trucks: {query, id, x, y, date, noun?}`: one dot per moving thing at its latest position: group by its id
     field (e.g. Entity ID), the place, AVG of the place's X / Y and `MAX` of Date; AIO keeps each id's latest row.
 - `app.table(body, queryId, {columns: [{field, label?, format?}], sort?, dir?, limit?})`.
+- `app.upload(body, queryId, {match, columns?, compare?, formats?, hint?, limit?})`: the viewer drops in a `.csv` or
+  `.xlsx` (e.g. their targets or a manual list) and sees it joined to the query's rows. Only when the SE asks for
+  uploads or blending a file with the data. The file is read in the browser and kept until the page reloads; nothing
+  is saved to the datasource (data that must persist goes in through a Prep flow, so never say it's saved).
+  - `match`: the aliases to join on, e.g. `['bu', 'region']`. The query groups by exactly those dimensions; the file
+    needs columns named like their captions (case and spacing don't matter). Rows that don't match are listed.
+  - `columns`: the query's measures to show beside the file's columns (every file column is shown, tinted).
+  - `compare: [{field, against, label?, format?, goodDirection?}]`: a gap column, the query alias `field` minus the
+    file column `against` (e.g. `{field: 'win', against: 'Target Win Rate', label: 'Vs target', format: 'percent'}`),
+    worst first; a percent gap reads in points.
+  - `hint`: one line saying which columns the file needs, e.g. 'A sheet with Business Unit, Region and Target Win Rate'.
+  - The filter bar narrows the query and any file column named like a filter field. Headline it as the action
+    ("Check your targets against the last 3 months"), not as a finding: its numbers come from the viewer's file.
 - `format`: `'percent'` (0.62 → 62.0%), `'number'`, `'currency'`, or a unit word (`'min'`, `'days'`).
 - Every `query` / `queryId` is a key of your queries object; every `field`, `x`, `y`, `series`, `from`, `to`
   is a `fieldAlias` in that query.

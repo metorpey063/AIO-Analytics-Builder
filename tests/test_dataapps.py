@@ -2,8 +2,11 @@
 
 No org or network needed (queries are mocked): python3 -m unittest tests.test_dataapps -v
 """
+import importlib.util
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -151,6 +154,110 @@ class CloudChecks(unittest.TestCase):
     def test_forbidden_calls(self):
         problems = self.check(self.queries, CLOUD_JS + "\nfetch('/x');")
         self.assertTrue(any("fetch" in p for p in problems))
+
+
+    def test_upload_query_id_is_checked(self):
+        js = CLOUD_JS.replace("}});", "  app.upload(app.section('Upload targets'), 'nope', {match: ['m']});\n}});")
+        self.assertTrue(any('"nope"' in p for p in self.check(self.queries, js)))
+        self.assertEqual(self.check(self.queries, js.replace("'nope'", "'trend'")), [])
+
+
+NODE = shutil.which("node")
+AIO_JS = ROOT / "dataapps" / "assets" / "cloud" / "aio.js"
+UPLOAD_READ = ROOT / "tests" / "js" / "upload_read.js"
+Q_FIELDS = [{"fieldCaption": "Business Unit", "fieldAlias": "bu"}, {"fieldCaption": "Region", "fieldAlias": "region"},
+            {"fieldCaption": "Quote Win Rate", "function": "AVG", "fieldAlias": "win"}]
+Q_ROWS = [{"bu": "Life Sciences", "region": "EMEA", "win": 0.31}, {"bu": "Life Sciences", "region": "Americas", "win": 0.38},
+          {"bu": "Legal Solutions", "region": "EMEA", "win": 0.42}]
+
+
+@unittest.skipUnless(NODE, "node is not installed")
+class CloudUpload(unittest.TestCase):
+    """The Cloud runtime's upload reader (CSV + .xlsx with no library) and its join to a query's rows."""
+
+    def run_js(self, path, blend=None):
+        args = [NODE, str(UPLOAD_READ), str(AIO_JS), str(path)]
+        if blend is not None:
+            bpath = Path(path).with_suffix(".blend.json")
+            bpath.write_text(json.dumps(blend))
+            args.append(str(bpath))
+        r = subprocess.run(args, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_csv_values_and_quotes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "targets.csv"
+            p.write_text('﻿Business Unit,Region,Target Win Rate,Budget,Code,Note\r\n'
+                         '"Life Sciences",EMEA,40%,"$1,250,000",007,"Says ""hi"", twice"\r\n'
+                         'Legal Solutions,EMEA,0.45,(500),12,\r\n\r\n', encoding="utf-8")
+            t = self.run_js(p)["table"]
+        self.assertEqual(t["headers"], ["Business Unit", "Region", "Target Win Rate", "Budget", "Code", "Note"])
+        r0, r1 = t["rows"]
+        self.assertAlmostEqual(r0["Target Win Rate"], 0.40)
+        self.assertEqual(r0["Budget"], 1250000)
+        self.assertEqual(r0["Code"], "007")          # leading zeros stay text
+        self.assertEqual(r0["Note"], 'Says "hi", twice')
+        self.assertEqual(r1["Budget"], -500)
+        self.assertIsNone(r1["Note"])
+
+    @unittest.skipUnless(importlib.util.find_spec("openpyxl"), "openpyxl is not installed")
+    def test_xlsx_strings_numbers_dates_percents(self):
+        import datetime
+        import openpyxl
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "targets.xlsx"
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.title = "Targets"
+            ws.append(["Business Unit", "Region", "Target Win Rate", "Month", "Budget"])
+            ws.append(["Life Sciences", "EMEA", 0.4, datetime.date(2026, 11, 1), 1250000])
+            ws.append(["Legal Solutions", "EMEA & APAC <test>", 0.45, datetime.date(2026, 12, 1), None])
+            ws["C2"].number_format = "0%"
+            ws["D2"].number_format = "yyyy-mm-dd"
+            ws["D3"].number_format = "mmm yy"
+            wb.save(p)
+            t = self.run_js(p)["table"]
+        self.assertEqual(t["headers"], ["Business Unit", "Region", "Target Win Rate", "Month", "Budget"])
+        self.assertEqual(t["rows"][0], {"Business Unit": "Life Sciences", "Region": "EMEA", "Target Win Rate": 0.4,
+                                        "Month": "2026-11-01", "Budget": 1250000})
+        self.assertEqual(t["rows"][1]["Region"], "EMEA & APAC <test>")   # XML entities decoded
+        self.assertEqual(t["rows"][1]["Month"], "2026-12-01")
+        self.assertIsNone(t["rows"][1]["Budget"])
+
+    def test_old_xls_and_unknown_types_are_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("old.xls", "notes.pdf"):
+                p = Path(tmp) / name
+                p.write_bytes(b"x")
+                self.assertIn("error", self.run_js(p))
+
+    def test_blend_matches_case_insensitively_and_ranks_the_gap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "t.csv"
+            p.write_text("business unit,REGION,Target Win Rate\nLife Sciences,emea,0.40\nlife sciences,Americas,0.40\n"
+                         "Legal Solutions,EMEA,0.40\nLegal Solutions,EMEA,0.50\nSubtitling,APAC,0.30\n")
+            b = self.run_js(p, {"qRows": Q_ROWS, "qFields": Q_FIELDS, "o": {
+                "match": ["bu", "region"], "compare": [{"field": "win", "against": "Target Win Rate", "goodDirection": "up"}]}})["blend"]
+        self.assertEqual(len(b["matched"]), 3)
+        self.assertEqual(b["dupes"], 1)
+        self.assertEqual(b["unmatched"], ["Subtitling · APAC"])
+        gaps = [round(m["deltas"]["win|Target Win Rate"], 2) for m in b["matched"]]
+        self.assertEqual(gaps, [-0.09, -0.02, 0.02])     # furthest below target first
+        self.assertEqual(b["formats"]["Target Win Rate"], "percent")
+
+    def test_blend_needs_the_match_columns_and_follows_the_filters(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "t.csv"
+            p.write_text("Region,Target\nEMEA,0.4\n")
+            b = self.run_js(p, {"qRows": Q_ROWS, "qFields": Q_FIELDS, "o": {"match": ["bu", "region"]}})["blend"]
+            self.assertIn("Business Unit", b["error"])
+            p.write_text("Business Unit,Region,Target\nLife Sciences,EMEA,0.4\nLegal Solutions,EMEA,0.4\n")
+            b = self.run_js(p, {"qRows": Q_ROWS[:2], "qFields": Q_FIELDS, "o": {"match": ["bu", "region"]},
+                                "filters": {"Business Unit": "Life Sciences"}})["blend"]
+        self.assertEqual(len(b["matched"]), 1)
+        self.assertEqual(b["narrowed"], 1)
+        self.assertEqual(b["unmatched"], [])
 
 
 class CloudPackage(unittest.TestCase):

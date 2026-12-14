@@ -889,6 +889,394 @@
     body.appendChild(t);
   }
 
+  // ── File upload: a CSV or Excel file the viewer drops in, joined to a query's rows in the browser ──────────
+  // Nothing is sent anywhere or saved: the rows live in this page until it reloads. Data that has to persist goes
+  // into the datasource another way (e.g. a Prep flow).
+
+  var UPLOAD_MAX_BYTES = 10 * 1024 * 1024, UPLOAD_MAX_ROWS = 50000;
+
+  function normKey(v) { return String(v == null ? '' : v).toLowerCase().replace(/[^a-z0-9]+/g, ''); }
+
+  // A text cell -> number when it reads as one ("1,250", "$62,561", "(12.5)", "38%" -> 0.38), else trimmed text
+  function cellValue(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    var s = String(v == null ? '' : v).trim();
+    if (s === '') return null;
+    if (/^0\d+$/.test(s)) return s;   // IDs and codes with leading zeros stay text
+    var m = /^(\()?\s*(-)?\s*[$€£]?\s*(\d{1,3}(,\d{3})+|\d+)(\.\d+)?\s*(%)?\s*(\))?$/.exec(s);
+    if (!m || (m[1] && !m[7]) || (!m[1] && m[7])) return s;
+    var n = parseFloat((m[3] + (m[5] || '')).replace(/,/g, ''));
+    if (m[1] || m[2]) n = -n;
+    return m[6] ? n / 100 : n;
+  }
+
+  // CSV / TSV / semicolon text -> rows of cells (quoted fields, doubled quotes and line breaks inside quotes)
+  function parseDelimited(text) {
+    text = String(text).replace(/^\uFEFF/, '');
+    var first = text.split(/\r?\n/)[0] || '';
+    var counts = [',', '\t', ';'].map(function (d) { return [d, first.split(d).length]; });
+    var delim = counts.sort(function (a, b) { return b[1] - a[1]; })[0][0];
+    var rows = [], row = [], cell = '', q = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (q) {
+        if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+        else cell += ch;
+      } else if (ch === '"' && cell === '') q = true;
+      else if (ch === delim) { row.push(cell); cell = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        row.push(cell); rows.push(row); row = []; cell = '';
+      } else cell += ch;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  function xmlText(s) {
+    return String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+      .replace(/&#x([0-9a-f]+);/gi, function (_, h) { return String.fromCharCode(parseInt(h, 16)); })
+      .replace(/&#(\d+);/g, function (_, d) { return String.fromCharCode(parseInt(d, 10)); }).replace(/&amp;/g, '&');
+  }
+
+  // The entries of a .zip (an .xlsx is one) whose names pass `want`, as text. Deflated entries go through the
+  // browser's DecompressionStream, so no library is needed.
+  function unzipText(buf, want) {
+    var dv = new DataView(buf), bytes = new Uint8Array(buf), eocd = -1;
+    for (var i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) return Promise.reject(new Error('This file is not a valid .xlsx workbook.'));
+    var n = dv.getUint16(eocd + 10, true), p = dv.getUint32(eocd + 16, true), jobs = [], dec = new TextDecoder('utf-8');
+    for (var k = 0; k < n; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      var method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true);
+      var nameLen = dv.getUint16(p + 28, true), extra = dv.getUint16(p + 30, true), comment = dv.getUint16(p + 32, true);
+      var local = dv.getUint32(p + 42, true), name = dec.decode(bytes.subarray(p + 46, p + 46 + nameLen));
+      p += 46 + nameLen + extra + comment;
+      if (!want(name)) continue;
+      var start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+      var data = bytes.subarray(start, start + size);
+      jobs.push((function (nm, d, m) {
+        if (m === 0) return Promise.resolve([nm, dec.decode(d)]);
+        if (m !== 8) return Promise.reject(new Error('This workbook uses a compression the page can’t read. Save it as .csv.'));
+        if (typeof DecompressionStream === 'undefined') return Promise.reject(new Error('This browser can’t open .xlsx files here. Save the sheet as .csv and try again.'));
+        return new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()
+          .then(function (t) { return [nm, t]; });
+      })(name, data, method));
+    }
+    return Promise.all(jobs).then(function (pairs) {
+      var out = {};
+      pairs.forEach(function (pr) { out[pr[0]] = pr[1]; });
+      return out;
+    });
+  }
+
+  // Excel number formats that hold a date
+  function isDateFormat(id, custom) {
+    if ((id >= 14 && id <= 22) || (id >= 27 && id <= 36) || (id >= 45 && id <= 47) || (id >= 50 && id <= 58)) return true;
+    var code = custom[id];
+    if (!code) return false;
+    code = code.replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '').replace(/\\./g, '');
+    return /[dmyhs]/i.test(code) && !/^general$/i.test(code.trim());
+  }
+
+  // First sheet of an .xlsx -> rows of cells (shared and inline strings, numbers, booleans, dates as YYYY-MM-DD)
+  function parseXlsx(buf) {
+    return unzipText(buf, function (nm) { return /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets\/[^\/]+\.xml)$/.test(nm); })
+      .then(function (files) {
+        var wb = files['xl/workbook.xml'] || '', rels = files['xl/_rels/workbook.xml.rels'] || '';
+        var sheetPath = 'xl/worksheets/sheet1.xml';
+        var firstSheet = /<sheet\b[^>]*\br:id="([^"]+)"/.exec(wb);
+        if (firstSheet) {
+          var re = new RegExp('<Relationship\\b[^>]*\\bId="' + firstSheet[1] + '"[^>]*\\bTarget="([^"]+)"|<Relationship\\b[^>]*\\bTarget="([^"]+)"[^>]*\\bId="' + firstSheet[1] + '"');
+          var rel = re.exec(rels);
+          var target = rel && (rel[1] || rel[2]);
+          if (target) sheetPath = target.charAt(0) === '/' ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '');
+        }
+        var sheet = files[sheetPath] || files['xl/worksheets/sheet1.xml'];
+        if (!sheet) throw new Error('This workbook has no sheet the page can read.');
+        var date1904 = /<workbookPr\b[^>]*\bdate1904="(1|true)"/.test(wb);
+        var strings = [];
+        (files['xl/sharedStrings.xml'] || '').replace(/<si>([\s\S]*?)<\/si>/g, function (_, si) {
+          var t = '';
+          si.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').replace(/<t\b[^>]*>([\s\S]*?)<\/t>/g, function (__, x) { t += x; return ''; });
+          strings.push(xmlText(t));
+          return '';
+        });
+        var styles = files['xl/styles.xml'] || '', custom = {}, xfDate = [];
+        styles.replace(/<numFmt\b[^>]*\bnumFmtId="(\d+)"[^>]*\bformatCode="([^"]*)"/g, function (_, id, code) { custom[+id] = xmlText(code); return ''; });
+        var xfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(styles);
+        if (xfs) xfs[1].replace(/<xf\b([^>]*)\/?>/g, function (_, attrs) {
+          var id = /\bnumFmtId="(\d+)"/.exec(attrs);
+          xfDate.push(isDateFormat(id ? +id[1] : 0, custom));
+          return '';
+        });
+        var rows = [];
+        sheet.replace(/<row\b([^>]*)>([\s\S]*?)<\/row>/g, function (_, rattrs, body) {
+          var rn = /\br="(\d+)"/.exec(rattrs), cells = [];
+          body.replace(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, function (__, attrs, inner) {
+            var ref = /\br="([A-Z]+)\d+"/.exec(attrs), t = /\bt="([^"]+)"/.exec(attrs), s = /\bs="(\d+)"/.exec(attrs);
+            var col = 0;
+            if (ref) for (var j = 0; j < ref[1].length; j++) col = col * 26 + (ref[1].charCodeAt(j) - 64);
+            col = ref ? col - 1 : cells.length;
+            var v = /<v>([\s\S]*?)<\/v>/.exec(inner || ''), type = t ? t[1] : 'n', val = null;
+            if (type === 's') val = v ? strings[parseInt(v[1], 10)] : null;
+            else if (type === 'inlineStr') { var it = ''; (inner || '').replace(/<t\b[^>]*>([\s\S]*?)<\/t>/g, function (___, x) { it += x; return ''; }); val = xmlText(it); }
+            else if (type === 'str') val = v ? xmlText(v[1]) : null;
+            else if (type === 'b') val = v ? (v[1] === '1' ? 'TRUE' : 'FALSE') : null;
+            else if (type === 'e') val = null;
+            else if (v) {
+              var nv = parseFloat(v[1]);
+              if (s && xfDate[+s[1]] && isFinite(nv)) {
+                var d = new Date(Math.round((nv + (date1904 ? 1462 : 0) - 25569) * 86400000));
+                val = d.toISOString().slice(0, 10);
+              } else val = nv;
+            }
+            cells[col] = val;
+            return '';
+          });
+          for (var c = 0; c < cells.length; c++) if (cells[c] === undefined) cells[c] = null;
+          rows[(rn ? parseInt(rn[1], 10) : rows.length + 1) - 1] = cells;
+          return '';
+        });
+        return rows.filter(function (r) { return r; });
+      });
+  }
+
+  // A file's bytes -> {headers, rows: [{header: value}]}: the first non-empty row is the header row
+  function readTable(name, buf) {
+    var lower = String(name).toLowerCase();
+    var parsed;
+    if (/\.xls$/.test(lower)) return Promise.reject(new Error('Older .xls workbooks can’t be read here. Save it as .xlsx or .csv.'));
+    if (/\.(xlsx|xlsm)$/.test(lower)) parsed = parseXlsx(buf);
+    else if (/\.(csv|tsv|txt)$/.test(lower)) parsed = Promise.resolve(parseDelimited(new TextDecoder('utf-8').decode(buf)));
+    else return Promise.reject(new Error('Upload a .csv or .xlsx file.'));
+    return parsed.then(function (grid) {
+      var blank = function (r) { return !r || r.every(function (c) { return c == null || String(c).trim() === ''; }); };
+      grid = grid.filter(function (r) { return !blank(r); });
+      if (grid.length < 2) throw new Error('The file needs a header row and at least one row of data.');
+      if (grid.length - 1 > UPLOAD_MAX_ROWS) throw new Error('The file has ' + (grid.length - 1) + ' rows; the page takes up to ' + UPLOAD_MAX_ROWS + '.');
+      var width = grid[0].length;
+      while (width > 0 && grid.every(function (r) { var c = r[width - 1]; return c == null || String(c).trim() === ''; })) width--;
+      var headers = [], seen = {};
+      for (var i = 0; i < width; i++) {
+        var h = String(grid[0][i] == null ? '' : grid[0][i]).trim() || ('Column ' + (i + 1));
+        while (seen[h]) h += ' (2)';
+        seen[h] = 1;
+        headers.push(h);
+      }
+      var rows = grid.slice(1).map(function (r) {
+        var o = {};
+        headers.forEach(function (h, j) { o[h] = cellValue(r[j]); });
+        return o;
+      });
+      return { headers: headers, rows: rows };
+    });
+  }
+
+  // A file column's format, guessed from its name and values when the page didn't set one
+  function guessFormat(header, rows) {
+    var vals = rows.map(function (r) { return r[header]; }).filter(function (v) { return v != null; });
+    if (!vals.length || !vals.every(function (v) { return typeof v === 'number'; })) return null;
+    if (/rate|%|percent|pct|share|ratio|margin/i.test(header) && vals.every(function (v) { return v >= -1.5 && v <= 1.5; })) return 'percent';
+    if (/revenue|amount|cost|budget|price|spend|\$|sales|value|arr|acv|bookings?/i.test(header)) return 'currency';
+    return 'number';
+  }
+
+  // Join the file's rows to the query's rows on the `match` aliases. Returns what the section draws, or {error}.
+  //   qFields: the query's fields (for each alias's caption, which is what the file's header should say)
+  //   filters: the filter bar's {caption: value}; a file column named like a filter field is narrowed too
+  function blend(file, qRows, qFields, o, filters) {
+    var caption = {};
+    (qFields || []).forEach(function (f) { if (f.fieldAlias) caption[f.fieldAlias] = f.fieldCaption || f.fieldAlias; });
+    var byNorm = {};
+    file.headers.forEach(function (h) { byNorm[normKey(h)] = h; });
+    var keyCols = (o.match || []).map(function (a) { return byNorm[normKey(caption[a] || a)] || byNorm[normKey(a)] || null; });
+    var missing = (o.match || []).filter(function (a, i) { return !keyCols[i]; }).map(function (a) { return caption[a] || a; });
+    if (missing.length) {
+      return { error: 'The file needs a column named ' + missing.join(' and ') + ' to match the data. Its columns: ' + file.headers.join(', ') + '.' };
+    }
+    var rows = file.rows.filter(function (r) { return keyCols.some(function (h) { return r[h] != null; }); });
+    var narrowed = 0;
+    Object.keys(filters || {}).forEach(function (cap) {
+      var h = byNorm[normKey(cap)];
+      if (!filters[cap] || !h) return;
+      var before = rows.length;
+      rows = rows.filter(function (r) { return normKey(r[h]) === normKey(filters[cap]); });
+      narrowed += before - rows.length;
+    });
+    var index = {};
+    qRows.forEach(function (r) { index[(o.match || []).map(function (a) { return normKey(r[a]); }).join('|')] = r; });
+    var extra = file.headers.filter(function (h) { return keyCols.indexOf(h) < 0; });
+    var formats = {};
+    extra.forEach(function (h) { formats[h] = (o.formats && o.formats[h]) || guessFormat(h, rows); });
+    var used = {}, matched = [], unmatched = [], dupes = 0;
+    rows.forEach(function (r) {
+      var k = keyCols.map(function (h) { return normKey(r[h]); }).join('|');
+      if (!index[k]) { unmatched.push(keyCols.map(function (h) { return r[h] == null ? '–' : String(r[h]); }).join(' · ')); return; }
+      if (used[k]) { dupes++; return; }
+      used[k] = 1;
+      var row = { data: index[k], file: r, deltas: {} };
+      (o.compare || []).forEach(function (c) {
+        var a = num(index[k][c.field]), b = num(r[byNorm[normKey(c.against)]]);
+        row.deltas[c.field + '|' + c.against] = (a === null || b === null) ? null : a - b;
+      });
+      matched.push(row);
+    });
+    var compareMissing = (o.compare || []).filter(function (c) { return !byNorm[normKey(c.against)]; }).map(function (c) { return c.against; });
+    // Worst gap first when there is a comparison: the first one decides the order
+    var c0 = (o.compare || [])[0];
+    if (c0) {
+      var sign = (c0.goodDirection || 'up') === 'up' ? 1 : -1, k0 = c0.field + '|' + c0.against;
+      matched.sort(function (x, y) {
+        var a = x.deltas[k0], b = y.deltas[k0];
+        if (a === null) return 1;
+        if (b === null) return -1;
+        return sign * (a - b);
+      });
+    }
+    return { keyCols: keyCols, extra: extra, formats: formats, matched: matched, unmatched: unmatched, dupes: dupes, narrowed: narrowed,
+             total: file.rows.length, dataRows: qRows.length, compareMissing: compareMissing, byNorm: byNorm };
+  }
+
+  // Upload section: {match: [aliases to join on], columns?: [{field, label?, format?}] from the query,
+  //   compare?: [{field: query alias, against: file column, label?, format?, goodDirection?}], formats?: {column: format},
+  //   hint?: what to upload, limit?}
+  App.prototype.upload = function (body, queryId, o) {
+    var self = this;
+    this.uploads = this.uploads || {};
+    var slot = queryId + '|' + (o.match || []).join(',');
+    body.textContent = '';
+    var box = el('div', { 'class': 'aio-upload' });
+    body.appendChild(box);
+    var input = el('input', { type: 'file', accept: '.csv,.tsv,.txt,.xlsx,.xlsm', 'class': 'aio-upload-input' });
+    function take(f) {
+      if (!f) return;
+      if (f.size > UPLOAD_MAX_BYTES) { self.uploads[slot] = { name: f.name, error: 'The file is ' + (f.size / 1048576).toFixed(1) + ' MB; the page takes up to 10 MB.' }; draw(); return; }
+      box.textContent = 'Reading ' + f.name + '…';
+      f.arrayBuffer().then(function (buf) { return readTable(f.name, buf); }).then(function (t) {
+        self.uploads[slot] = { name: f.name, table: t };
+        draw();
+      }, function (e) {
+        self.uploads[slot] = { name: f.name, error: e.message || String(e) };
+        draw();
+      });
+    }
+    input.addEventListener('change', function () { take(input.files && input.files[0]); input.value = ''; });
+    function chooser(text) {
+      var b = el('button', { type: 'button', 'class': 'aio-upload-btn' }, text);
+      b.addEventListener('click', function () { input.click(); });
+      return b;
+    }
+    function dropZone() {
+      var zone = el('div', { 'class': 'aio-upload-zone', tabindex: '0', role: 'button' });
+      zone.appendChild(el('div', { 'class': 'aio-upload-title' }, 'Drop a .csv or .xlsx file here'));
+      if (o.hint) zone.appendChild(el('div', { 'class': 'aio-upload-hint' }, o.hint));
+      zone.appendChild(chooser('Choose a file'));
+      ['dragenter', 'dragover'].forEach(function (ev) {
+        zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.add('aio-drag'); });
+      });
+      ['dragleave', 'drop'].forEach(function (ev) {
+        zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.remove('aio-drag'); });
+      });
+      zone.addEventListener('drop', function (e) { take(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); });
+      zone.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+      return zone;
+    }
+    function bar(u) {
+      var b = el('div', { 'class': 'aio-upload-bar' });
+      b.appendChild(el('span', { 'class': 'aio-upload-file' }, u.name));
+      b.appendChild(chooser('Replace'));
+      var clear = el('button', { type: 'button', 'class': 'aio-upload-btn aio-upload-clear' }, 'Clear');
+      clear.addEventListener('click', function () { delete self.uploads[slot]; draw(); });
+      b.appendChild(clear);
+      return b;
+    }
+    function draw() {
+      box.textContent = '';
+      box.appendChild(input);
+      var u = self.uploads[slot];
+      if (!u) {
+        box.appendChild(dropZone());
+        box.appendChild(el('p', { 'class': 'aio-note' }, 'The file is read in this browser and joined to the data on this page. It isn’t saved or sent anywhere, and it’s gone when the page reloads.'));
+        return;
+      }
+      box.appendChild(bar(u));
+      if (u.error) { box.appendChild(el('p', { 'class': 'aio-error' }, u.error)); return; }
+      var out = el('div');
+      out.textContent = 'Matching to the data…';
+      box.appendChild(out);
+      self.query(queryId).then(function (qRows) {
+        out.textContent = '';
+        drawBlend(out, blend(u.table, qRows, ((window.AIO_QUERIES || {})[queryId] || {}).fields, o, self.filters), o);
+      }, function (e) {
+        out.textContent = '';
+        out.appendChild(el('p', { 'class': 'aio-error' }, 'Query failed: ' + (e.message || e)));
+      });
+    }
+    draw();
+  };
+
+  function drawBlend(out, b, o) {
+    if (b.error) { out.appendChild(el('p', { 'class': 'aio-error' }, b.error)); return; }
+    var considered = b.matched.length + b.unmatched.length + b.dupes;
+    var parts = ['Matched ' + b.matched.length + ' of ' + considered + ' rows on ' + b.keyCols.join(' + ')];
+    if (b.narrowed) parts.push(b.narrowed + ' hidden by the filters');
+    if (b.dupes) parts.push(b.dupes + ' repeated (the first is used)');
+    var sum = el('div', { 'class': 'aio-upload-summary' + (b.unmatched.length ? ' aio-upload-warn' : '') }, parts.join(' · '));
+    out.appendChild(sum);
+    if (b.compareMissing.length) {
+      out.appendChild(el('p', { 'class': 'aio-note' }, 'No column named ' + b.compareMissing.join(', ') + ' in the file, so that comparison is blank.'));
+    }
+    if (b.matched.length) {
+      var cols = [];
+      b.keyCols.forEach(function (h) { cols.push({ label: h, get: function (r) { return r.file[h]; } }); });
+      (o.columns || []).forEach(function (c) {
+        if ((o.match || []).indexOf(c.field) >= 0) return;
+        cols.push({ label: c.label || c.field, get: function (r) { return r.data[c.field]; }, format: c.format });
+      });
+      b.extra.forEach(function (h) {
+        cols.push({ label: h, get: function (r) { return r.file[h]; }, format: b.formats[h], fromFile: true });
+      });
+      (o.compare || []).forEach(function (c) {
+        var key = c.field + '|' + c.against, good = c.goodDirection || 'up';
+        cols.push({ label: c.label || 'Gap', get: function (r) { return r.deltas[key]; }, format: c.format, delta: good });
+      });
+      var t = el('table', { 'class': 'aio-table aio-upload-table' });
+      var head = el('tr');
+      cols.forEach(function (c) {
+        var th = el('th', c.fromFile ? { 'class': 'aio-from-file' } : {}, c.label);
+        if (c.fromFile) th.title = 'From the uploaded file';
+        head.appendChild(th);
+      });
+      t.appendChild(head);
+      var shown = o.limit ? b.matched.slice(0, o.limit) : b.matched;
+      shown.forEach(function (r) {
+        var tr = el('tr');
+        cols.forEach(function (c) {
+          var v = c.get(r), td;
+          if (c.delta) {
+            var n = num(v);
+            var txt = n === null ? '–' : (n > 0 ? '+' : '') + (c.format === 'percent' ? (n * 100).toFixed(1) + ' pts' : fmt(n, c.format));
+            var better = n === null || Math.abs(n) < 1e-9 ? null : ((n > 0) === (c.delta === 'up'));
+            td = el('td', { 'class': better === null ? '' : (better ? 'aio-delta-good' : 'aio-delta-bad') }, txt);
+          } else {
+            td = el('td', c.fromFile ? { 'class': 'aio-from-file' } : {}, v == null ? '–' : (c.format ? fmt(v, c.format) : String(v)));
+          }
+          tr.appendChild(td);
+        });
+        t.appendChild(tr);
+      });
+      out.appendChild(t);
+      if (o.limit && b.matched.length > o.limit) out.appendChild(el('p', { 'class': 'aio-note' }, 'Showing ' + o.limit + ' of ' + b.matched.length + ' matched rows.'));
+    }
+    if (b.unmatched.length) {
+      var list = b.unmatched.slice(0, 8).join('; ') + (b.unmatched.length > 8 ? '; + ' + (b.unmatched.length - 8) + ' more' : '');
+      out.appendChild(el('p', { 'class': 'aio-note' }, 'Not found in the data: ' + list + '. Check the spelling matches the data.'));
+    }
+  }
+
   // Area sparkline: a gradient fill under the line, the latest point as a glowing dot. Points after `upto` (a
   // partial month left out of the change) are drawn faint.
   function sparkline(box, rows, key, good, upto) {
@@ -971,5 +1359,5 @@
     }).catch(function (e) { fail((e && (e.message || e.errorCode)) || String(e)); });
   }
 
-  window.AIO = { start: start, fmt: fmt };
+  window.AIO = { start: start, fmt: fmt, _readTable: readTable, _blend: blend };   // _ = for AIO's tests
 })();
