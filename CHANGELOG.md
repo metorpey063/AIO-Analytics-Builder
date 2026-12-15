@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-15 — DEVELOPING.md: working on AIO with more than one developer
+
+### Added
+- **`DEVELOPING.md`**: how two or more developers (and their Claude sessions) work on AIO without colliding: one branch per piece of work, PRs into a protected `main`, shared-file rules for `CHANGELOG.md` / `VERSION` / `CLAUDE.md` / `web-ui/app.py`, a block of instructions to paste into a Claude dev session, and second-developer setup. `CLAUDE.md` points to it. No code change, no version bump
+
+---
+
 ## 2026-12-14 — Tableau Cloud data apps take a file upload; model-choice guideline (v2.52.0)
 
 ### Added

@@ -6,6 +6,10 @@ A Claude Code skill for Tableau and Salesforce Solutions Engineers to rapidly bu
 
 Before writing ANY code, read `ENGINEERING_GUIDELINES.md` in the project root. It defines the core principle: **use deterministic modules over variable code generation.** Every reusable module (`data_generator.py`, `template_deployer.py`, `data_validator.py`, `viz_builder.py`, etc.) must be used instead of writing fresh inline code. This ensures consistent, first-time-correct builds across all sessions.
 
+## CRITICAL: Developing AIO with more than one person
+
+When you are changing AIO's own code (not running `/build-demo`), read `DEVELOPING.md` first: work on a `<initials>/<topic>` branch, never commit or push to `main`, stage only your own changes, and run the unit tests before proposing a merge.
+
 ## CRITICAL: Troubleshooting rules
 
 **When you encounter an error during a `/build-demo` run, follow this order EVERY time:**
