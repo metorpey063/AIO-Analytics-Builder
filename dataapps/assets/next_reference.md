@@ -132,6 +132,10 @@ Components (props are exact; nothing else type-checks, so a wrong prop is a runt
   `dualAxis` (`secondMeasure` as a line), `donut` (≤5 categories), `scatter` (`secondMeasure`, `sizeMeasure?`),
   `diverging` (signed values), `waterfall`. Props `target` / `targetLabel` draw a reference line.
 - `DumbbellChart` `queryId`, `dimension`, `from`, `to` (two measures per category: before and after).
+- `DataTable` `queryId`, `entity` (the alias of the row dimension) and `measures` (the measure aliases, in column
+  order: `measures={['retention_now', 'caseload']}`, or `{field, label}` objects to name a column), plus `title?`,
+  `entityLabel?`, `search?`. `entity` and `measures` are required: without `measures` the page fails to render
+  ("Cannot read properties of undefined (reading 'map')").
 
 **Your own visuals.** Every app is designed fresh for its customer; there are no AIO templates. When the story is
 better told by something the kit's charts don't draw (a map or floor plan of the customer's place, a diagram, a

@@ -127,6 +127,17 @@ class NextChecks(unittest.TestCase):
         self.assertTrue(any("useQuery" in p for p in nxt._boundary_problems(hook, "query")))
         self.assertTrue(any("isn't in this org's kit" in p for p in nxt._boundary_problems(good, "boundary")))
 
+    def test_data_table_needs_entity_and_measures(self):
+        # SNHU, 2026-12-17: <DataTable queryId=… /> alone rendered "Cannot read properties of undefined (reading 'map')"
+        queries = [{"id": "t", "query": {"kind": "semantic", "query": {"fields": [
+            {"field": "F.team", "alias": "team"}, {"calculatedFieldApiName": "r_clc", "alias": "ret"}]}}}]
+        self.assertTrue(any("missing entity, measures" in p
+                            for p in nxt._required_prop_problems("<DataTable queryId='t' />", queries)))
+        good = "<DataTable queryId='t' entity='team' measures={['ret', {field: 'ret', label: 'Now'}]} />"
+        self.assertEqual(nxt._required_prop_problems(good, queries), [])
+        self.assertTrue(any('"caseload" is not a field alias' in p
+                            for p in nxt._required_prop_problems(good.replace("['ret',", "['caseload',"), queries)))
+
     def test_kit_from_server_findings(self):
         # As printed by the SNHU build (2026-12-17): JSON inside JSON, quotes escaped twice
         old_kit = ('Module \\\\\\"@analytics/data-app-ui-kit/components/react/connected/QueryBoundary\\\\\\" is not in the '

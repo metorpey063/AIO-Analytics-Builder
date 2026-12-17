@@ -4,11 +4,18 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-17 — Tableau Next data app tables on the GA kit; diagnostics hold the app's page (v2.52.2)
+
+### Fixed
+- **A Tableau Next data app with a table published and then showed only "This app failed to render. Cannot read properties of undefined (reading 'map')".** The GA kit's `DataTable` needs `entity` (the row dimension's alias) and `measures` (the column aliases) and calls `.map` on `measures` with no default. AIO's reference listed the import but not the props, so Claude wrote `<DataTable queryId="…" />` (SNHU, 2026-12-17). The reference now gives the props, and `check_app` (`_required_prop_problems`, `REQUIRED_PROPS`) refuses a DataTable without them, or one naming a column its query doesn't return, before publishing
+- **Diagnostics now hold a data app's page whole** (`demo/<slug>_data_app_next_page.tsx`, secrets masked). The checkpoint copy cuts strings at 5,000 characters, which dropped the part of SNHU's page that reads the data, the likeliest place for a render crash. The org check also looked for the Next app under AIO's name instead of the server's (`deployed_name`), so a deployed app read as "missing in the org"
+
+---
+
 ## 2026-12-17 — Tableau Next data apps on the GA UI kit; Describe-it diagnostics (v2.52.1)
 
 ### Fixed
 - **Tableau Next data apps with a custom visual failed every publish on orgs with the GA data app kit.** The GA kit (seen from 2026-12-11) has no `connected/QueryBoundary` and rejects `useQuery` outside its new `connected/Query` component (rule `source-safety/no-data-hook`). AIO's reference still taught QueryBoundary + useQuery, so Claude went back and forth between the two server errors until the fixes ran out (SNHU, 2026-12-17: revisions 2–10, nothing deployed). This also hit an org that built the Mizzou app with QueryBoundary on 2026-12-05, before it was upgraded. The reference now teaches whichever kit the org has (`next.KITS`): `<Query id="…">{(q) => …}</Query>` by default, and useQuery + QueryBoundary for orgs not yet upgraded. A publish that says the kit's module isn't there switches kits once (`kit_from_findings`, saved as `cp["kit"]`) without using up a fix attempt. `check_app` flags useQuery/QueryBoundary on the GA kit before publishing, checks `<Query id>` against the spec, and requires a function child on both
-- **Diagnostics now hold a data app's page whole** (`demo/<slug>_data_app_next_page.tsx`, secrets masked). The checkpoint copy cuts strings at 5,000 characters, which dropped the part of SNHU's page that reads the data, the likeliest place for a render crash. The org check also looked for the Next app under AIO's name instead of the server's (`deployed_name`), so a deployed app read as "missing in the org"
 - **My Demos → Diagnostics reported "LARGE DATA SET: about 1,365,000 rows" for a Describe-it demo that had 58,487.** It sized every demo as dimension combinations × 2 × months, which is how `/build-demo` data is shaped, not Describe-it's event-level data. Describe-it demos (`data_app_scenario` in the checkpoint) are now sized by `rows_sent`, and they no longer get the "No Concierge answers" finding (they load data only)
 
 ### Not verified yet

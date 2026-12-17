@@ -474,6 +474,7 @@ def check_app(org, prof, spec, page, app_name, brand=False, kit=DEFAULT_KIT):
         if ref not in ids:
             problems.append(f'page uses <Query id="{ref}"> but the spec has no query with that id')
     problems += _boundary_problems(page, kit)
+    problems += _required_prop_problems(page, queries)
     if "fetch(" in page or "dangerouslySetInnerHTML" in page:
         problems.append("the page must not call fetch or set raw HTML")
     # Queries: each must run and return rows
@@ -531,6 +532,34 @@ def _jsx_tags(page, name):
             j += 1
         out.append(page[i + len(name) + 1:j])
         i = j
+
+
+# Props a kit component reads without a default: leaving one out passes the server's build check and then
+# fails in the org ("Cannot read properties of undefined (reading 'map')" for a DataTable with no measures, SNHU)
+REQUIRED_PROPS = {"DataTable": ("queryId", "entity", "measures")}
+
+
+def _required_prop_problems(page, queries):
+    aliases = {q.get("id"): {f.get("alias") for f in ((q.get("query") or {}).get("query") or {}).get("fields") or []}
+               for q in queries}
+    problems = []
+    for comp, props in REQUIRED_PROPS.items():
+        for attrs in _jsx_tags(page, comp):
+            qid = re.search(r"""\bqueryId\s*=\s*\{?\s*['"]([^'"]+)['"]""", attrs)
+            missing = [pr for pr in props if not re.search(rf"\b{pr}\s*=", attrs)]
+            if missing:
+                problems.append(f'<{comp} queryId="{qid.group(1) if qid else "?"}">: missing {", ".join(missing)} '
+                                f'(required: {", ".join(props)}); without them the page fails to render in the org')
+                continue
+            known = aliases.get(qid.group(1)) if qid else None
+            m = re.search(r"""\bmeasures\s*=\s*\{\s*\[(.*?)\]\s*\}""", attrs, re.S)
+            named = re.findall(r"""(?:field\s*:\s*)?['"]([^'"]+)['"]""", re.sub(r"""label\s*:\s*['"][^'"]*['"]""", "", m.group(1))) if m else []
+            ent = re.search(r"""\bentity\s*=\s*\{?\s*['"]([^'"]+)['"]""", attrs)
+            for alias in ([ent.group(1)] if ent else []) + named:
+                if known and alias not in known:
+                    problems.append(f'<{comp} queryId="{qid.group(1)}">: "{alias}" is not a field alias of that query '
+                                    f'({", ".join(sorted(a for a in known if a))})')
+    return problems
 
 
 def _kpi_format_problems(page, results):
