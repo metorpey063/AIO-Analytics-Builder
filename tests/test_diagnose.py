@@ -141,3 +141,13 @@ class Bundle(unittest.TestCase):
             self.assertNotIn(secret, everything)
         self.assertIn("more characters", everything)
         self.assertIn('"company": "Acme"', everything)
+
+    def test_bundle_holds_the_whole_data_app_page(self):
+        import io
+        import zipfile
+        page = "export default function App() {}\n" + "// x\n" * 3000 + "<Query id=\"end\" />\nsk-ant-oat01-abcdefghijklmnop"
+        tmp = make_demo({"company": "Acme"}, None, {"acme_data_app_next.json": {"app_name": "AIO_a", "app": {"page": page}}})
+        z = zipfile.ZipFile(io.BytesIO(diagnose.build_bundle("acme", tmp)))
+        whole = z.read("acme_diagnostics/demo/acme_data_app_next_page.tsx").decode()
+        self.assertIn('<Query id="end" />', whole)
+        self.assertNotIn("sk-ant-oat01", whole)

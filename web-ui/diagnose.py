@@ -250,8 +250,8 @@ def check_demo_in_org(slug, demos_dir=DEMOS, http=None, connection=None):
     exists("Visualizations", "/services/data/v66.0/tableau/visualizations/{}?minorVersion=12", cp.get("viz_apis") or [])
     exists("Semantic models", "/services/data/v65.0/ssot/semantic/models/{}", [cp["sdm_api"]] if cp.get("sdm_api") else [])
     app = _load(d / f"{slug}_data_app_next.json")
-    if app.get("app_name"):
-        exists("Next data app", "/services/data/v66.0/tableau/dashboards/{}", [app["app_name"]])
+    if app.get("app_name"):   # the server renames the app (AIO_x -> AIO_x_<hash>): look it up by that name
+        exists("Next data app", "/services/data/v66.0/tableau/dashboards/{}", [app.get("deployed_name") or app["app_name"]])
 
     out = "\n".join(lines) or "Nothing to check."
     return out + "\nFINDINGS:\n" + ("\n".join(f"- {f}" for f in findings) if findings else "- The org matches the checkpoint.")
@@ -375,6 +375,12 @@ def build_bundle(slug, demos_dir=DEMOS, jobs_text="", connections_text="", live=
     for f in sorted(d.glob("*.json")):
         if f.name.endswith("_checkpoint.json") or "_data_app_" in f.name or f.name in ("obs_checkpoint.json",):
             files[f"demo/{f.name}"] = json.dumps(redact_obj(_load(f)), indent=2)
+            # The app's own code, whole: the checkpoint copy is cut at MAX_STRING, and a render crash is
+            # usually in the part that reads the data (SNHU, 2026-12-17)
+            page = (_load(f).get("app") or {}).get("page") if "_data_app_" in f.name else None
+            if isinstance(page, str) and page:
+                ext = "tsx" if f.name.endswith("_next.json") else "js"
+                files[f"demo/{f.stem}_page.{ext}"] = redact_text(page)
     for f in sorted(d.glob("*.log")):
         files[f"demo/{f.name}"] = tail(f)
     for sub in sorted(p for p in d.iterdir() if p.is_dir()):
