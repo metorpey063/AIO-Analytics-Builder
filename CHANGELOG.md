@@ -4,6 +4,13 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-17 — Ask Claude reads data app checkpoints whole (v2.52.3)
+
+### Fixed
+- **Ask Claude misdiagnosed a data app crash from a cut-off file.** `read_demo_file` clips at 24K characters, and a Next data app checkpoint holds the page as one escaped JSON string followed by every earlier version (SNHU's was 153 KB). The assistant saw part of the page plus older QueryBoundary versions, decided revision 11 still used QueryBoundary, blamed the custom visual (whose rows were already guarded) and suggested a chat fix aimed at the wrong component. The real cause was a `DataTable` with no `measures` (v2.52.2). `*_data_app_*.json` files now read as the app's facts, its queries (id: aliases), the current page whole and a count of earlier versions (`assistant._data_app_view`)
+
+---
+
 ## 2026-12-17 — Tableau Next data app tables on the GA kit; diagnostics hold the app's page (v2.52.2)
 
 ### Fixed

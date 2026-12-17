@@ -203,6 +203,30 @@ def list_demos():
     return _clip("\n".join(out)) if out else "No demos yet."
 
 
+def _data_app_view(text):
+    """A data app checkpoint the model can read: the current page whole, the queries in brief, the history as
+    revision numbers. Raw, the page is one escaped JSON string and the earlier versions follow it, so the 24K
+    clip cut the page and the model reasoned from old versions (SNHU, 2026-12-17)."""
+    try:
+        cp = json.loads(text)
+    except ValueError:
+        return None
+    app = cp.get("app") or {}
+    if not isinstance(app, dict) or not app.get("page"):
+        return None
+    facts = {k: cp[k] for k in ("app_name", "deployed_name", "revision", "kit", "sdm", "workspace", "url", "published",
+                                "live_revision") if k in cp}
+    hist = cp.get("history") or []
+    facts["earlier_versions_kept"] = len(hist) if isinstance(hist, list) else 0
+    queries = []
+    for q in ((app.get("spec") or {}).get("data") or {}).get("queries") or []:
+        fields = ((q.get("query") or {}).get("query") or {}).get("fields") or []
+        queries.append(f"- {q.get('id')}: " + ", ".join(str(f.get("alias")) for f in fields))
+    return (json.dumps(facts, indent=1) + "\n\nQueries (id: field aliases):\n" + "\n".join(queries)
+            + f"\n\nCurrent page (revision {cp.get('revision')}):\n" + app["page"]
+            + ("\n\nSummary: " + app["summary"] if app.get("summary") else ""))
+
+
 def read_demo_file(path, tail_lines=None):
     target = (DEMOS / (path or "")).resolve()
     if DEMOS.resolve() not in target.parents:
@@ -214,6 +238,10 @@ def read_demo_file(path, tail_lines=None):
     if target.suffix.lower() not in TEXT_EXT:
         return f"Not a text file ({target.suffix}); readable types: {', '.join(sorted(TEXT_EXT))}"
     text = SECRET_VALUE.sub(r'\1"***"', target.read_text(errors="replace"))
+    if "_data_app_" in target.name and target.suffix.lower() == ".json" and not tail_lines:
+        view = _data_app_view(text)
+        if view:
+            return _clip(f"demos/{path} (data app checkpoint, shown as the current page + queries)\n" + view)
     lines = text.splitlines()
     if tail_lines:
         lines = lines[-max(1, min(int(tail_lines), 1000)):]

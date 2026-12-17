@@ -117,3 +117,26 @@ class ModelSide(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DataAppFileView(unittest.TestCase):
+    def test_current_page_is_shown_whole_and_history_only_counted(self):
+        # SNHU, 2026-12-17: raw, the 24K clip cut the page and the model reasoned from older versions in history
+        page = "export default function App() {}\n" + "// line\n" * 1500 + "<DataTable queryId='t' />"
+        cp = {"app_name": "AIO_x", "deployed_name": "AIO_x_ab12", "revision": 11,
+              "app": {"page": page, "spec": {"data": {"queries": [{"id": "t", "query": {"query": {
+                  "fields": [{"alias": "team"}, {"alias": "ret"}]}}}]}}},
+              "history": [{"page": "<QueryBoundary queryId='old'>" + "x" * 40000}] * 3}
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "x").mkdir()
+        (tmp / "x" / "x_data_app_next.json").write_text(json.dumps(cp))
+        old, assistant.DEMOS = assistant.DEMOS, tmp
+        try:
+            out = assistant.read_demo_file("x/x_data_app_next.json")
+        finally:
+            assistant.DEMOS = old
+        self.assertIn("<DataTable queryId='t' />", out)
+        self.assertIn("- t: team, ret", out)
+        self.assertIn('"earlier_versions_kept": 3', out)
+        self.assertNotIn("QueryBoundary", out)
+        self.assertNotIn("truncated", out)
