@@ -53,6 +53,7 @@ body {
     position: fixed;
     top: 0; left: 0; bottom: 0;
     z-index: 100;
+    overflow-y: auto;   /* a window too short for the brand + footer alone still reaches Ask Claude */
 }
 .sidebar-brand {
     display: flex;
@@ -169,6 +170,11 @@ body {
     list-style: none;
     padding: 12px 8px;
     flex: 1;
+    /* On a short screen the links scroll and the footer (Ask Claude, connections) stays in view */
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(127,127,127,0.4) transparent;
 }
 .nav-links li { margin-bottom: 2px; }
 .nav-links a {

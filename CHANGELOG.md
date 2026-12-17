@@ -4,6 +4,14 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-17 — Log on data app chat changes; scrolling sidebar (v2.52.4)
+
+### Fixed
+- **A data app change made from the chat had no "Show the log".** Its progress bubble showed the steps only, while a change runs the whole build (Claude, checks, publish, deploy) for minutes. The bubble now has the same "Show the log" as the Build panel, filled from the start of the job, including when the page is reopened mid-change
+- **On a short screen the left sidebar cut off its footer, so Ask Claude couldn't be reached.** The sidebar was a fixed full-height column with no scrolling. The links now scroll inside it and the footer (Ask Claude, connection status) stays in view; the whole sidebar scrolls as a fallback. Checked in Chromium at 560 and 420 px tall
+
+---
+
 ## 2026-12-17 — Ask Claude reads data app checkpoints whole (v2.52.3)
 
 ### Fixed

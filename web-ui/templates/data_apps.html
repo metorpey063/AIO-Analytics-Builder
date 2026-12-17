@@ -513,9 +513,12 @@ async function daFollowChatJob(jobId) {
     STEPS_NOW = STEPS;
     const bubble = document.createElement('div');
     bubble.className = 'da-msg assistant';
-    bubble.innerHTML = '<div class="da-progress">' + PROGRESS_HTML + '</div>';
+    // The same "Show the log" as a build's progress panel: a change runs the whole build, which can take minutes
+    bubble.innerHTML = '<div class="da-progress">' + PROGRESS_HTML
+        + '<details style="margin-top:8px"><summary class="form-hint" style="cursor:pointer">Show the log</summary>'
+        + '<pre class="progress-log" style="max-height:320px; overflow:auto; margin-top:8px; font-size:12px; white-space:pre-wrap"></pre></details></div>';
     $('da-thread').appendChild(bubble); $('da-thread').scrollTop = $('da-thread').scrollHeight;
-    const r = await daWatch(jobId, daProgressView(bubble.querySelector('.da-progress')));
+    const r = await daWatch(jobId, daProgressView(bubble.querySelector('.da-progress')), bubble.querySelector('pre'));
     await new Promise(res => setTimeout(res, 600));   // the server writes its reply as the job ends
     daChatBusy(false);
     const c = await (await fetch(`/api/data-apps/${PLATFORM}/app?slug=${encodeURIComponent(slug)}`)).json();
