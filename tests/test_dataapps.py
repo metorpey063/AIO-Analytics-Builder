@@ -118,6 +118,34 @@ class NextChecks(unittest.TestCase):
         self.assertEqual(nxt._boundary_problems(good), [])
         self.assertEqual(nxt._boundary_problems('<QueryBoundary queryId="trend" />'), [])
 
+    def test_query_kit_children_and_hooks(self):
+        bad = '<Query id="trend" skeleton={<Skeleton variant="chart" />}>\n  <Visual />\n</Query>'
+        good = bad.replace("<Visual />", "{(q) => <Visual rows={q.result} />}")
+        self.assertTrue(any("must be a function" in p for p in nxt._boundary_problems(bad, "query")))
+        self.assertEqual(nxt._boundary_problems(good, "query"), [])
+        hook = "const q = useQuery('trend');\n" + good
+        self.assertTrue(any("useQuery" in p for p in nxt._boundary_problems(hook, "query")))
+        self.assertTrue(any("isn't in this org's kit" in p for p in nxt._boundary_problems(good, "boundary")))
+
+    def test_kit_from_server_findings(self):
+        # As printed by the SNHU build (2026-12-17): JSON inside JSON, quotes escaped twice
+        old_kit = ('Module \\\\\\"@analytics/data-app-ui-kit/components/react/connected/QueryBoundary\\\\\\" is not in the '
+                   'platform vendor or this app\'s packages.')
+        self.assertEqual(nxt.kit_from_findings(old_kit, "boundary"), "query")
+        self.assertIsNone(nxt.kit_from_findings(old_kit, "query"))
+        new_kit = 'Module "@analytics/data-app-ui-kit/components/react/connected/Query" is not in the platform vendor'
+        self.assertEqual(nxt.kit_from_findings(new_kit, "query"), "boundary")
+        self.assertIsNone(nxt.kit_from_findings("[source-safety/no-data-hook] useQuery reads a query", "query"))
+
+    def test_reference_has_no_kit_placeholders_left(self):
+        from dataapps import common as C
+        for kit in nxt.KITS.values():
+            text = C.read_asset("next_reference.md").replace("{KIT_IMPORTS}", kit["import_lines"]).replace(
+                "{KIT_DATA}", kit["data"])
+            self.assertNotIn("{KIT_", text)
+        self.assertIn("connected/Query'", nxt.KITS["query"]["import_lines"])
+        self.assertNotIn("QueryBoundary", nxt.KITS["query"]["import_lines"])
+
     def test_query_error_is_reported(self):
         problems = self.check(spec("kpi", "trend"), GOOD_PAGE, rows=([], "Missing reference x", []))
         self.assertTrue(any("Missing reference" in p for p in problems))
@@ -517,7 +545,7 @@ class RevisionKeepsSpec(unittest.TestCase):
     def author(self, reply, current):
         captured = {}
 
-        def check(org, prof, spec, page, app_name, brand=False):
+        def check(org, prof, spec, page, app_name, brand=False, kit=None):
             captured["spec"] = spec
             return [], []
 

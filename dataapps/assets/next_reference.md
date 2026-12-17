@@ -92,10 +92,9 @@ import { DumbbellChart } from '@analytics/data-app-ui-kit/components/react/conne
 import { DataTable } from '@analytics/data-app-ui-kit/components/react/connected/DataTable';
 import { CaveatBox } from '@analytics/data-app-ui-kit/components/react/CaveatBox';
 // Only for the page's own visuals (see "Your own visuals"):
-import { useQuery } from '@analytics/data-app-sdk/react';
+{KIT_IMPORTS}
 import { numericCellValue } from '@analytics/data-app-sdk';
 import { ChartCard } from '@analytics/data-app-ui-kit/components/react/ChartCard';
-import { QueryBoundary } from '@analytics/data-app-ui-kit/components/react/connected/QueryBoundary';
 import { Skeleton } from '@analytics/data-app-ui-kit/components/react/Skeleton';
 import { useContainerWidth } from '@analytics/data-app-ui-kit/charts/react/useContainerWidth';
 ```
@@ -138,11 +137,7 @@ Components (props are exact; nothing else type-checks, so a wrong prop is a runt
 better told by something the kit's charts don't draw (a map or floor plan of the customer's place, a diagram, a
 journey), write it as a component in the page file. It must look like this customer's world, not a generic one: a
 university campus looks like a campus, a store network like a store map.
-- Data: `const q = useQuery('<queryId>')`; the rows are `(q.result as {rows?: Record<string, unknown>[]})?.rows ?? []`,
-  keyed by the query's field aliases; read numbers with `numericCellValue(row[alias])`. Wrap the visual in
-  `<ChartCard title="…"><QueryBoundary queryId="…" skeleton={<Skeleton variant="chart" height={420} />}>{() => <YourVisual />}</QueryBoundary></ChartCard>`.
-  QueryBoundary's children must be a function (it calls them once the data is ready); `<YourVisual />` on its own
-  crashes the page in the org with "f is not a function".
+{KIT_DATA}
 - Draw with inline SVG (or divs), sized from `const { ref, width } = useContainerWidth<HTMLDivElement>()` (put `ref` on the container), never a
   fixed viewBox that scales its text. Colors from the theme (`var(--sem-danger)`, `var(--sem-success)`,
   `color-mix(in srgb, var(--sem-danger) 40%, transparent)`, the accent), so light and dark both read.

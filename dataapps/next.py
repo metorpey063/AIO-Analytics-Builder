@@ -33,12 +33,37 @@ ALLOWED_IMPORTS = {
     "@analytics/data-app-ui-kit/components/react/CaveatBox",
     # For the page's own visuals (a map, a diagram, anything the kit's charts don't draw)
     "@analytics/data-app-sdk",
-    "@analytics/data-app-sdk/react",
     "@analytics/data-app-ui-kit/components/react/ChartCard",
-    "@analytics/data-app-ui-kit/components/react/connected/QueryBoundary",
     "@analytics/data-app-ui-kit/components/react/Skeleton",
     "@analytics/data-app-ui-kit/charts/react/useContainerWidth",
 }
+# How the page's own visuals read a query. The org's UI kit decides: since ~2026-12-10 orgs ship
+# connected/Query (and reject useQuery outside it, rule source-safety/no-data-hook) and no longer ship
+# connected/QueryBoundary; orgs not yet upgraded have only QueryBoundary. A build starts on "query" and
+# switches when the server says the module isn't there (kit_from_findings).
+KITS = {
+    "query": {
+        "imports": {"@analytics/data-app-ui-kit/components/react/connected/Query"},
+        "import_lines": "import { Query } from '@analytics/data-app-ui-kit/components/react/connected/Query';",
+        "data": """- Data: read a query only through `<Query id="<queryId>" skeleton={<Skeleton variant="chart" height={420} />}>{(q) => <YourVisual rows={(q.result as {rows?: Record<string, unknown>[]})?.rows ?? []} />}</Query>`,
+  inside `<ChartCard title="…">`. The rows are keyed by the query's field aliases; read numbers with
+  `numericCellValue(row[alias])`. Query's children must be a function (it calls it with the query state once the
+  data is ready). Never call `useQuery`: the server rejects it outside Query (source-safety/no-data-hook), and
+  there is no QueryBoundary in this org's kit.""",
+    },
+    "boundary": {
+        "imports": {"@analytics/data-app-sdk/react",
+                    "@analytics/data-app-ui-kit/components/react/connected/QueryBoundary"},
+        "import_lines": "import { useQuery } from '@analytics/data-app-sdk/react';\n"
+                        "import { QueryBoundary } from '@analytics/data-app-ui-kit/components/react/connected/QueryBoundary';",
+        "data": """- Data: `const q = useQuery('<queryId>')`; the rows are `(q.result as {rows?: Record<string, unknown>[]})?.rows ?? []`,
+  keyed by the query's field aliases; read numbers with `numericCellValue(row[alias])`. Wrap the visual in
+  `<ChartCard title="…"><QueryBoundary queryId="…" skeleton={<Skeleton variant="chart" height={420} />}>{() => <YourVisual />}</QueryBoundary></ChartCard>`.
+  QueryBoundary's children must be a function (it calls them once the data is ready); `<YourVisual />` on its own
+  crashes the page in the org with "f is not a function". There is no connected/Query in this org's kit.""",
+    },
+}
+DEFAULT_KIT = "query"
 AGG = {"sum": "SUM", "avg": "AVG", "min": "MIN", "max": "MAX", "count": "COUNT"}
 AGG_FN = re.compile(r"\b(SUM|AVG|COUNTD?|MIN|MAX|MEDIAN)\s*\(", re.I)
 # App filterType -> gateway unifiedFilter operator (the ones verified on the gateway)
@@ -361,11 +386,29 @@ def author_prompt(prof, probe_text, story, ask, app_name, label, current=None, f
     return "\n\n".join(parts)
 
 
-def _boundary_problems(page):
-    """QueryBoundary calls its children (`children()`), so `<QueryBoundary …><Visual /></QueryBoundary>` passes
-    the build check and then crashes in the org with "f is not a function". Children must be `{() => …}`."""
+def kit_from_findings(findings, kit):
+    """The kit the server's build findings point to: a MODULE_NOT_AVAILABLE on one of this kit's modules means
+    this org has the other kit. None when the findings say nothing about it."""
+    # The message is JSON inside JSON, so the quotes around the module come escaped (\\\")
+    missing = any(re.search(re.escape(m) + r'[\\"]*\s+is not in the platform vendor', findings)
+                  for m in KITS[kit]["imports"])
+    return next((name for name in KITS if name != kit), None) if missing else None
+
+
+def _boundary_problems(page, kit="boundary"):
+    """QueryBoundary / Query call their children (`children()`), so `<QueryBoundary …><Visual /></QueryBoundary>`
+    passes the build check and then crashes in the org with "f is not a function". Children must be `{() => …}`.
+    On the "query" kit, useQuery and QueryBoundary are rejected by the server, so they're flagged here first."""
     problems = []
-    for m in re.finditer(r"<QueryBoundary\b", page):
+    if kit == "query":
+        if re.search(r"\buseQuery\s*\(", page):
+            problems.append("useQuery: this org's kit rejects it (source-safety/no-data-hook). Read the query through "
+                            '<Query id="…">{(q) => …}</Query> instead')
+        if "QueryBoundary" in page:
+            problems.append("QueryBoundary isn't in this org's kit: use <Query id=\"…\">{(q) => …}</Query>")
+    elif re.search(r"<Query\b", page):
+        problems.append("<Query> isn't in this org's kit: use useQuery + <QueryBoundary queryId=\"…\">{() => …}</QueryBoundary>")
+    for m in re.finditer(r"<(?:QueryBoundary|Query)\b", page):
         depth, i = 0, m.end()
         while i < len(page):   # the end of the opening tag: a `>` outside any {…} (skeleton={<Skeleton />})
             ch = page[i]
@@ -376,14 +419,15 @@ def _boundary_problems(page):
         if i >= len(page) or page[i - 1] == "/":
             continue
         if not re.match(r"\s*\{\s*\([^)]*\)\s*=>", page[i + 1:]):
-            qid = re.search(r"""queryId\s*=\s*['"]([^'"]+)['"]""", page[m.end():i])
-            problems.append(f'<QueryBoundary queryId="{qid.group(1) if qid else "?"}">: its children must be a function, '
-                            '`{() => <YourVisual />}`. QueryBoundary calls them once the data is ready; an element '
+            tag = m.group(0)[1:]
+            qid = re.search(r"""(?:queryId|id)\s*=\s*['"]([^'"]+)['"]""", page[m.end():i])
+            problems.append(f'<{tag} {qid.group(0) if qid else ""}>: its children must be a function, '
+                            f'`{{(q) => <YourVisual />}}`. {tag} calls them once the data is ready; an element '
                             'there crashes the page in the org ("f is not a function")')
     return problems
 
 
-def check_app(org, prof, spec, page, app_name, brand=False):
+def check_app(org, prof, spec, page, app_name, brand=False, kit=DEFAULT_KIT):
     """Every problem with Claude's app, or []: spec shape, page imports and ids, and each query's rows."""
     problems, notes = [], []
     if not isinstance(spec, dict) or not isinstance(spec.get("data"), dict):
@@ -417,7 +461,7 @@ def check_app(org, prof, spec, page, app_name, brand=False):
             continue   # src/brand.ts: the customer's logo and font, written by AIO
         elif imp.startswith("."):
             problems.append(f'import "{imp}": the page has no local imports; write its own components in the page')
-        elif not imp.startswith(".") and imp not in ALLOWED_IMPORTS:
+        elif not imp.startswith(".") and imp not in ALLOWED_IMPORTS | KITS[kit]["imports"]:
             problems.append(f'import "{imp}" is not in the reference list')
     if not re.search(rf"export\s+default\s+function\s+{re.escape(page_name(app_name))}\b", page):
         problems.append(f"the page must `export default function {page_name(app_name)}`")
@@ -426,11 +470,15 @@ def check_app(org, prof, spec, page, app_name, brand=False):
         for ref in re.findall(rf"""\b{prop}\s*[=:]\s*\{{?\s*['"]([^'"]+)['"]""", page):
             if ref not in pool:
                 problems.append(f'page uses {prop} "{ref}" but the spec has no {what} with that id')
-    problems += _boundary_problems(page)
+    for ref in re.findall(r"""<Query\s[^>]*?\bid\s*=\s*\{?\s*['"]([^'"]+)['"]""", page):
+        if ref not in ids:
+            problems.append(f'page uses <Query id="{ref}"> but the spec has no query with that id')
+    problems += _boundary_problems(page, kit)
     if "fetch(" in page or "dangerouslySetInnerHTML" in page:
         problems.append("the page must not call fetch or set raw HTML")
     # Queries: each must run and return rows
     used = set(re.findall(r"""(?:queryId|trendQueryId|optionsId)\s*[=:]\s*\{?\s*['"]([^'"]+)['"]""", page))
+    used |= set(re.findall(r"""<Query\s[^>]*?\bid\s*=\s*\{?\s*['"]([^'"]+)['"]""", page))
     first_rows = {}
     for q in queries:
         inner = (q.get("query") or {}).get("query") or {}
@@ -502,10 +550,11 @@ def _kpi_format_problems(page, results):
     return problems
 
 
-def author(org, prof, slug, app_name, label, story, ask, current=None, feedback=None, brand=False):
+def author(org, prof, slug, app_name, label, story, ask, current=None, feedback=None, brand=False, kit=DEFAULT_KIT):
     """Claude writes (or revises) the app; AIO re-asks with the problems until every check passes."""
     system = (C.read_asset("next_reference.md").replace("{APP_NAME}", app_name).replace("{PAGE}", page_name(app_name))
-              .replace("{APP_LABEL}", label)
+              .replace("{APP_LABEL}", label).replace("{KIT_IMPORTS}", KITS[kit]["import_lines"])
+              .replace("{KIT_DATA}", KITS[kit]["data"])
               + "\n\nYou are writing a Tableau Next data app for a Salesforce solution engineer's live demo. Use only "
                 "the fields listed, by their exact refs and apiNames. Every number in a headline must come from the "
                 "probe results.")
@@ -522,7 +571,7 @@ def author(org, prof, slug, app_name, label, story, ask, current=None, feedback=
         if current and spec in (None, "unchanged"):   # a restyle: the queries stay as they are
             spec = out["spec"] = current["spec"]
         C.step("check", "running every query against the semantic model")
-        problems, notes = check_app(org, prof, spec, page, app_name, brand)
+        problems, notes = check_app(org, prof, spec, page, app_name, brand, kit)
         for n in notes:
             print(f"  note: {n}", flush=True)
         if not problems:
@@ -682,7 +731,7 @@ def build(profile, sdm, workspace, slug=None, ask="", feedback="", repackage=Fal
             print("  publishing the change Claude already wrote for this request (its publish failed last time)", flush=True)
         else:
             app = author(org, prof, slug, cp["app_name"], label, C.story_brief(demo_cp), ask, current, feedback or None,
-                         bool(cp.get("brand")))
+                         bool(cp.get("brand")), cp.get("kit", DEFAULT_KIT))
             if feedback:
                 C.keep_pending(cp, feedback, app)
                 C.save_cp(slug, "next", cp)
@@ -691,11 +740,13 @@ def build(profile, sdm, workspace, slug=None, ask="", feedback="", repackage=Fal
     app.setdefault("description", f"{prof['label']} data app")
 
     client = mcp_for(org)
-    for attempt in range(MAX_PUBLISH_FIXES + 1):
+    attempt, switched, first = 0, False, True
+    while True:
         C.step("draft", "writing the app")
         write_draft(client, cp, app)
-        if attempt == 0 and not repackage and not drafted:
+        if first and not repackage and not drafted:
             C.push_history(cp)
+        first = False
         cp["app"] = {k: app[k] for k in ("spec", "page", "summary", "findings", "changes") if k in app}
         C.save_cp(slug, "next", cp)
         C.step("draft", "done")
@@ -704,12 +755,19 @@ def build(profile, sdm, workspace, slug=None, ask="", feedback="", repackage=Fal
         if ok:
             break
         print(f"  build check failed:\n{findings[:2000]}", flush=True)
-        if attempt == MAX_PUBLISH_FIXES:
+        other = None if switched else kit_from_findings(findings, cp.get("kit", DEFAULT_KIT))
+        if other:   # this org has the other UI kit: rewrite for it, without using up a fix
+            switched, cp["kit"] = True, other
+            C.save_cp(slug, "next", cp)
+            print(f"  this org's UI kit reads queries the {other} way; rewriting the page's own visuals for it", flush=True)
+        elif attempt == MAX_PUBLISH_FIXES:
             raise SystemExit("The server's build check still fails after 2 fixes (findings above).")
+        else:
+            attempt += 1
         C.step("author", "Claude is fixing the build findings")
         app = author(org, prof, slug, cp["app_name"], cp["label"], C.story_brief(demo_cp), ask,
                      {"spec": app["spec"], "page": app["page"]}, "Fix these build-check findings from the server:\n" + findings,
-                     bool(cp.get("brand")))
+                     bool(cp.get("brand")), cp.get("kit", DEFAULT_KIT))
         app["label"] = cp["label"]
         app.setdefault("description", f"{prof['label']} data app")
     cp.pop("pending", None)

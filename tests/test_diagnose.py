@@ -50,6 +50,17 @@ class OfflineDiagnosis(unittest.TestCase):
         out = diagnose.diagnose_build("acme", make_demo(cp, "Build complete! Demo saved\n"))
         self.assertIn("Nothing wrong in the checkpoint or log", out)
 
+    def test_describe_it_data_is_sized_by_rows_sent(self):
+        # SNHU, 2026-12-17: 7 dims x many values read as ~1.4M rows; the event-level data was 58,487
+        big = {"dimensions": list("ABCDEF"), "dimension_values": {d: list("1234567") for d in "ABCDEF"},
+               "metric_config": [{"label": "M"}]}
+        cp = {"company": "Acme", "_outputs": {"data_app": True}, "story_config": big, "data_app_scenario": {"title": "x"},
+              "rows_sent": 58487, "sdm_api": "S", "ingest_done": True, "ingest_state": "JobComplete"}
+        out = diagnose.diagnose_build("acme", make_demo(cp))
+        self.assertIn("event-level (Describe it), 58,487 rows", out)
+        self.assertNotIn("LARGE DATA SET", out)
+        self.assertNotIn("No Concierge answers", out)
+
     def test_failed_validation_lines_become_findings(self):
         cp = {"company": "Acme", "build_type": "next", "_outputs": {"next": True}, "ingest_done": True, "ingest_state": "JobComplete"}
         out = diagnose.diagnose_build("acme", make_demo(cp, "[validate] ✗ SDM query returned 0 rows\nBuild complete!\n"))

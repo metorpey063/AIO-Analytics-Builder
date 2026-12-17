@@ -87,10 +87,15 @@ def diagnose_build(slug, demos_dir=DEMOS):
     out.append(f"Connections: Next={cp.get('_next_profile_key')}, Pulse={cp.get('_pulse_profile_key')}")
 
     # size
-    if story.get("metric_config"):
+    if cp.get("data_app_scenario"):
+        # "Describe it" data is event-level (events per day), so dimension combinations don't size it
+        est = cp.get("rows_sent") or 0
+        out.append(f"Data: event-level (Describe it), {est:,} rows sent")
+    elif story.get("metric_config"):
         est, grain, combos = expected_rows(story, inputs.get("advanced"))
         out.append(f"Data: {grain} grain, {combos} dimension combinations -> about {est:,} rows"
                    + (f"; the build sent {cp['rows_sent']:,}" if cp.get("rows_sent") else ""))
+    if cp.get("data_app_scenario") or story.get("metric_config"):
         if max(est, cp.get("rows_sent") or 0) > LARGE_ROWS:
             findings.append(f"LARGE DATA SET: about {max(est, cp.get('rows_sent') or 0):,} rows. Loads past the 5-minute wait, "
                             "Pulse indexing takes far longer than its 5-minute wait, Concierge can 504 and a data app's "
@@ -118,7 +123,7 @@ def diagnose_build(slug, demos_dir=DEMOS):
                         "new build may wait for or abort it.")
 
     # captures
-    if "next" in outputs or cp.get("sdm_api"):
+    if ("next" in outputs or cp.get("sdm_api")) and not cp.get("data_app_scenario"):   # Describe it loads data only
         if not cp.get("concierge_results") and not cp.get("concierge_captured"):
             findings.append("No Concierge answers were captured (Retry Concierge on My Demos once the data is loaded).")
     if "pulse" in outputs or cp.get("pulse_def_ids"):

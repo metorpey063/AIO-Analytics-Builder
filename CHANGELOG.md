@@ -4,6 +4,17 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-17 — Tableau Next data apps on the GA UI kit; Describe-it diagnostics (v2.52.1)
+
+### Fixed
+- **Tableau Next data apps with a custom visual failed every publish on orgs with the GA data app kit.** The GA kit (seen from 2026-12-11) has no `connected/QueryBoundary` and rejects `useQuery` outside its new `connected/Query` component (rule `source-safety/no-data-hook`). AIO's reference still taught QueryBoundary + useQuery, so Claude went back and forth between the two server errors until the fixes ran out (SNHU, 2026-12-17: revisions 2–10, nothing deployed). This also hit an org that built the Mizzou app with QueryBoundary on 2026-12-05, before it was upgraded. The reference now teaches whichever kit the org has (`next.KITS`): `<Query id="…">{(q) => …}</Query>` by default, and useQuery + QueryBoundary for orgs not yet upgraded. A publish that says the kit's module isn't there switches kits once (`kit_from_findings`, saved as `cp["kit"]`) without using up a fix attempt. `check_app` flags useQuery/QueryBoundary on the GA kit before publishing, checks `<Query id>` against the spec, and requires a function child on both
+- **My Demos → Diagnostics reported "LARGE DATA SET: about 1,365,000 rows" for a Describe-it demo that had 58,487.** It sized every demo as dimension combinations × 2 × months, which is how `/build-demo` data is shaped, not Describe-it's event-level data. Describe-it demos (`data_app_scenario` in the checkpoint) are now sized by `rows_sent`, and they no longer get the "No Concierge answers" finding (they load data only)
+
+### Not verified yet
+- A publish on a GA-kit org with a custom visual written for `<Query>`. The kit's `Query` signature was read from the org's own `vendor.iife.js` (`Query({id, children, skeleton})`, calls `children(state)`)
+
+---
+
 ## 2026-12-14 — Tableau Cloud data apps take a file upload; model-choice guideline (v2.52.0)
 
 ### Added
