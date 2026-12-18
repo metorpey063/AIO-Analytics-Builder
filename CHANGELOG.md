@@ -4,6 +4,17 @@ All notable changes to AIO Analytics Builder are documented here.
 
 ---
 
+## 2026-12-18 — Data app chat adds fields to a Describe-it demo's data (v2.53.0)
+
+### Added
+- **On a demo whose data AIO generated ("Describe it"), the data app chat can add fields to the data.** An SE asked SNHU's app for term-to-term retention and preferred support model; the chat answered that it can't add columns to the semantic model and wrote a "for the data team" plan into the app. But AIO made that data. The chat now has a `data` intent, offered only when the demo has a Describe-it data model: it runs `python3 -m dataapps <platform> describe --slug S --change "…" --feedback "…"`, where Claude revises the saved data model (`scenario.redesign`: only what the request needs; every other field, its values and the signal stay), AIO regenerates and signal-checks the data, reloads it (new fields rebuild the stream and semantic model, as before) and revises the existing app onto the new fields. The chat bubble shows the design / data / load steps before the app's, and a failed data change says the saved change carries on when sent again. Apps on the org's own model keep the old answer: new fields go into that model first
+- `/data-app` skill and CLAUDE.md document `describe --change`
+
+### Verified
+- A dry run (`plan_only`, live Claude) on SNHU's saved model: both fields added (Next-Term Re-Enrollment Rate, Preferred Support Model), every existing field unchanged, the signal check PASS. Not yet run end to end in an org
+
+---
+
 ## 2026-12-17 — Log on data app chat changes; scrolling sidebar (v2.52.4)
 
 ### Fixed

@@ -478,6 +478,69 @@ class ScenarioReuse(unittest.TestCase):
         self.assertIn("current 92.3%, goal 95%", ask.call_args.args[1])
 
 
+class ScenarioChange(unittest.TestCase):
+    """SNHU, 2026-12-18: the chat said it couldn't add fields to a Describe-it demo, whose data AIO generated."""
+    NEW = {"label": "Term-to-Term Retention Rate", "agg": "Average", "sentiment": "up_is_good", "base_range": [0.6, 0.8]}
+
+    def test_change_redesigns_the_saved_model_and_reloads(self):
+        from dataapps import scenario
+        root = tempfile.mkdtemp()
+        with mock.patch.object(common, "ROOT", root):
+            common.app_dir("mz")
+            json.dump({**SCENARIO, "description": "haul parking", "ask": ""}, open(scenario.plan_path("mz"), "w"))
+            revised = {**SCENARIO, "measures": SCENARIO["measures"] + [self.NEW],
+                       "dimensions": SCENARIO["dimensions"] + [{"name": "Support Model", "values": ["GPS", "Concierge"]}]}
+            with mock.patch.object(common, "ask_claude", return_value=revised) as ask, \
+                 mock.patch.object(scenario, "build_data", return_value=([], "", True)) as data, \
+                 mock.patch.object(scenario, "summary_text", return_value=""):
+                scenario.describe("next", "p", "", "", slug="mz", plan_only=True, change="add term-to-term retention")
+            prompt = ask.call_args.args[1]
+            saved = json.load(open(scenario.plan_path("mz")))
+        self.assertIn("add term-to-term retention", prompt)
+        self.assertIn('"Queue Wait (Min)"', prompt)           # the current model goes with the request
+        self.assertEqual(saved["description"], "haul parking")  # what the model was designed from is kept
+        self.assertIn("Term-to-Term Retention Rate", [m["label"] for m in saved["measures"]])
+        self.assertTrue(data.called)
+        self.assertEqual(scenario.new_fields(SCENARIO, revised), ["Term-to-Term Retention Rate", "Support Model"])
+
+    def test_change_needs_a_describe_it_model(self):
+        from dataapps import scenario
+        with mock.patch.object(common, "ROOT", tempfile.mkdtemp()):
+            with self.assertRaises(SystemExit):
+                scenario.describe("next", "p", "", "", slug="nope", plan_only=True, change="add a field")
+
+
+class ChatDataIntent(unittest.TestCase):
+    """A request for new fields goes to describe --change, only on a demo whose data AIO generated."""
+    def chat(self, generated, intent):
+        sys.path.insert(0, str(ROOT / "web-ui"))
+        import app as webapp
+        from dataapps import scenario
+        root = tempfile.mkdtemp()
+        with mock.patch.object(common, "ROOT", root):
+            common.save_cp("sn", "next", {"app": {"page": "x", "spec": {}}, "profile": "p", "sdm": "S", "workspace": "W"})
+            if generated:
+                json.dump(SCENARIO, open(scenario.plan_path("sn"), "w"))
+            with mock.patch.object(common, "quick_claude", return_value=json.dumps({"intent": intent, "answer": "ok"})) as q, \
+                 mock.patch.object(webapp, "_da_start", return_value="da_1") as start:
+                r = webapp.app.test_client().post("/api/data-apps/next/chat", json={"slug": "sn", "message": "add support model"},
+                                                  headers={"Host": "localhost:5100", "Origin": "http://localhost:5100"})
+        return r.get_json(), q.call_args.args[0], start.call_args
+
+    def test_generated_data_routes_to_describe(self):
+        r, system, start = self.chat(True, "data")
+        cmd = start.args[3]
+        self.assertEqual(r["action"], "describe")
+        self.assertIn('"data"', system)
+        self.assertEqual(cmd[cmd.index("describe") + 1:cmd.index("describe") + 5], ["--profile", "p", "--slug", "sn"])
+        self.assertIn("--change", cmd)
+
+    def test_model_data_has_no_data_intent(self):
+        r, system, start = self.chat(False, "data")
+        self.assertNotIn('"data"', system)
+        self.assertEqual(r["action"], "build")   # an unknown intent falls back to a page change
+
+
 class DataAppTools(unittest.TestCase):
     """Without Data Apps (Beta) the org's MCP server has no create_data_app: stop before any work."""
     def check(self, listed=None, error=None):

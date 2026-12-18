@@ -486,7 +486,7 @@ async function daLoadChat() {
     daRenderChat(r.chat);
     $('da-undo').disabled = !r.versions;
     $('da-versions').textContent = r.versions ? `${r.versions} earlier version${r.versions > 1 ? 's' : ''} kept` : '';
-    if (r.running) daFollowChatJob(r.running);
+    if (r.running) daFollowChatJob(r.running, r.running_action);
 }
 function daChatKey(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); daSend(); } }
 function daChatBusy(b) { ['da-send', 'da-message', 'da-undo', 'da-remove'].forEach(id => $(id).disabled = b); }
@@ -506,11 +506,12 @@ async function daSend(text) {
     if (!r.ok) { $('da-thread').appendChild(daBubble({role: 'assistant', text: r.error, ok: false})); daChatBusy(false); return; }
     $('da-message').value = '';
     daRenderChat(r.chat);
-    if (r.mode === 'job') await daFollowChatJob(r.job_id); else daChatBusy(false);
+    if (r.mode === 'job') await daFollowChatJob(r.job_id, r.action); else daChatBusy(false);
 }
-async function daFollowChatJob(jobId) {
+async function daFollowChatJob(jobId, action) {
     daChatBusy(true);
-    STEPS_NOW = STEPS;
+    // A data change (Describe it demos) designs, mocks and loads the data before the app build
+    STEPS_NOW = action === 'describe' ? DESCRIBE_STEPS.concat(STEPS) : STEPS;
     const bubble = document.createElement('div');
     bubble.className = 'da-msg assistant';
     // The same "Show the log" as a build's progress panel: a change runs the whole build, which can take minutes

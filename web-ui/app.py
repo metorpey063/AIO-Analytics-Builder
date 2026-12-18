@@ -2407,6 +2407,9 @@ def _da_chat_outcome(platform, slug, job):
             pend["request"] = next((m["text"] for m in reversed(cp.get("chat", [])) if m.get("role") == "user"), "")
             head = ("That change didn't go through, and the app in the org is unchanged. Claude's version of it is "
                     "saved: say \"try again\" to publish it without rewriting it. ")
+        elif job["action"] == "describe":   # the reload may already have replaced the data and removed the old app
+            head = ("The data change didn't finish. The data model change is saved, so sending the request again "
+                    "picks it up and carries on. ")
         else:
             head = "That change didn't go through, and the app is unchanged. "
         msg = {"role": "assistant", "ok": False, "text": head + (tail[0].strip()[:400] if tail else "")}
@@ -2423,6 +2426,14 @@ CHAT_SYSTEM = """You help a Salesforce SE adjust a data app they built for a dem
 Return ONE JSON object and nothing else: {"intent": "change"|"question"|"undo"|"retry", "answer": "..."}.
 For a question, "answer" is 2-4 plain sentences from the app context below (never invent numbers that aren't in it).
 For a change, "answer" is one short sentence saying what you'll do. For undo and retry, "answer" is empty."""
+# Only for a demo whose data AIO generated (Describe it): then new fields are a change to the data, not the page
+CHAT_DATA_INTENT = """
+- "data": they want something in the DATA that isn't there yet: a new measure, field, column, dimension, category or
+  metric (e.g. "add term-to-term retention", "we capture preferred support model, add it"), or the data itself
+  reshaped. AIO generated this demo's data, so it can add them: it changes the data model, regenerates and reloads
+  the data, then updates the app to use the new fields (10-20 minutes). Use "data" for any request the current
+  fields can't answer. "answer" is one short sentence naming the fields you'll add.
+The intent may also be "data"."""
 
 
 @app.route("/api/data-apps/<platform>/questions", methods=["POST"])
@@ -2450,8 +2461,9 @@ def data_apps_chat(platform):
     slug = DA.slugify(data.get("slug") or request.args.get("slug") or "")
     cp = DA.load_cp(slug, platform) if slug else {}
     if request.method == "GET":
+        running = DA_RUNNING.get((platform, slug))
         return jsonify({"ok": True, "chat": cp.get("chat", []), "versions": len(cp.get("history", [])),
-                        "running": DA_RUNNING.get((platform, slug))})
+                        "running": running, "running_action": (DA_JOBS.get(running) or {}).get("action")})
     message = (data.get("message") or "").strip()[:2000]
     if not message:
         return jsonify({"ok": False, "error": "Type a message first."}), 400
@@ -2472,8 +2484,14 @@ def data_apps_chat(platform):
                f"Summary: {app_.get('summary', '')}\nFindings: {json.dumps(app_.get('findings', []))}\n"
                f"Story: {DA.story_brief(demo_cp)}\nEarlier versions kept: {len(cp.get('history', []))}\n\n"
                f"Conversation so far:\n{recent}")
+    from dataapps import scenario as DS
+    generated = os.path.exists(DS.plan_path(slug))   # Describe it: AIO can change the data itself
+    if generated:
+        sc = json.loads(Path(DS.plan_path(slug)).read_text())
+        context += ("\n\nThe data's fields: " + ", ".join(
+            [m.get("label", "") for m in sc.get("measures", [])] + [d.get("name", "") for d in sc.get("dimensions", [])]))
     try:
-        raw = DA.quick_claude(CHAT_SYSTEM, context)
+        raw = DA.quick_claude(CHAT_SYSTEM + (CHAT_DATA_INTENT if generated else ""), context)
         m = re.search(r"\{.*\}", raw, re.S)
         decided = json.loads(m.group(0)) if m else {"intent": "change", "answer": ""}
     except SystemExit as e:
@@ -2495,6 +2513,13 @@ def data_apps_chat(platform):
             return jsonify({"ok": True, "mode": "answer", "chat": chat})
         cmd = [sys.executable, "-u", "-m", "dataapps", platform, "undo", "--slug", slug]
         action = "undo"
+    elif intent == "data" and generated:
+        feedback = ("Recent conversation with the SE about this app:\n" + recent + "\n\nThe data now has the fields "
+                    "asked for. Make the latest request using them, and drop any caveat or placeholder that said they "
+                    "were missing.")
+        cmd = [sys.executable, "-u", "-m", "dataapps", platform, "describe", "--profile", cp["profile"], "--slug", slug,
+               "--change", recent[-6000:], "--feedback", feedback[:6000]]
+        action = "describe"
     else:
         # The change, with the recent conversation so "make that bigger" resolves. A change Claude already
         # wrote whose publish failed is published as it is on a retry or the same request sent again
@@ -2517,7 +2542,7 @@ def data_apps_chat(platform):
                      "working": True})
         DA.save_cp(slug, platform, cp)
     job_id = _da_start(platform, slug, action, cmd, chat=True)
-    return jsonify({"ok": True, "mode": "job", "job_id": job_id, "chat": chat})
+    return jsonify({"ok": True, "mode": "job", "job_id": job_id, "action": action, "chat": chat})
 
 
 @app.route("/api/data-apps/job/<job_id>")

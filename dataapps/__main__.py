@@ -17,6 +17,8 @@
     python3 -m dataapps <next|cloud> describe --profile <key> --company "Coeur Mining" --description "..."
                                     [--slug S] [--plan]     # no data yet: design it, mock it, load it, build the app
                                                             # (--plan: design + generate + check only, no org writes)
+    python3 -m dataapps <next|cloud> describe --profile <key> --slug S --change "add a field ..." [--feedback "..."]
+                                    # a Describe-it demo's data changed: redesign, regenerate, reload, revise the app
 
     python3 -m dataapps <next|cloud> undo --slug S   # put the previous version back and republish it
 
@@ -59,6 +61,7 @@ def main(argv):
     p.add_argument("--company", default="")
     p.add_argument("--description", default="")
     p.add_argument("--plan", action="store_true")
+    p.add_argument("--change", default="", help="describe: change the saved data model (new measures, dimensions)")
     p.add_argument("--brand", nargs="?", const="", default=None,
                    help="build in the customer's brand: their website (logo, colors, fonts); bare = the story's colors")
     a = p.parse_args(argv[2:])
@@ -72,10 +75,13 @@ def main(argv):
             sys.exit("--profile, --source and --dest are required")
         engine.build(a.profile, a.source, a.dest, slug=a.slug, ask=a.ask, feedback=a.feedback, brand=a.brand)
     elif cmd == "describe":
-        if not (a.company and a.description) or (not a.plan and not a.profile):
+        if a.change and not a.slug:
+            sys.exit("--change needs --slug (the demo whose data model it changes)")
+        if not ((a.company and a.description) or a.change) or (not a.plan and not a.profile):
             sys.exit("--company and --description are required (and --profile unless --plan)")
         from dataapps import scenario
-        scenario.describe(platform, a.profile, a.company, a.description, slug=a.slug, plan_only=a.plan, ask=a.ask)
+        scenario.describe(platform, a.profile, a.company, a.description, slug=a.slug, plan_only=a.plan, ask=a.ask,
+                          change=a.change, feedback=a.feedback)
     elif cmd in ("repackage", "undo"):
         cp = C.load_cp(a.slug or "", platform)
         if cmd == "undo":

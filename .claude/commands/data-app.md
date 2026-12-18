@@ -102,6 +102,17 @@ python3 -m dataapps <next|cloud> undo --slug <slug>                       # prev
 python3 -m dataapps <next|cloud> remove --slug <slug>                     # deletes only the app
 ```
 
+**New fields on a "Describe it" demo.** AIO generated that data, so a request for a measure or dimension the data
+doesn't have ("add term-to-term retention", "we capture preferred support model") is a change to the data, not a
+"can't": `describe --change` revises the saved data model, regenerates and signal-checks the data, reloads it (new
+fields rebuild the stream and model) and revises the app onto it. The Web UI chat routes such requests there itself.
+
+```bash
+python3 -m dataapps <next|cloud> describe --profile <key> --slug <slug> --change "add ..." [--feedback "how the app should use it"]
+```
+
+For an app on the org's own model, new fields have to be added to that model first.
+
 ---
 
 ## Troubleshooting

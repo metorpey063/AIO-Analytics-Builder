@@ -179,6 +179,35 @@ def design(company, description, slug, ask=""):
                  f"the data must match):\n{ask}")
     raw = os.path.join(C.app_dir(slug), "data_app_scenario_claude.txt")
     sc = C.ask_claude(DESIGN_SYSTEM, C.with_context(slug, user), raw)   # + the SE's attached files
+    return _checked(sc, user, raw, slug, company, description, ask)
+
+
+def redesign(saved, change, slug):
+    """The saved data model with the SE's change (new measures or dimensions, a different signal...): Claude
+    returns the whole revised design, which is checked like a new one. What the request doesn't touch stays."""
+    user = (f"Customer: {saved.get('company', '')}\n\nWhat the SE wants the data app to show:\n{saved.get('description', '')}"
+            + (f"\n\nWhat the app should answer:\n{saved['ask']}" if saved.get("ask") else "")
+            + "\n\nThe current data model (already loaded and in use by the app):\n```json\n"
+            + json.dumps({k: v for k, v in saved.items() if k not in ("company", "description", "ask", "context_sig")})
+            + "\n```\n\nThe SE asks for this change to the data:\n" + change
+            + "\n\nReturn the whole revised JSON. Add or change only what the request needs: keep every other field, "
+              "its name, its values and the signal as they are, so the app's existing charts still find them. A new "
+              "measure or dimension must be generated with realistic values and, when the request says how it relates "
+              "to the story, move with the story's problem.")
+    raw = os.path.join(C.app_dir(slug), "data_app_scenario_claude.txt")
+    sc = C.ask_claude(DESIGN_SYSTEM, C.with_context(slug, user), raw)
+    return _checked(sc, user, raw, slug, saved.get("company", ""), saved.get("description", ""), saved.get("ask", ""))
+
+
+def new_fields(before, after):
+    """Measure labels and dimension names in `after` that `before` doesn't have."""
+    names = lambda sc, key, k: {x.get(k) for x in sc.get(key) or [] if isinstance(x, dict) and x.get(k)}   # noqa: E731
+    return sorted(names(after, "measures", "label") - names(before, "measures", "label")) + \
+        sorted(names(after, "dimensions", "name") - names(before, "dimensions", "name"))
+
+
+def _checked(sc, user, raw, slug, company, description, ask):
+    """Run design_problems on Claude's design; ask once for a fix."""
     for attempt in range(MAX_DESIGN_TRIES):
         problems = design_problems(sc)
         if not problems:
@@ -447,15 +476,27 @@ def plan_path(slug):
 EMPTY_CONTEXT_SIG = __import__("hashlib").sha1(b"[]").hexdigest()[:12]   # plans saved before files counted
 
 
-def describe(platform, profile, company, description, slug=None, plan_only=False, ask=""):
-    """The whole flow. plan_only: design + generate + verify, no writes to the org or site."""
+def describe(platform, profile, company, description, slug=None, plan_only=False, ask="", change="", feedback=""):
+    """The whole flow. plan_only: design + generate + verify, no writes to the org or site.
+    change: revise the saved data model with this request (the chat's "add a field" on a Describe-it demo); the
+    data is regenerated and reloaded, and the existing app is revised onto it with `feedback` (default: change)."""
     slug = slug or C.slugify(f"{company} {description[:40]}")
     if platform == "next" and not plan_only:   # before the data is designed and loaded, not after
         from dataapps import next as N
         N.require_data_app_tools(N.org_for(profile))
     saved = json.load(open(plan_path(slug))) if os.path.exists(plan_path(slug)) else None
+    if change:
+        if not saved:
+            raise SystemExit(f"demos/{slug} has no data model from Describe it, so its data can't be changed here.")
+        company, description, ask = saved.get("company", ""), saved.get("description", ""), saved.get("ask", "")
+        C.step("design", "Claude is changing the data model")
+        sc = redesign(saved, change, slug)
+        json.dump(sc, open(plan_path(slug), "w"), indent=2)
+        added = new_fields(saved, sc)
+        if added:
+            print(f"  new in the data: {', '.join(added)}", flush=True)
     # Reuse the saved model only if nothing Claude designed it from has changed (description, ask, files)
-    if saved and saved.get("description") == description and saved.get("company") == company \
+    elif saved and saved.get("description") == description and saved.get("company") == company \
             and saved.get("ask", "") == ask and saved.get("context_sig", EMPTY_CONTEXT_SIG) == context_sig(slug):
         sc = saved
         C.step("design", "using the saved data model")
@@ -489,5 +530,6 @@ def describe(platform, profile, company, description, slug=None, plan_only=False
     if sc.get("layout"):
         brief += ("\n\nThe data has positions on a 0-100 grid (" + ", ".join(f"{d} X / {d} Y" for d in sc["layout"]) +
                   "). If a map suits this app, draw it yourself in the page, designed for this subject.")
-    engine.build(profile, source, dest, slug=slug, ask=brief)
+    revise = (feedback or change) if change and C.load_cp(slug, platform).get("app") else ""
+    engine.build(profile, source, dest, slug=slug, ask=brief, feedback=revise)
     return slug
